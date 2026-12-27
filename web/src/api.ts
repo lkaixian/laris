@@ -186,6 +186,8 @@ export interface SignedIn { token: string; username?: string; user?: { name: str
 // Every way of signing in ends here. Without the account's name the page hides two-step sign-in and never signs an idle person out.
 export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } }
 // Username of the real account signed in on this tab (null for a shared access token or demo header mode).
+// The sign-in email changed: whoever signed in with the old one is known by the new one from now on.
+export const newAccount = (email: string) => { if (getAccount()?.includes('@')) try { sessionStorage.setItem('acct', email) } catch { /* storage blocked */ } }
 export const getAccount = (): string | null => { try { return sessionStorage.getItem('acct') } catch { return null } }
 // One-time notice for the sign-in screen, set when the server ended the session (not on a deliberate sign out).
 let notice = ''
@@ -262,6 +264,9 @@ export class ApiError extends Error {
   approval?: { challenge: string; secret: string; number?: number; qr?: string; seconds: number }
   /** The ways of two-step sign-in this person has on, strongest first. */
   methods?: Way[]
+  /** confirm_needed: where a code would go (masked), and whether recovery codes exist. */
+  to?: string
+  recovery?: boolean
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }
@@ -311,7 +316,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
   const f = res.status === 422 && Array.isArray(er?.fields) ? er.fields[0] : undefined
   if (f?.message) message = f.field ? `${cap(String(f.field).replace(/_/g, ' '))}: ${f.message}` : f.message
   const e = new ApiError(res.status, er?.code ?? 'error', message, er?.businesses)
-  e.requestId = rid; e.fields = er?.fields; e.details = er?.details; e.methods = er?.methods
+  e.requestId = rid; e.fields = er?.fields; e.details = er?.details; e.methods = er?.methods; e.to = er?.to; e.recovery = er?.recovery
   if (er?.code === 'app_approval_required') e.approval = { challenge: er.challenge, secret: er.secret, number: er.number, seconds: er.seconds }
   if (er?.code === 'two_step_needed') dispatchEvent(new Event('laris:branding'))  // the owner has just asked for it: /api/me says so, and the app shows the set-up
   const ra = Number(res.headers.get('Retry-After'))
@@ -372,8 +377,21 @@ async function request<T>(method: string, path: string, o: Req = {}): Promise<T>
 export const publicApi = <T,>(method: 'GET' | 'POST', path: string, body?: unknown, opts?: ReqOpts): Promise<T> => request<T>(method, path, { ...opts, body, quiet: true })
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+// The server wants to know it is really you before this change (ConfirmYou.tsx asks). Two changes at once share one question.
+export type ConfirmAsk = { methods: string[]; to?: string; recovery?: boolean; done: (ok: boolean) => void }
+let asking: Promise<boolean> | undefined
+const confirmYou = (e: ApiError) => asking ??= new Promise<boolean>(done => {
+  const nobody = dispatchEvent(new CustomEvent<ConfirmAsk>('laris:confirm', { cancelable: true, detail: { methods: e.methods ?? [], to: e.to, recovery: e.recovery, done } }))
+  if (nobody) done(false)
+}).finally(() => { asking = undefined })
+const again = async <T,>(e: unknown, send: () => Promise<T>): Promise<T> => {
+  if (!(e instanceof ApiError) || e.code !== 'confirm_needed') throw e
+  if (await confirmYou(e)) return send()
+  throw new ApiError(403, 'not_confirmed', t({ en: 'Not saved, because you did not confirm that it is you.', ms: 'Tidak disimpan, kerana anda tidak mengesahkan bahawa ini anda.', zh: '未保存，因为您没有确认是您本人。', ta: 'சேமிக்கப்படவில்லை, ஏனெனில் இது நீங்கள்தான் என்பதை நீங்கள் உறுதிப்படுத்தவில்லை.' }))
+}
+const send = <T,>(go: () => Promise<T>) => go().catch(e => again(e, go))
 const call = <T,>(method: Method, path: string, r: Role, body: unknown, withUser: boolean, opts?: ReqOpts): Promise<T> =>
-  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
+  send<T>(() => request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r })).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
 
 // File download (PDF, xlsx, csv): same identity headers as api(), result saved through a temporary link.
 export async function download(path: string, filename: string, opts?: ReqOpts): Promise<void> {

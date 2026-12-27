@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import ai_quota, billplz, clock, db, license as lic, mailer, slots
 from ..errors import ApiError
+from .auth_routes import must_confirm
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 from .license_pay import private_key
 from .license_routes import _admin, _all_tenants
@@ -370,7 +371,7 @@ class Refund(BaseModel, extra="forbid"):
 
 
 @r.post("/api/license/refund")
-def refund(body: Refund, ctx: Ctx = Depends(write_ctx)):
+def refund(body: Refund, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Ask a bill back. The photo reads or the plan end at once (a yearly plan at the end of the month it is in); LARIS pays by bank transfer."""
     require_owner(ctx)
     c, tid = ctx.conn, ctx.tenant_id
@@ -382,6 +383,7 @@ def refund(body: Refund, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(409, "not_refundable", "This bill cannot be paid back under the refund rules. Write to us if you think that is wrong.")
     if can["sen"] != body.sen:
         raise ApiError(409, "refund_changed", "The amount has changed. Look at it again before you ask.")
+    must_confirm(ctx, request)
     now, conf, mail = _now(c), _conf(), _owner(c, tid)
     c.execute("update plan_bills set refund_sen=%s, refund_asked_at=%s, refund_to=%s where id=%s", (can["sen"], now, body.pay_to.strip(), b["id"]))
     if b["kind"] == "photos":

@@ -489,3 +489,8 @@ header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min
 .bento-cell:is([data-size="M"], [data-size="L"]) :is(.oc-stats, .oc-quick) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bento-cell[data-size="S"] :is(.oc-stats, .oc-quick) { grid-template-columns: minmax(0, 1fr); }
 .bento-bar { align-items: flex-start; margin-bottom: 19px; }
+
+/* "Confirm it's you" (ConfirmYou.tsx) is a page of its own: solid, so nothing of the page behind it shines through the words. */
+dialog.confirm-page { background: #eef5f8 !important; --ink: #121417; --ink-2: #33424b; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root:is([data-theme="dark"], [data-glass="smoke"]) dialog.confirm-page { background: #0c2733 !important; --ink: #eef6f8; --ink-2: #c3d5dd; }
+:root:has(dialog.confirm-page[open]) { overflow: hidden; }

@@ -77,6 +77,10 @@ class Env:
             cur = c.execute(q, p)
             return cur.fetchall() if cur.description else None
 
+    def confirmed(self):
+        """Every sign-in has just passed "confirm it's you" (src/api/account.py, tests/test_account.py)."""
+        self.sql("update sessions set confirmed_at=now()")
+
     def enquire(self, items, text="10 small parts", headers=None, channel="web"):
         self.ai.payload = {"items": items}
         return self.c.post("/api/enquiries/simulate", json={"channel": channel, "text": text}, headers=headers or self.S)

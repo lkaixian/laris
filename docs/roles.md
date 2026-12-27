@@ -101,7 +101,7 @@ A custom role with **no** permissions is read-only. `tests/test_permissions.py` 
 | `POST /api/users`, `POST /api/users/{id}`, `POST/PATCH/DELETE /api/roles...`, `POST /api/invites`, `POST /api/invites/{id}/resend`, `DELETE /api/invites/{id}` | owner |
 | `POST /api/license`, `POST /api/license/request` | owner |
 
-`OPEN` (no permission needed): the customer's own links (`POST /api/public/quote/{token}/accept|decline`, `POST /api/public/delivery/{token}/sign`), own account and public pages (`login`, `logout`, `signup`, `signup/verify`, `signup/resend`, `password/forgot`, `password/reset`, `invites/preview`, `invites/accept`, `me/password`, `me/sessions/revoke-others`, `me/sessions/{sid}`) and `POST /api/assistant`, which only answers questions with the caller's own scrubbed read access (its follow-up answer needs `manage_followups`, its cost and margin answers `view_costs`).
+`OPEN` (no permission needed): the customer's own links (`POST /api/public/quote/{token}/accept|decline`, `POST /api/public/delivery/{token}/sign`), own account and public pages (`login`, `logout`, `signup`, `signup/verify`, `signup/resend`, `password/forgot`, `password/reset`, `invites/preview`, `invites/accept`, `me/password`, `me/confirm`, `me/confirm/start`, `me/confirm/approval`, `me/email`, `me/email/confirm`, `me/sessions/revoke-others`, `me/sessions/{sid}`) and `POST /api/assistant`, which only answers questions with the caller's own scrubbed read access (its follow-up answer needs `manage_followups`, its cost and margin answers `view_costs`).
 
 Reads: without `view_costs` every response is scrubbed (tracker, documents, contacts, dashboard, search, margin report, RFQ replies); `GET /api/followups` needs `manage_followups`.
 

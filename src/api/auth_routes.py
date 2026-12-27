@@ -177,6 +177,7 @@ def change_password(body: NewPassword, request: Request, ctx: Ctx = Depends(writ
     auth.cleared(key)
     if why := auth.weak_password(body.new, row["username"]):
         raise ApiError(422, "weak_password", why)
+    must_confirm(ctx, request)
     ctx.conn.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.new), ctx.user_id))
     auth.forget_unproven(ctx.conn, ctx.user_id)
     auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))  # API token dies, other devices sign in again
@@ -252,7 +253,7 @@ class EditUser(BaseModel, extra="forbid"):
 
 
 @r.post("/users/{uid}")
-def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
+def edit_user(uid: UUID, body: EditUser, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     c = ctx.conn
     # Lock every active owner (in id order, so two edits cannot deadlock) before reading anything: two simultaneous demotions
@@ -276,6 +277,7 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
     if "password" in sets:
         if why := auth.weak_password(sets["password"], u["username"]):
             raise ApiError(422, "weak_password", why)
+        must_confirm(ctx, request)  # also one's own: otherwise this would be the way round POST /me/password
         stores.hold_password((sets.get("username", u["username"]), sets.get("email", u["email"])), sets["password"])
         sets["password_hash"] = auth.hash_password(sets.pop("password"))
     c.execute("update users set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(id)s", {**sets, "id": uid})
@@ -334,9 +336,34 @@ def prove_again(ctx: Ctx, request: Request, code: str | None = None) -> None:
         ctx.conn.commit()
         auth.failed(key)
         raise ApiError(403, "bad_code", "That code is not right.")
-    if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and created_at > now() - %s * interval '1 minute'",
+    if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and greatest(created_at, confirmed_at) > now() - %s * interval '1 minute'",
                             (_bearer_hash(request), ctx.user_id, FRESH_MINUTES)).fetchone():
         raise ApiError(403, "sign_in_again", f"To change this, type a recovery code, or sign out, sign in again and do it within {FRESH_MINUTES} minutes.")
+
+
+def confirm_ways(c, user_id) -> tuple[list[str], dict]:
+    """How this person can prove it is them, besides the password: every way of two-step sign-in that is on; without one a code to the proven address;
+    without an address there is only the password."""
+    u = c.execute("""select app_2fa, email_2fa, totp_secret_enc is not null as totp, case when email_verified_at is not null then lower(email) end as email, language, totp_recovery is not null as recovery
+                     from users where id=%s""", (user_id,)).fetchone()
+    on = [w for w, x in (("app", u["app_2fa"]), ("totp", u["totp"]), ("email", u["email_2fa"] and u["email"])) if x]
+    return on or (["email"] if u["email"] else ["password"]), u
+
+
+def must_confirm(ctx: Ctx, request: Request) -> None:
+    """Before account details, bank details and the like change: this sign-in must have passed a second proof in the last minutes (src/api/account.py).
+    A stolen session, even with the password, is not enough. The page asks and then sends the same change again."""
+    h = _bearer_hash(request)
+    s = h and ctx.conn.execute("select confirmed_at > now() - %s * interval '1 minute' as ok from sessions where token_sha256=%s and user_id=%s", (FRESH_MINUTES, h, ctx.user_id)).fetchone()
+    if s and s["ok"]:
+        return
+    if not s:
+        if h and ctx.conn.execute("select 1 from users where id=%s and token_sha256=%s", (ctx.user_id, h)).fetchone():
+            raise ApiError(403, "session_needed", "An API token cannot change this. Sign in to LARIS and change it there.")
+        return  # the demo without sign-in: there is nobody to ask
+    ways, u = confirm_ways(ctx.conn, ctx.user_id)
+    raise ApiError(403, "confirm_needed", "Confirm that it is you first. If this app does not ask you how, make this change on the LARIS website.",
+                   methods=ways, recovery=u["recovery"], **({"to": mask(u["email"])} if "email" in ways else {}))
 
 
 def switched_on(ctx: Ctx, request: Request, what: str) -> dict:
@@ -528,11 +555,12 @@ def set_two_step_for_all(body: ForAll, ctx: Ctx = Depends(write_ctx)):
 
 
 @r.delete("/users/{uid}/2fa")
-def two_factor_reset(uid: UUID, ctx: Ctx = Depends(write_ctx)):
+def two_factor_reset(uid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     """The owner's way out for a staff member who lost their phone and recovery codes."""
     require_owner(ctx)
     if uid == ctx.user_id:
         raise ApiError(409, "use_own", "Switch your own off from the Account page, with your password and a code.")
+    must_confirm(ctx, request)
     if not ctx.conn.execute(two_step_reset.OFF, (uid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "user not found")
     auth.forget_unproven(ctx.conn, uid)  # approval is off now, so this drops the lost phone

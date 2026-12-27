@@ -23,6 +23,7 @@ from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
+from .auth_routes import must_confirm
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -426,6 +427,7 @@ SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_register
             "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label",
             "chop_data_url", "letterhead_data_url")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
+WHO_IS_PAID = ("display_name", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "issuer_email", "issuer_phone")  # who a customer deals with and where the money goes
 MAX_LOGO = 200_000  # decoded bytes
 IMAGES = {"logo_data_url": (MAX_LOGO, "logo"), "chop_data_url": (MAX_LOGO, "company chop"), "letterhead_data_url": (600_000, "letterhead")}
 
@@ -482,7 +484,7 @@ class SettingsEdit(BaseModel, extra="forbid"):
 
 
 @r.post("/settings")
-def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
+def edit_settings(body: SettingsEdit, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Margin floor, the issuer details printed on the quote PDF, and branding (name, colour, logo). Owner only; the change is audited."""
     require_owner(ctx)
     sets = body.model_dump(exclude_unset=True)
@@ -500,6 +502,9 @@ def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
     old = ctx.conn.execute(f"select {SEL} from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
     if (sets.get("sst_registered") or (old["sst_registered"] and "sst_registered" not in sets)) and not (sets.get("sst_no") or old["sst_no"]):
         raise ApiError(422, "sst_no_needed", "an SST-registered business must give its SST number")
+    # a form sends all its fields, so only a real change asks; filling in what was empty does not, except where the money goes
+    if any(k in sets and (sets[k] or None) != (old[k] or None) and (old[k] or k == "bank_details") for k in WHO_IS_PAID):
+        must_confirm(ctx, request)
     new = ctx.conn.execute("update tenants set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(t)s returning " + SEL,
                            {**sets, "t": ctx.tenant_id}).fetchone()
     mask = lambda d: {k: "[image]" if k in IMAGES and v else v for k, v in d.items()}  # the audit log is append-only: no image bytes in it

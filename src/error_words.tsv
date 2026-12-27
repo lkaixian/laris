@@ -881,3 +881,13 @@ This business cannot change to the Free plan here. Write to us.	Perniagaan ini t
 AI messages	mesej AI	AI 消息	AI செய்திகள்
 photo reads	bacaan foto	照片识别	படம் வாசிப்பு
 AI tool lookups	carian alat AI	AI 工具查询	AI கருவித் தேடல்கள்
+Confirm that it is you first. If this app does not ask you how, make this change on the LARIS website.	Sahkan dahulu bahawa ini anda. Jika aplikasi ini tidak bertanya caranya, buat perubahan ini di laman web LARIS.	请先确认是您本人。如果此应用没有提示，请在 LARIS 网站上进行此更改。	முதலில் இது நீங்கள்தான் என்பதை உறுதிப்படுத்தவும். இந்தச் செயலி எப்படி என்று கேட்கவில்லையென்றால், LARIS இணையதளத்தில் இந்த மாற்றத்தைச் செய்யவும்.
+An API token cannot change this. Sign in to LARIS and change it there.	Token API tidak boleh menukar ini. Log masuk ke LARIS dan tukar di sana.	API 令牌不能更改此项。请登录 LARIS 后更改。	API டோக்கனால் இதை மாற்ற முடியாது. LARIS இல் உள்நுழைந்து அங்கே மாற்றவும்.
+Sign in to LARIS to do this.	Log masuk ke LARIS untuk melakukan ini.	请登录 LARIS 后再操作。	இதைச் செய்ய LARIS இல் உள்நுழையவும்.
+That request is gone. Ask again.	Permintaan itu sudah tiada. Minta semula.	该请求已失效，请重新发起。	அந்தக் கோரிக்கை இனி இல்லை. மீண்டும் கேட்கவும்.
+It was refused on the phone.	Ia ditolak pada telefon.	已在手机上拒绝。	அது தொலைபேசியில் மறுக்கப்பட்டது.
+The request ran out of time. Ask again.	Permintaan itu tamat masa. Minta semula.	请求已超时，请重新发起。	கோரிக்கையின் நேரம் முடிந்தது. மீண்டும் கேட்கவும்.
+That is your address already.	Itu memang alamat anda sekarang.	这已经是您的地址。	அது ஏற்கனவே உங்கள் முகவரி.
+This account issues licences by its address. Change LICENSE_ISSUER_EMAIL on the server together with it.	Akaun ini mengeluarkan lesen berdasarkan alamatnya. Tukar LICENSE_ISSUER_EMAIL pada pelayan bersama-sama dengannya.	此账户按其地址签发许可证。请同时更改服务器上的 LICENSE_ISSUER_EMAIL。	இந்தக் கணக்கு அதன் முகவரியின்படி உரிமங்களை வழங்குகிறது. சேவையகத்தில் LICENSE_ISSUER_EMAIL ஐயும் சேர்த்து மாற்றவும்.
+Somebody else in your business uses that address.	Orang lain dalam perniagaan anda menggunakan alamat itu.	您公司中已有其他人使用该地址。	உங்கள் வணிகத்தில் வேறொருவர் அந்த முகவரியைப் பயன்படுத்துகிறார்.
+Too many codes asked for. Wait an hour and try again.	Terlalu banyak kod diminta. Tunggu sejam dan cuba lagi.	请求验证码次数过多，请一小时后再试。	அதிகமான குறியீடுகள் கேட்கப்பட்டன. ஒரு மணிநேரம் காத்திருந்து மீண்டும் முயலவும்.

@@ -547,7 +547,7 @@ class _SignInCardState extends State<SignInCard> {
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr('Someone is signing in', 'Seseorang sedang log masuk'), style: t.textTheme.titleLarge),
+          Text(c.change ? tr('A change to your account is waiting', 'Perubahan pada akaun anda sedang menunggu') : tr('Someone is signing in', 'Seseorang sedang log masuk'), style: t.textTheme.titleLarge),
           if (widget.who.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(widget.who, style: t.textTheme.titleMedium)),
           const SizedBox(height: 4),
           Text(tr('From ${c.ip}', 'Dari ${c.ip}')),

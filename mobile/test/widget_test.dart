@@ -27,6 +27,12 @@ void main() {
     expect(sent, [(47, true), (0, false)]);
   });
 
+  testWidgets('a change to the account is not called a sign-in', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SignInCard(c: Challenge('c1', '1.2.3.4', 'Chrome', 90, change: true), busy: false, onAnswer: (_, __) {}))));
+    expect(find.text('Someone is signing in'), findsNothing);
+    expect(find.text('A change to your account is waiting'), findsOneWidget);
+  });
+
   test('only https server addresses are accepted, and they are cleaned', () {
     expect(cleanServer('larisniaga.com'), 'https://larisniaga.com');
     expect(cleanServer(' https://laris.example.my:8443/ '), 'https://laris.example.my:8443');

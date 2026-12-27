@@ -132,6 +132,15 @@ def address_back(request: Request):
 BOX, COPY = r"^[0-9a-f]{12}$", r"^laris-\d{8}-\d{6}\.(sql\.gz|extra\.zip)\.enc$"  # box = one server's copies, named after its backup key, which we never see
 
 
+def _first_email(now: str) -> str:
+    """The first address this owner had: after a change of address (account.py) the next key carries the new one and must still find the old copies.
+    ponytail: by address alone; if two owners ever had the same one, the older account counts."""
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        u = c.execute("""select past_emails[1] as first from users where role='owner' and past_emails <> '{}'
+                         and ((lower(email)=%s and email_verified_at is not null) or %s = any(past_emails)) order by created_at limit 1""", (now, now)).fetchone()
+    return u["first"] if u else now
+
+
 def _keeper(request: Request, sending=False) -> str:
     """The folder of whoever holds this licence. A licence that has ended still opens and deletes what is there; it only sends nothing new."""
     p, withdrawn = _licence(request)
@@ -141,7 +150,7 @@ def _keeper(request: Request, sending=False) -> str:
         raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
     if sending and not lic.own_server(p):
         raise ApiError(403, "not_own_server", "This licence is not for an own server.")
-    who = hashlib.sha256(p["email"].strip().lower().encode()).hexdigest()[:32]  # no address in the names of our storage
+    who = hashlib.sha256(_first_email(p["email"].strip().lower()).encode()).hexdigest()[:32]  # no address in the names of our storage
     throttle(f"cloudcopies:{who}", 300, 3600, "Too many requests. Wait an hour and try again.")
     return f"enterprise/{who}"
 

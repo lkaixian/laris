@@ -34,7 +34,7 @@ export function DeleteBusiness() {
     ? go(api('POST', '/me/business/deletion', { password, code }).then(done))
     : go(api('POST', '/me/business/deletion/code', { password }).then(() => setAsked(true)))
   return (
-    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="delbiz">
+    <section className="card mt-4 grid max-w-xl gap-3" aria-labelledby="delbiz">
       <h2 id="delbiz" className="text-base font-semibold">{t(S.h)}</h2>
       <Async s={s} empty={false}>{s.data && (s.data.delete_after
         ? <>

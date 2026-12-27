@@ -96,7 +96,7 @@ def require_perm(ctx: Ctx, key: str):
 
 # What a person without two-step sign-in may still open when the owner asks everybody for it: enough to set it up. (A paired phone and a personal
 # API token are let through: the phone's key is a second thing already, and a token never signed in.)
-SET_UP = re.compile(r"/api/me(/(2fa|app|passkeys|sessions)(/.*)?|/password|/language)?")
+SET_UP = re.compile(r"/api/me(/(2fa|app|passkeys|sessions)(/.*)?|/password|/language|/email(/confirm)?|/confirm(/.*)?)?")
 
 
 def _open(request: Request, write: bool, seen: list | None = None):

@@ -1031,6 +1031,10 @@ pub static SCREENS: &[Screen] = &[
         row: &[del(("Sign out that device", "Log keluar peranti itu"), "/api/me/sessions/{id}").when("current=false")],
         top: &[
             post(("Change password", "Tukar kata laluan"), "/api/me/password", "current*:pw new*:pw"),
+            post(("Confirm it's me: e-mail me a code", "Sahkan ini saya: e-melkan kod"), "/api/me/confirm/start", "way:const~email"),
+            post(("Confirm it's me: enter a code", "Sahkan ini saya: masukkan kod"), "/api/me/confirm", "code*"),
+            post(("Change my email", "Tukar e-mel saya"), "/api/me/email", "email* password*:pw"),
+            post(("Finish changing my email", "Selesai menukar e-mel saya"), "/api/me/email/confirm", "email* code*"),
             post(("Sign out other devices", "Log keluar peranti lain"), "/api/me/sessions/revoke-others", "").confirm(),
             act(("Two-step status", "Status dua langkah"), "GET", "/api/me/2fa", ""),
             post(("Set up two-step", "Sediakan dua langkah"), "/api/me/2fa/setup", "password*:pw code"),

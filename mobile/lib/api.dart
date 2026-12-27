@@ -23,9 +23,10 @@ class ApiError implements Exception {
 }
 
 class Challenge {
-  Challenge(this.id, this.ip, this.agent, this.seconds);
+  Challenge(this.id, this.ip, this.agent, this.seconds, {this.change = false});
   final String id, ip, agent;
   final int seconds;
+  final bool change; // not a sign-in: a change to the account waits for "it is me"
 }
 
 /// https only: a sign-in approval over plain http could be read and replayed on the way. A debug build may also use a server on this computer.
@@ -164,7 +165,7 @@ class Api {
     final ts = _ts;
     final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList(server, 'list\n$deviceId\n$ts')});
     return (data['challenges'] as List)
-        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
+        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt(), change: c['purpose'] == 'confirm'))
         .toList();
   }
 

@@ -66,6 +66,7 @@ def test_owner_edit_kills_token_and_sessions(env, change):
     tok(e, "aisyah")
     tok(e, "aisyah")
     assert state(e, e.staff) == {"t": True, "s": 2}
+    e.confirmed()
     assert e.c.post(f"/api/users/{e.staff}", json=change, headers=O).status_code == 200
     assert state(e, e.staff) == {"t": False, "s": 0}
     assert e.c.get("/api/me", headers=bearer("api-tok")).status_code == 401
@@ -76,6 +77,7 @@ def test_change_password_kills_token_and_other_sessions_only(env):
     account(e, e.staff, "aisyah")
     give_token(e, e.staff)
     keep, other = tok(e, "aisyah"), tok(e, "aisyah")
+    e.confirmed()
     r = e.c.post("/api/me/password", json={"current": PW, "new": "fresh phrase 7777"}, headers=bearer(keep))
     assert r.status_code == 200
     assert e.c.get("/api/me", headers=bearer(keep)).status_code == 200

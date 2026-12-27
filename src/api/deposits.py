@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import billplz, db, doc_mail, mailer, perms, pipeline, push, quote_pdf, quote_send, tgbots
 from ..errors import ApiError
+from .auth_routes import must_confirm
 from .chain import _job, _net, deal_doc_model, make_payment, make_proforma, money
 from .customer import order_url
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
@@ -293,7 +294,7 @@ def get_billplz(ctx: Ctx = Depends(read_ctx)):
 
 
 @r.put("/api/settings/billplz")
-def put_billplz(body: BillplzIn, ctx: Ctx = Depends(write_ctx)):
+def put_billplz(body: BillplzIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Save the business's own Billplz keys (encrypted). The API key is tried first, by opening LARIS's collection there. Never echoes a key back."""
     require_owner(ctx)
     key, xs = body.api_key.strip(), body.x_signature.strip()
@@ -301,6 +302,7 @@ def put_billplz(body: BillplzIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(422, "bad_key", "Copy both keys from Billplz: Settings, Keys & Integration. The API key and the X Signature key are different.")
     if not (mailer.base_url() or "").startswith("https://"):
         raise ApiError(409, "https_needed", "Billplz only sends payment notices to an https address, and this server has none yet.")
+    must_confirm(ctx, request)
     throttle(f"billplz-keys:{ctx.tenant_id}", 10, 3600, "Too many attempts. Wait a while.")
     old = ctx.conn.execute("select collection_id, sandbox, webhook_key from tenant_billplz where tenant_id=%s", (ctx.tenant_id,)).fetchone()
     conf, col = {"secret": key, "sandbox": body.sandbox}, None
@@ -322,9 +324,10 @@ def put_billplz(body: BillplzIn, ctx: Ctx = Depends(write_ctx)):
 
 
 @r.delete("/api/settings/billplz")
-def delete_billplz(ctx: Ctx = Depends(write_ctx)):
+def delete_billplz(request: Request, ctx: Ctx = Depends(write_ctx)):
     """Disconnect. A bill already sent could still be paid and nobody here would hear of it, so open bills are taken back first."""
     require_owner(ctx)
+    must_confirm(ctx, request)
     for x in ctx.conn.execute("select distinct job_id from deposit_links where tenant_id=%s and status='open' and provider='billplz'", (ctx.tenant_id,)).fetchall():
         close_links(ctx, x["job_id"])
     ctx.conn.execute("delete from tenant_billplz where tenant_id=%s", (ctx.tenant_id,))
@@ -349,7 +352,7 @@ def get_stripe(ctx: Ctx = Depends(read_ctx)):
 
 
 @r.put("/api/settings/stripe")
-def put_stripe(body: StripeIn, ctx: Ctx = Depends(write_ctx)):
+def put_stripe(body: StripeIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Save the business's own Stripe keys (encrypted). The secret key is tested with Stripe before it is kept. Never echoes a key back."""
     require_owner(ctx)
     if not stripe_on():
@@ -359,6 +362,7 @@ def put_stripe(body: StripeIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(422, "bad_key", "That is not a Stripe secret key. It starts with sk_test_ or sk_live_ (or rk_ for a restricted key).")
     if wh and not re.fullmatch(r"whsec_[A-Za-z0-9]+", wh):
         raise ApiError(422, "bad_webhook_secret", "The webhook signing secret starts with whsec_.")
+    must_confirm(ctx, request)
     throttle(f"stripe-keys:{ctx.tenant_id}", 10, 3600, "Too many attempts. Wait a while.")
     _stripe({"secret": key}, "GET", "/balance")  # a wrong key is refused here, before anything is stored
     old = ctx.conn.execute("select webhook_key from tenant_stripe where tenant_id=%s", (ctx.tenant_id,)).fetchone()
@@ -370,8 +374,9 @@ def put_stripe(body: StripeIn, ctx: Ctx = Depends(write_ctx)):
 
 
 @r.delete("/api/settings/stripe")
-def delete_stripe(ctx: Ctx = Depends(write_ctx)):
+def delete_stripe(request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
+    must_confirm(ctx, request)
     ctx.conn.execute("delete from tenant_stripe where tenant_id=%s", (ctx.tenant_id,))
     audit(ctx, "tenant_stripe", ctx.tenant_id, "Stripe disconnected")
     return reply(ctx, {"configured": False})

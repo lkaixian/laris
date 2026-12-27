@@ -15,6 +15,9 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 1. Open the LARIS web address in your browser.
 2. Type your email and password, then select **Sign in**.
 3. Forgot your password? Select **Forgot password?** on the sign-in screen and follow the emailed link.
+4. To use another email, open **Account**, then **Your email**. Type the new address and your password, and enter the code we send to the new address. If you own the business, its licence moves with you.
+
+> **Note:** before LARIS changes your password or email, the business name, address or bank details, or how customers pay you, it opens **Confirm it's you**. Approve it in the LARIS app on your phone, or enter a code from your authenticator app or your email. It then counts for 10 minutes.
 
 ### 1.2 Find your way with the sidebar
 

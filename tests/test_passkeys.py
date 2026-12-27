@@ -160,6 +160,7 @@ def test_a_new_password_and_removing_and_leaving(env):
     h = _ready(e)
     _added(e, h, d)
     new = "another good passphrase"
+    e.confirmed()
     assert e.c.post("/api/me/password", json={"current": PW, "new": new}, headers=h).status_code == 200
     assert _in(e, d.use(_q(e))).json()["error"]["code"] == "unknown_passkey", "the old password alone could have added it"
     assert e.c.post("/api/me/password", json={"current": new, "new": PW}, headers=h).status_code == 200

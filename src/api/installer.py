@@ -18,7 +18,7 @@ from ..errors import ApiError
 from .cloud import _on
 from .deps import Ctx, Depends, audit, read_ctx, reply, require_owner, throttle, write_ctx
 from .invites import _base
-from .license_routes import _all_tenants, _owner_email
+from .license_routes import _all_tenants, _owner_email, proven_emails
 
 r = APIRouter(prefix="/api")
 MINUTES, MOST = 30, 1000
@@ -100,15 +100,16 @@ def _elsewhere(a: str, b: str) -> bool:
     return x.version == y.version and y not in ipaddress.ip_network(f"{x}/{32 if x.version == 4 else 64}", strict=False)
 
 
-def _keys(ctx: Ctx, email: str | None) -> list[tuple[str, dict]]:
-    """(token, payload) of every key for an own server that was issued to this address and still works, newest first."""
-    if not email:
+def _keys(ctx: Ctx) -> list[tuple[str, dict]]:
+    """(token, payload) of every key for an own server that was issued to this person's address (or one they had before) and still works, newest first."""
+    mine = proven_emails(ctx)
+    if not mine:
         return []
     with _all_tenants(ctx):  # the address is proven, and a key belongs to an address, whichever business asked for it
         rows = ctx.conn.execute("""select issued_token from license_requests q where status = 'issued' and issued_token is not null and lower(email) = %s
-                                   and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id) order by issued_at desc limit 50""", (email,)).fetchall()
+                                   and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id) order by issued_at desc limit 50""", (mine[0],)).fetchall()
     got = [(q["issued_token"], lic.inspect(q["issued_token"])[0]) for q in rows]
-    return [(k, p) for k, p in got if p and p["email"] == email and p["expires_at"] > time.time() and lic.own_server(p)]
+    return [(k, p) for k, p in got if p and p["email"] in mine and p["expires_at"] > time.time() and lic.own_server(p)]
 
 
 @r.get("/license/installer/{code}")  # under /api/license: a business without a plan may do this too (lic.ALLOWED)
@@ -116,7 +117,7 @@ def look(code: str, request: Request, ctx: Ctx = Depends(read_ctx)):
     _, w = _find(ctx, code)
     email = _owner_email(ctx)
     return reply(ctx, {"computer": w["computer"], "system": w["system"], "elsewhere": _elsewhere(w["ip"], auth.client_ip(request)), "email": email,
-                       "licences": [{"id": p["lid"], "name": lic.plan_name(p["plan"], p.get("custom")), "org": p["org"], "seats": p["seats"], "expires_at": lic.ends(p)} for _, p in _keys(ctx, email)]})
+                       "licences": [{"id": p["lid"], "name": lic.plan_name(p["plan"], p.get("custom")), "org": p["org"], "seats": p["seats"], "expires_at": lic.ends(p)} for _, p in _keys(ctx)]})
 
 
 class Answer(BaseModel, extra="forbid"):
@@ -137,7 +138,7 @@ def decide(code: str, body: Answer, request: Request, ctx: Ctx = Depends(write_c
     if not email:
         raise ApiError(422, "email_needed", "Confirm your email address first: a licence belongs to an address.")
     recently_proved(ctx, request, body.password, body.code)
-    key, p = next(((k, p) for k, p in _keys(ctx, email) if p["lid"] == body.licence), (None, None))
+    key, p = next(((k, p) for k, p in _keys(ctx) if p["lid"] == body.licence), (None, None))
     if body.licence and not p:
         raise ApiError(409, "licence_gone", "That licence is not available any more. Reload this page.")
     me = ctx.conn.execute("select u.name, coalesce(t.display_name, t.name) org from users u join tenants t on t.id = u.tenant_id where u.id = %s", (ctx.user_id,)).fetchone()
@@ -145,7 +146,8 @@ def decide(code: str, body: Answer, request: Request, ctx: Ctx = Depends(write_c
     with _LOCK:
         if w["state"] != "waiting":
             raise ApiError(404, "code_gone", "This code is not in use any more. Press Sign in again in the LARIS Enterprise setup.")
-        w["answer"] = {"email": email, "name": me["name"], "business": p["org"] if p else me["org"], "key": key, "plan": p and lic.plan_name(p["plan"], p.get("custom")), "seats": p and p["seats"],
+        w["answer"] = {"email": p["email"] if p else email,  # the new server checks the key against its owner's address
+                        "name": me["name"], "business": p["org"] if p else me["org"], "key": key, "plan": p and lic.plan_name(p["plan"], p.get("custom")), "seats": p and p["seats"],
                        "until": p and (lic.ends(p) or "")[:10], "public_key": lic.raw_key() or None}
         w["state"] = "done"
     return reply(ctx, {"ok": True, "found": bool(p)})

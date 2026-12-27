@@ -46,6 +46,7 @@ OPEN = {
     ("POST", "/api/public/delivery/{token}/sign"),  # the customer's own link, tests/test_chain_delivery.py
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
     ("POST", "/api/login/device"),  # the link in the owner's email is the credential, tests/test_devices.py
+    ("POST", "/api/me/confirm/start"), ("POST", "/api/me/confirm/approval"), ("POST", "/api/me/confirm"), ("POST", "/api/me/email"), ("POST", "/api/me/email/confirm"),  # one's own account, tests/test_account.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/connect"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),

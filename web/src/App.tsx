@@ -12,6 +12,7 @@ import { Shell } from './Shell'
 import { PublicPage, isPublicPage } from './PublicPages'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ServerDown } from './ServerDown'
+import { ConfirmYou } from './ConfirmYou'
 import { ToastProvider, useToast } from './Toast'
 import IdleGuard from './Idle'
 import { AssistantView, AssistantWidget } from './Assistant'
@@ -634,7 +635,7 @@ function restoreScroll(y: number) {
 const calm = (v: ViewTransition) => { v.ready.catch(() => {}); return v.finished.catch(() => {}) }
 
 export default function App() {
-  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
+  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense><ConfirmYou /></ToastProvider>
 }
 
 /*

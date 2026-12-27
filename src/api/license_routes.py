@@ -62,6 +62,16 @@ def _owner_email(ctx: Ctx) -> str | None:
     return u["e"] if u else None
 
 
+def proven_emails(ctx: Ctx) -> list[str]:
+    """Every address this account has proven: the one it has now, then earlier ones (src/api/account.py). A key issued to any of them is this person's."""
+    u = ctx.conn.execute("select lower(email) e, past_emails from users where id=%s and email_verified_at is not null", (ctx.user_id,)).fetchone()
+    return [u["e"], *u["past_emails"]] if u and u["e"] else []
+
+
+def issuer_email() -> str:
+    return os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+
+
 @r.post("/license")
 def activate(body: Activate, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
@@ -79,10 +89,10 @@ def _activate(ctx: Ctx, key: str):
         raise ApiError(422, "update_needed", "This licence key is genuine, but it was made for a newer version of LARIS than this server runs. Update LARIS on this server, then enter the key again.")
     if not p:
         _bad()  # signature / format: nothing about which check failed
-    mine = _owner_email(ctx)
+    mine = proven_emails(ctx)
     if not mine:
         _bad("your account needs a verified email")
-    if p["email"] != mine:
+    if p["email"] not in mine:
         _bad("not for this email")
     if lic.revoked(ctx.conn, p["lid"]):
         _bad("withdrawn")
@@ -101,7 +111,7 @@ def _activate(ctx: Ctx, key: str):
     try:
         ctx.conn.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s,
                             license_expires_at=to_timestamp(%s), license_activated_at=now() where id=%s""",
-                         (key.strip(), p["lid"], p["email"], p["plan"], p["seats"], p["expires_at"], ctx.tenant_id))
+                         (key.strip(), p["lid"], mine[0], p["plan"], p["seats"], p["expires_at"], ctx.tenant_id))
     except psycopg.errors.UniqueViolation:  # RLS hides other tenants' rows, the unique index does not
         raise ApiError(409, "license_in_use", "That licence is already used by another organisation.")
     audit(ctx, "tenants", ctx.tenant_id, "license activated", None,
@@ -157,14 +167,14 @@ def take_free(ctx: Ctx = Depends(write_ctx)):
 # ---- the platform operator's web page: the browser signs, the server only verifies (docs/licensing.md "Issuing from the web page")
 def _offer(ctx: Ctx):
     """(request row, payload) of the newest issued, unexpired, not yet activated licence for this tenant's owner email, else None."""
-    mine = _owner_email(ctx)
+    mine = proven_emails(ctx)
     if not mine:
         return None
     for q in ctx.conn.execute("""select id, issued_token from license_requests q where status = 'issued' and issued_token is not null and lower(email) = %s
                                  and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
-                                 and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine,)).fetchall():
+                                 and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine[0],)).fetchall():
         p, _ = lic.inspect(q["issued_token"])
-        if p and p["email"] == mine and p["expires_at"] > time.time() and not lic.own_server(p):
+        if p and p["email"] in mine and p["expires_at"] > time.time() and not lic.own_server(p):
             return q, p
     return None
 
@@ -183,7 +193,7 @@ def accept_offer(ctx: Ctx = Depends(write_ctx)):
 
 def _admin(ctx: Ctx):
     """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL. Anyone else gets 404 so the page does not advertise itself."""
-    issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+    issuer = issuer_email()
     if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
         raise ApiError(404, "not_found", "Not found.")
     lic.refresh(ctx.conn)
@@ -318,7 +328,7 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 # ---- the licence desk: every business on this server, change / renew, revoke, restore
 _OWNER_MAIL = """(select lower(u.email) from users u where u.tenant_id = t.id and u.role = 'owner' and u.active and u.email_verified_at is not null
-                  order by u.email_verified_at limit 1)"""
+                  order by lower(u.email) = t.license_email desc nulls last, u.email_verified_at limit 1)"""
 
 
 def _business(ctx: Ctx, tenant_id: str) -> dict:

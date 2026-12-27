@@ -23,9 +23,9 @@ def use(key: str, owner: str = "") -> str:
         p, why = lic.inspect(key)
         if not p:
             return "ERROR: " + ("this key was made for a newer version of LARIS. Update first, then enter it again." if why == "fields" else "that licence key is not valid. Copy the whole key from our email: it starts with LARIS1.")
-        owners = c.execute("""select u.id, u.name, u.tenant_id, lower(u.email) email, u.email_verified_at is not null ok, coalesce(t.display_name, t.name) business
+        owners = c.execute("""select u.id, u.name, u.tenant_id, lower(u.email) email, u.email_verified_at is not null ok, u.past_emails past, coalesce(t.display_name, t.name) business
                               from users u join tenants t on t.id = u.tenant_id where u.role = 'owner' and u.active order by t.name, u.created_at""").fetchall()
-    who = [u for u in owners if u["name"] == owner] if owner else [u for u in owners if u["ok"] and u["email"] == p["email"]]
+    who = [u for u in owners if u["name"] == owner] if owner else [u for u in owners if u["ok"] and p["email"] in (u["email"], *u["past"])]
     if owner and len(who) != 1:
         return f"ERROR: {len(who)} owners are called {owner!r}. The owners here: {', '.join(u['name'] for u in owners)}."
     if not who:
@@ -34,7 +34,7 @@ def use(key: str, owner: str = "") -> str:
     try:
         with db.tx("owner", str(u["id"]), tenant=u["tenant_id"]) as c:  # both or neither: a key that is refused changes no address
             ctx = Ctx(conn=c, role="owner", user_id=u["id"], tenant_id=u["tenant_id"], name=u["name"])
-            if owner and not (u["ok"] and u["email"] == p["email"]):
+            if owner and not (u["ok"] and p["email"] in (u["email"], *u["past"])):
                 c.execute("update users set email = %s, email_verified_at = now() where id = %s", (p["email"], u["id"]))
                 audit(ctx, "users", u["id"], "email changed at the server", None, None)
             _activate(ctx, key)

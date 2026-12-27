@@ -114,6 +114,20 @@ def login_code_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
     return _code_mail("login", code, lang)
 
 
+def confirm_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("confirm", code, lang)
+
+
+def new_email_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("new_email", code, lang)
+
+
+def email_changed_mail(new: str, lang: str | None = None) -> tuple[str, str, str]:
+    """To the address that was replaced; `new` is masked."""
+    lang, say = words("email_changed", lang, new=new)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
+
+
 def reset_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
     return _code_mail("reset", code, lang)
 

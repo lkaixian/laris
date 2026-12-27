@@ -144,7 +144,7 @@
               <TextBlock x:Name="SigninTitle" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               <TextBox x:Name="SigninCode" Style="{StaticResource Plain}" AutomationProperties.Name="Code" IsReadOnly="True" FontFamily="Consolas" FontSize="26" Margin="-2,6,0,2"/>
               <TextBlock x:Name="SigninText" Style="{StaticResource P}" Margin="0,4,0,0"/>
-              <WrapPanel x:Name="AskBox" Margin="0,10,0,0" Visibility="Collapsed"><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
+              <WrapPanel x:Name="AskBox" Margin="0,10,0,0" Visibility="Collapsed"><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larisniagaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
             </StackPanel></Border>
             <Expander x:Name="ByHand" Header="I have a licence key, or this computer is offline" Margin="0,14,0,0"><StackPanel Margin="0,12,0,0">
               <Label Target="{Binding ElementName=InFirstLicence}" Content="Licence _key"/>

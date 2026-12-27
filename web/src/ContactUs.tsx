@@ -2,7 +2,7 @@ import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
-export const SALES = 'larismalaysiaofficial@gmail.com'
+export const SALES = 'larisniagaofficial@gmail.com'
 
 // A mail link does nothing on a computer with no mail program, so Gmail in the browser and copying the address are offered next to it.
 // `body` starts the email with the questions we would ask back.

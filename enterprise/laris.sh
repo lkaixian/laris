@@ -206,7 +206,7 @@ cmd_install() {
   if [ -n "$owner_email" ] && [ "$(signed email)" != "$(tr '[:upper:]' '[:lower:]' <<< "$owner_email")" ]; then rm -f "$ACCOUNT"; fi  # that sign-in was somebody else's
   owner_email="${owner_email:-$(signed email)}"; biz="${biz:-$(signed business)}"; owner_name="${owner_name:-$(signed name)}"; pubkey="${pubkey:-$(signed public_key)}"
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
-  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
+  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larisniagaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
 
   if [ "$tls" = 1 ] && [ -z "$domain" ]; then

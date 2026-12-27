@@ -15,7 +15,7 @@ const L = {
   back: { en: 'Use our business\'s look', ms: 'Guna rupa perniagaan kami', zh: '使用本商家的外观', ta: 'எங்கள் வணிகத்தின் தோற்றத்தைப் பயன்படுத்து' },
   bgAll: { en: 'Background everybody starts with', ms: 'Latar belakang permulaan untuk semua', zh: '所有人的初始背景', ta: 'அனைவருக்கும் தொடக்கப் பின்னணி' },
   glAll: { en: 'Glass everybody starts with', ms: 'Kaca permulaan untuk semua', zh: '所有人的初始玻璃', ta: 'அனைவருக்கும் தொடக்கக் கண்ணாடி' },
-  all: { en: 'You see it here before you save. People may still choose their own under General.', ms: 'Anda melihatnya di sini sebelum menyimpan. Setiap orang masih boleh memilih sendiri di bawah Umum.', zh: '保存前即可在此预览。每个人仍可在“常规”中自行选择。', ta: 'சேமிக்கும் முன் இங்கே காணலாம். ஒவ்வொருவரும் பொது என்பதில் தங்களுக்கானதைத் தேர்ந்தெடுக்கலாம்.' },
+  all: { en: 'Pick one to see it here before you save. Whoever chose their own look under General keeps it, you too.', ms: 'Pilih satu untuk melihatnya di sini sebelum menyimpan. Sesiapa yang memilih rupa sendiri di bawah Umum mengekalkannya, termasuk anda.', zh: '选择后即可在保存前预览。已在“常规”中自选外观的人（包括您）保持不变。', ta: 'ஒன்றைத் தேர்ந்தெடுத்தால் சேமிக்கும் முன் இங்கே காணலாம். பொது என்பதில் சொந்தத் தோற்றத்தைத் தேர்ந்தவர்களுக்கு (உங்களுக்கும்) அது மாறாது.' },
 }
 const name = (s: string) => (s === 'brand' ? t(L.brand) : s[0].toUpperCase() + s.slice(1))
 const backdrops = (brand = hasBrand()) => BACKDROPS.filter(b => b !== 'brand' || brand)
@@ -40,7 +40,11 @@ export function LookChoice() {
 
 // Settings > Business (owner): what everybody starts with. The whole page shows the choice at once; leaving without saving brings back what was saved.
 export function BusinessLook({ color, bg, gl, set }: { color: string | null; bg: Backdrop | null; gl: Glass | null; set: (v: { app_backdrop?: Backdrop | null; app_glass?: Glass | null }) => void }) {
-  useEffect(() => { tryBrand({ brand_color: color, app_backdrop: bg ?? undefined, app_glass: gl ?? undefined }); return () => tryBrand() }, [color, bg, gl])
+  const first = useRef([color, bg, gl])  // shown once something changes here: just opening the page must not swap the look this person chose for themselves
+  useEffect(() => {
+    if (first.current.every((v, i) => v === [color, bg, gl][i])) return tryBrand()
+    tryBrand({ brand_color: color, app_backdrop: bg ?? undefined, app_glass: gl ?? undefined }); return () => tryBrand()
+  }, [color, bg, gl])
   return <>
     <Swatches label={t(L.bgAll)} list={backdrops(!!color)} value={bg ?? 'ocean'} set={v => set({ app_backdrop: v === 'ocean' ? null : v })} pre="sw" />
     <Swatches label={t(L.glAll)} list={GLASSES} value={gl ?? 'white'} set={v => set({ app_glass: v === 'white' ? null : v })} pre="sg" />

@@ -348,7 +348,7 @@ def calendar_feed(token: str, request: Request):
         t = c.execute("select id, coalesce(display_name, name) as name from tenants where ics_token_hash=%s", (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
         if not t:
             raise ApiError(404, "not_found", "no such calendar")
-        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        db.enter(c, t["id"])
         jobs = c.execute("""select j.id, j.due_on, coalesce(d.doc_no, j.title) as ref, p.name as customer from jobs j left join documents d on d.id = j.quote_id
                             left join parties p on p.id = coalesce(d.party_id, j.party_id) where j.tenant_id=%s and j.status <> 'done' and j.due_on is not null""", (t["id"],)).fetchall()
         permits = c.execute("select id, name, expires_on from permits where tenant_id=%s and expires_on is not null", (t["id"],)).fetchall()

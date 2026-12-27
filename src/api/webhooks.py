@@ -59,7 +59,7 @@ YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the re
 
 
 def _now() -> datetime:
-    return datetime.now(pipeline.MY)
+    return datetime.now(db.tz())
 
 
 
@@ -317,6 +317,7 @@ def _handle(conn, s, m):
     if tid is None:  # fail closed: no reply, no processing, no number or text in the log; 200 so the provider does not retry
         log.warning("inbound from %s dropped: %s", _h(digits), why)
         return None
+    db.zone(conn, tid)
     cfg = bot_settings(conn, tid)
     if m.channel != "telegram":  # the bot's own words are for Telegram; the opening hours are the shop's, so they count on WhatsApp too
         cfg = {**NO_ROW, "after_hours": cfg["after_hours"]}

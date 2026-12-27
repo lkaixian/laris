@@ -165,7 +165,7 @@ def delete_settings(ctx: Ctx = Depends(write_ctx)):
 # In this order: an invoice before its payment, a credit note before the money given back. A document made and taken back before it was sent never goes.
 DUE = """
 with me as (select %(t)s::uuid as t, %(from)s::date as start_on),
-d as (select x.*, (x.issued_at at time zone 'Asia/Kuala_Lumpur')::date as on_day from deal_docs x, me where x.tenant_id = me.t and x.kind in ('invoice','credit_note')),
+d as (select x.*, (x.issued_at at time zone current_setting('TimeZone'))::date as on_day from deal_docs x, me where x.tenant_id = me.t and x.kind in ('invoice','credit_note')),
 due as (
   select 1 as step, 'invoice' as kind, d.id as ref_id, d.doc_no, d.on_day, d.status = 'void' as undone, d.id as invoice_id, d.issued_at as made from d where d.kind = 'invoice'
   union all

@@ -102,7 +102,7 @@ def _public(request: Request, token: str, col: str, write: bool = False):
                          (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
         if not link:
             raise ApiError(404, "not_found", "This link is not valid.")
-        c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+        db.enter(c, link["tenant_id"])
         if write:
             throttle(f"custlink:{link['id']}", 20, 3600, "Too many changes in an hour. Try again later.")
         c.execute("update customer_links set last_used_at=now() where id=%s", (link["id"],))
@@ -111,13 +111,13 @@ def _public(request: Request, token: str, col: str, write: bool = False):
 
 def order_view(c, tenant_id, job_id) -> dict:
     """What a customer may know about their own order: what it is, how far along, and what was delivered."""
-    j = c.execute("""select j.status, j.due_on, j.quote_id, (j.created_at at time zone 'Asia/Kuala_Lumpur')::date as ordered_on, coalesce(d.doc_no, j.title) as label from jobs j left join documents d on d.id=j.quote_id
+    j = c.execute("""select j.status, j.due_on, j.quote_id, (j.created_at at time zone current_setting('TimeZone'))::date as ordered_on, coalesce(d.doc_no, j.title) as label from jobs j left join documents d on d.id=j.quote_id
                      where j.id=%s and j.tenant_id=%s""", (job_id, tenant_id)).fetchone()
     return {"label": j["label"], "status": j["status"], "due_on": j["due_on"], "ordered_on": j["ordered_on"],
             "lines": c.execute("""select description, qty, uom from document_lines where document_id=%s and not is_header order by line_no""",
                                (j["quote_id"],)).fetchall(),
             "stages": c.execute("select name, status from job_stages where job_id=%s and tenant_id=%s order by seq", (job_id, tenant_id)).fetchall(),
-            "deliveries": c.execute("""select doc_no, status, (issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs
+            "deliveries": c.execute("""select doc_no, status, (issued_at at time zone current_setting('TimeZone'))::date as issued_on from deal_docs
                                        where job_id=%s and tenant_id=%s and kind='delivery_order' and status <> 'void' order by issued_at""",
                                     (job_id, tenant_id)).fetchall()}
 
@@ -135,7 +135,7 @@ def public_order(token: str, request: Request):
 def shop_face(c, tenant_id) -> dict:
     """What every customer page shows of the business: the name, logo, colour and contact it prints on its quotations."""
     o = quote_doc.org(c, tenant_id)
-    return {"name": o["name"], "logo_url": o["logo_data_url"], "color": o["brand_color"], "email": o["issuer_email"], "phone": o["issuer_phone"]}
+    return {"name": o["name"], "logo_url": o["logo_data_url"], "color": o["brand_color"], "email": o["issuer_email"], "phone": o["issuer_phone"], **db.abroad()}
 
 
 def order_link(c, link: dict, token_hash: str) -> bool:
@@ -244,12 +244,12 @@ def public_account(token: str, request: Request):
     with _public(request, token, "party_id") as (c, link):
         who = {"t": link["tenant_id"], "p": link["ref"]}
         name = c.execute("select name from parties where id=%s and tenant_id=%s", (link["ref"], link["tenant_id"])).fetchone()["name"]
-        orders = c.execute(f"""select j.id, coalesce(d.doc_no, j.title) as label, j.status, (j.created_at at time zone 'Asia/Kuala_Lumpur')::date as ordered_on,
+        orders = c.execute(f"""select j.id, coalesce(d.doc_no, j.title) as label, j.status, (j.created_at at time zone current_setting('TimeZone'))::date as ordered_on,
                                  j.quote_id is not null as can_reorder,
                                  exists (select 1 from documents n where n.reorder_of=j.quote_id and n.status='draft') as requested,
                                  (select string_agg(l.description, ', ' order by l.line_no) from document_lines l where l.document_id=j.quote_id and not l.is_header) as items
                                {THEIRS} order by j.created_at desc limit 50""", who).fetchall()
-        invoices = c.execute(f"""select i.doc_no, i.total, (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs i
+        invoices = c.execute(f"""select i.doc_no, i.total, (i.issued_at at time zone current_setting('TimeZone'))::date as issued_on from deal_docs i
                                  where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
                                  order by i.issued_at desc limit 50""", who).fetchall()
         rules, n = _rules(c, link["tenant_id"]), balance(c, link["tenant_id"], link["ref"])
@@ -319,7 +319,7 @@ def set_booking(body: Switch, ctx: Ctx = Depends(write_ctx)):
 
 
 class SlotsIn(BaseModel, extra="forbid"):
-    starts_at: datetime  # Malaysia time when no offset is given
+    starts_at: datetime  # the business's own time when no offset is given
     minutes: int = Field(ge=5, le=480)
     weeks: int = Field(1, ge=1, le=12)  # the same time every week
 
@@ -327,7 +327,7 @@ class SlotsIn(BaseModel, extra="forbid"):
 @r.post("/booking/slots")
 def add_slots(body: SlotsIn, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
-    first = body.starts_at if body.starts_at.tzinfo else body.starts_at.replace(tzinfo=pipeline.MY)
+    first = body.starts_at if body.starts_at.tzinfo else body.starts_at.replace(tzinfo=db.tz())
     now = datetime.now(timezone.utc)
     if not now < first < now + timedelta(days=365):
         raise ApiError(422, "bad_time", "pick a time within the next year")
@@ -370,7 +370,7 @@ def _by_slug(request: Request, col: str, token: str, write: bool = False):
             t = c.execute(find + "shop_slug=%s and shop_token is not null", (token,)).fetchone()
         if not t:
             raise ApiError(404, "not_found", "This page is not available.")
-        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        db.enter(c, t["id"])
         yield c, t
 
 
@@ -380,7 +380,7 @@ FREE = "select id, starts_at, minutes from booking_slots where tenant_id=%s and 
 @r.get("/public/book/{token}")
 def public_slots(token: str, request: Request):
     with _by_slug(request, "booking_token", token) as (c, t):
-        return JR({"business": t["business"], "slots": c.execute(FREE, (t["id"],)).fetchall()})
+        return JR({"business": t["business"], **db.abroad(), "slots": c.execute(FREE, (t["id"],)).fetchall()})
 
 
 class Book(BaseModel, extra="forbid"):
@@ -455,7 +455,7 @@ def ask_reviews(c, tid, svc=None) -> int:
     t = c.execute("select coalesce(display_name, name) as b, review_url, review_since, doc_language from tenants where id=%s", (tid,)).fetchone()
     if not t or not t["review_since"] or not t["review_url"] or lic.status(c, tid)["read_only"]:
         return 0
-    if not scheduler.followup_hours_ok(datetime.now(pipeline.MY)):
+    if not scheduler.followup_hours_ok(datetime.now(db.tz())):
         return 0
     jobs = c.execute("""select j.id, p.email from jobs j left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
                         where j.tenant_id=%s and j.status='done' and not exists (select 1 from review_requests x where x.job_id=j.id)

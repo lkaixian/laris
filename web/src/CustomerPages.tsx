@@ -11,6 +11,7 @@ import { LoyaltyRulesCard } from './LoyaltyRules'
 import type { Reward } from './LoyaltyRules'
 export { LoyaltyRulesCard }
 import type { ShopData } from './ShopStudio'
+import { tz, zoned, type Zoned } from './zone'
 
 // The customer's pages behind a secret link, outside the shell with no sign-in (src/api/customer.py), and the business's cards for them.
 const S = {
@@ -73,7 +74,7 @@ function usePublic<T>(path: string) {
   const [v, setV] = useState<T>()
   const [error, setError] = useState('')
   const [n, setN] = useState(0)
-  useEffect(() => { publicApi<T>('GET', path).then(setV, e => setError(msg(e))) }, [path, n])
+  useEffect(() => { publicApi<T & Zoned>('GET', path).then(v => { zoned(v); setV(v) }, e => setError(msg(e))) }, [path, n])
   const state = <>
     {error && <p role="alert" className="border-l-4 border-amber pl-3">{error}</p>}
     {!v && !error && <p role="status">{t(S.loading)}</p>}
@@ -134,7 +135,7 @@ export function ReorderRequests() {
   )
 }
 
-const when = (d: string) => new Date(d).toLocaleString(locale(), { timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+const when = (d: string) => new Date(d).toLocaleString(locale(), { timeZone: tz(), weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
 export function BookingPage({ token }: { token: string }) {
   const base = `/public/book/${encodeURIComponent(token)}`

@@ -39,6 +39,7 @@ LINK_HOURS = {"stripe": 20, "billplz": 25 * 24}  # reuse an open link this long:
 
 def system_ctx(conn, tenant_id, name="LARIS") -> Ctx:
     """The acting context for things LARIS does by itself (an accepted quote, a confirmed payment): owner-class, no user."""
+    db.zone(conn, tenant_id)
     return Ctx(conn=conn, role="owner", user_id=None, tenant_id=tenant_id, name=name, perms=perms.ALL)
 
 

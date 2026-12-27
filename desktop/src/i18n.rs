@@ -648,6 +648,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("issued_at", "Issued", "Dikeluarkan"),
     ("issued_on", "Issued on", "Tarikh dikeluarkan"),
     ("issuer_email", "Email on quotes", "E-mel pada sebut harga"),
+    ("time_zone", "Time zone, for example Asia/Singapore", "Zon waktu, contohnya Asia/Singapore"),
     ("issuer_phone", "Phone on quotes", "Telefon pada sebut harga"),
     ("item_key", "Item key", "Kunci item"),
     ("items", "Items", "Item"),

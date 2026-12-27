@@ -147,7 +147,7 @@ def access(request: Request):
 
 def use(a: Access, row) -> Ctx:
     """From here the database shows only this business."""
-    a.conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
+    db.enter(a.conn, row["tenant_id"])
     if why := blocked(row):
         raise ApiError(403, why, WHY[why])
     a.conn.execute("update api_keys set last_used_at = now() where id=%s", (row["id"],))
@@ -167,7 +167,7 @@ def own(a: Access) -> dict:
     for row in a.rows:
         if blocked(row):
             continue
-        a.conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
+        db.enter(a.conn, row["tenant_id"])
         for x in ai_commands.of(a.conn, row["tenant_id"]):
             name, n = x["name"], 2
             while name in out:

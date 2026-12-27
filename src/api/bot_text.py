@@ -2,7 +2,7 @@
 import os
 import re
 
-from .. import worktime
+from .. import db, worktime
 
 HELP = ("Hi! Send what you need in a message or a voice note, for example \"50 kg PLA, how much?\", and we will send you a quote. To talk to a person, send /person.\n"
         "Staff: forward a supplier PDF or photo to record its prices, or send a product photo with the caption /catalog.")
@@ -228,7 +228,7 @@ def bot_settings(conn, tid) -> dict:
 def hours_of(cfg: dict) -> dict:
     """What worktime counts with: the shop's week, or all day every day, and its holidays."""
     ah = cfg["after_hours"]
-    return {"week": ah["week"] if ah["enabled"] else worktime.ALWAYS, "holidays": ah["holidays"]}
+    return {"week": ah["week"] if ah["enabled"] else worktime.ALWAYS, "holidays": ah["holidays"], "zone": db.tz()}
 
 
 def _lang(cfg, text) -> str:

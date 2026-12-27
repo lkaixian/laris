@@ -6,7 +6,8 @@ import { Icon } from './icons'
 import { CustomerFrame, Items, dayOf } from './CustomerFrame'
 import type { Item, Shop } from './CustomerFrame'
 import { stepsOf } from './orderSteps'
-import { MethodPick, todayMY } from './PayMethod'
+import { MethodPick } from './PayMethod'
+import { dayThere, zoned } from './zone'
 import type { Method } from './PayMethod'
 import { shrink } from './photo'
 import { savePng, svgSrc } from './payPng'
@@ -61,7 +62,7 @@ const headline = (v: Order) => {
 
 // "I have paid": how, how much, and a slip. It tells the shop; only the shop can say the money arrived.
 function TellPaid({ p, base, done }: { p: Pay; base: string; done: () => void }) {
-  const [how, setHow] = useState<Method>(p.qr ? 'duitnow' : 'transfer'), [amount, setAmount] = useState(Number(p.amount).toFixed(2)), [day, setDay] = useState(todayMY()), [ref, setRef] = useState('')
+  const [how, setHow] = useState<Method>(p.qr ? 'duitnow' : 'transfer'), [amount, setAmount] = useState(Number(p.amount).toFixed(2)), [day, setDay] = useState(dayThere()), [ref, setRef] = useState('')
   const [pic, setPic] = useState<File>(), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const send = async () => {
     setBusy(true); setErr('')
@@ -78,7 +79,7 @@ function TellPaid({ p, base, done }: { p: Pay; base: string; done: () => void })
         <MethodPick label={say('how')} name="paid-how" value={how} set={setHow} only={['duitnow', 'transfer', 'ewallet', 'cash', 'cheque']} />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1"><span>{say('amt')}</span><input className="input" inputMode="decimal" required value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <label className="grid gap-1"><span>{say('day')}</span><input className="input" type="date" required max={todayMY()} value={day} onChange={e => setDay(e.target.value)} /></label></div>
+          <label className="grid gap-1"><span>{say('day')}</span><input className="input" type="date" required max={dayThere()} value={day} onChange={e => setDay(e.target.value)} /></label></div>
         {how !== 'cash' && <label className="grid gap-1"><span>{say(how === 'cheque' ? 'chq' : 'payRef')}</span><input className="input" maxLength={100} value={ref} onChange={e => setRef(e.target.value)} /></label>}
         <label className="grid gap-1"><span>{say('slip')}</span><input className="input py-2" type="file" accept="image/*" onChange={e => setPic(e.target.files?.[0])} /></label>
         {err && <p role="alert" className="cu-no">{err}</p>}
@@ -112,7 +113,7 @@ function PayBox({ p, claim, base, done }: { p: Pay; claim: Order['claim']; base:
 export function OrderTrack({ token }: { token: string }) {
   const [lang] = useLang(), [v, setV] = useState<Order>(), [err, setErr] = useState(''), [n, setN] = useState(0), h1 = useRef<HTMLHeadingElement>(null)
   const base = `/public/order/${encodeURIComponent(token)}`, fresh = location.hash.includes('ok=1')
-  useEffect(() => { setErr(''); publicApi<Order>('GET', base).then(setV, e => setErr(msg(e))) }, [base, n])
+  useEffect(() => { setErr(''); publicApi<Order>('GET', base).then(v => { zoned(v); setV(v) }, e => setErr(msg(e))) }, [base, n])
   // Paid in the bank app, then back here: show what changed.
   useEffect(() => { let at = Date.now(); const h = () => { if (document.visibilityState === 'visible' && Date.now() - at > 15_000) { at = Date.now(); setN(x => x + 1) } }; document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h) }, [])
   useEffect(() => { if (v) { document.title = `${say('order')} ${v.label} · ${v.shop.name}`; h1.current?.focus() } }, [!v, lang])  // eslint-disable-line react-hooks/exhaustive-deps

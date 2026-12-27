@@ -139,7 +139,8 @@ def _open(c, token: str):
     link = c.execute("select delivery_link_open(%s, to_timestamp(%s)) as l", (auth.token_hash(token), clock.trusted_now(c)["now"])).fetchone()["l"]
     if not link:
         return None, _gone()
-    c.execute("select set_config('laris.role', 'staff', true), set_config('laris.tenant', %s, true)", (link["tenant_id"],))
+    c.execute("select set_config('laris.role', 'staff', true)")
+    db.enter(c, link["tenant_id"])
     return link, None
 
 
@@ -158,7 +159,7 @@ def view(token: str, request: Request):
         i = customer.shop_face(c, link["tenant_id"])
     show = d["layout_snapshot"]["show_prices"]
     return JR({"notice": doc_layout.WORDS["do_notice"][lang], "language": lang, "issuer": i,
-               "delivery_order": {"doc_no": d["doc_no"], "issued_on": d["issued_at"].astimezone(pipeline.MY).date(), "status": d["status"], "currency": "RM",
+               "delivery_order": {"doc_no": d["doc_no"], "issued_on": d["issued_at"].astimezone(db.tz()).date(), "status": d["status"], "currency": "RM",
                                   "show_prices": show, **({"total": d["total"]} if show else {}),
                                   "lines": [{"description": x["description"], "qty": x["qty"], "uom": x["uom"],
                                              **({"unit_price": x["unit_price"], "line_total": x["amount"]} if show else {})}

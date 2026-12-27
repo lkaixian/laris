@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { logout } from './api'
+import { getToken, logout } from './api'
+import { tellBusy } from './tabs'
 import { t, useLang } from './i18n'
 
 const IDLE_MS = 25 * 60 * 1000 // no pointer or key activity for this long shows the warning
@@ -19,7 +20,15 @@ export default function IdleGuard() {
 
   // Deadlines come from timestamps, not tick counts, so a throttled background tab still signs out on time.
   useEffect(() => {
-    const seen = () => { if (!dlg.current) last.current = Date.now() }  // while the dialog is open only its buttons count
+    let told = 0
+    const seen = () => {
+      if (dlg.current) return  // while the dialog is open only its buttons count
+      last.current = Date.now()
+      const token = last.current - told > 10_000 && getToken()  // the other tabs share this sign-in: they must not end it while somebody works here
+      if (token) { told = last.current; tellBusy(token) }
+    }
+    const elsewhere = () => { last.current = Date.now(); setLeft(null) }
+    addEventListener('laris:busy', elsewhere)
     ACTIVITY.forEach(e => addEventListener(e, seen, { passive: true }))
     const timer = setInterval(() => {
       const idle = Date.now() - last.current
@@ -27,7 +36,7 @@ export default function IdleGuard() {
       const s = Math.ceil((IDLE_MS + WARN_S * 1000 - idle) / 1000)
       if (s <= 0) { clearInterval(timer); setLeft(null); logout() } else setLeft(s)
     }, 1000)
-    return () => { ACTIVITY.forEach(e => removeEventListener(e, seen)); clearInterval(timer) }
+    return () => { ACTIVITY.forEach(e => removeEventListener(e, seen)); removeEventListener('laris:busy', elsewhere); clearInterval(timer) }
   }, [])
 
   useEffect(() => {
@@ -37,7 +46,7 @@ export default function IdleGuard() {
     return () => from.current?.focus()
   }, [open])
 
-  const keep = () => { last.current = Date.now(); setLeft(null) }
+  const keep = () => { last.current = Date.now(); setLeft(null); const token = getToken(); if (token) tellBusy(token) }
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); return keep() }
     if (e.key !== 'Tab') return

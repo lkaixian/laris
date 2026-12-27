@@ -3,7 +3,8 @@ import { api } from './api'
 import { ConfirmDialog, StatStrip, StatTile } from './kit'
 import { Async, PageHeader, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
-import { MethodPick, methodName, todayMY } from './PayMethod'
+import { MethodPick, methodName } from './PayMethod'
+import { dayThere } from './zone'
 import type { Method } from './PayMethod'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -55,7 +56,7 @@ function AddBill({ po, onDone }: { po?: Order; onDone: () => void }) {
         : <label className="grid gap-1 text-sm"><span>{t(S.sup)}</span><select className="input w-full" name="supplier" required defaultValue=""><option value="" disabled>{t(S.pick)}</option>{(people.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       <div className="grid gap-3 sm:grid-cols-2">
         {box('no', S.no, { required: true, maxLength: 60, autoFocus: true })}{box('amount', S.amount, { required: true, inputMode: 'decimal', pattern: '[0-9]+([.][0-9]{1,2})?', defaultValue: po?.total })}
-        {box('billed', S.billed, { type: 'date', required: true, max: todayMY(), defaultValue: todayMY() })}
+        {box('billed', S.billed, { type: 'date', required: true, max: dayThere(), defaultValue: dayThere() })}
         <label className="grid min-w-0 gap-1 text-sm"><span>{t(S.due)}</span><input className="input w-full" type="date" name="due" aria-describedby="bill-due" /><span id="bill-due" className="text-muted">{t(S.dueHint)}</span></label>
       </div>
       {box('note', S.note, { maxLength: 300 })}
@@ -78,7 +79,7 @@ function PayBill({ b, onDone }: { b: Bill; onDone: () => void }) {
       <MethodPick label={t(S.how)} name={`pay-${b.id}`} value={method} set={setMethod} only={['transfer', 'duitnow', 'cash', 'cheque', 'card', 'other']} />
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid min-w-0 gap-1 text-sm"><span>{t(S.amount)}</span><input className="input w-full" name="amount" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" defaultValue={Number(b.balance).toFixed(2)} /></label>
-        <label className="grid min-w-0 gap-1 text-sm"><span>{t(S.on)}</span><input className="input w-full" type="date" name="on" required max={todayMY()} defaultValue={todayMY()} /></label>
+        <label className="grid min-w-0 gap-1 text-sm"><span>{t(S.on)}</span><input className="input w-full" type="date" name="on" required max={dayThere()} defaultValue={dayThere()} /></label>
         <label className="grid min-w-0 gap-1 text-sm"><span>{t(S.ref)}</span><input className="input w-full" name="ref" maxLength={100} /></label></div>
       <div className="flex flex-wrap items-center gap-3"><button className="btn btn-primary" disabled={busy}>{t(S.rec)}</button><span className="text-sm text-muted">{t(S.moves)}</span></div>
     </form>

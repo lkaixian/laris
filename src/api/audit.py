@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
-from .. import pipeline, quote_pdf
+from .. import db, pipeline, quote_pdf
 from ..errors import ApiError
 from ..safe import safe
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm
@@ -33,16 +33,16 @@ AuditAction = Literal["created", "status", "other"]
 
 
 def _audit_where(after, before, from_, to, actor, module, action, q) -> tuple[str, dict]:
-    """Filters for the activity log search and export. Dates are Malaysian calendar days, both ends included."""
+    """Filters for the activity log search and export. Dates are calendar days of the business, both ends included."""
     w, p = [], {}
     if after:
         w.append("a.id > %(after)s"); p["after"] = after
     if before:
         w.append("a.id < %(before)s"); p["before"] = before
     if from_:
-        w.append("a.at >= %(from)s"); p["from"] = datetime.combine(from_, datetime.min.time(), pipeline.MY)
+        w.append("a.at >= %(from)s"); p["from"] = datetime.combine(from_, datetime.min.time(), db.tz())
     if to:
-        w.append("a.at < %(to)s"); p["to"] = datetime.combine(to, datetime.min.time(), pipeline.MY) + timedelta(days=1)
+        w.append("a.at < %(to)s"); p["to"] = datetime.combine(to, datetime.min.time(), db.tz()) + timedelta(days=1)
     if actor:
         w.append("(a.actor = %(actor)s or u.name = %(actor)s)"); p["actor"] = actor
     if module:
@@ -80,9 +80,9 @@ def audit_facets(ctx: Ctx = Depends(read_ctx)):
 
 @r.get("/audit/days")
 def audit_days(limit: int = Query(60, ge=1, le=366), ctx: Ctx = Depends(read_ctx)):
-    """The activity log grouped by Malaysian calendar day, newest day first: how many entries each day has. Click a day to search it."""
+    """The activity log grouped by the business's calendar day, newest day first: how many entries each day has. Click a day to search it."""
     require_perm(ctx, "view_audit")
-    rows = ctx.conn.execute("select (x.at at time zone 'Asia/Kuala_Lumpur')::date as day, count(*)::int as entries, count(distinct x.actor)::int as people, "
+    rows = ctx.conn.execute("select (x.at at time zone current_setting('TimeZone'))::date as day, count(*)::int as entries, count(distinct x.actor)::int as people, "
                             "count(distinct x.entity)::int as modules from (" + AUDIT_COLS + ") x group by 1 order by 1 desc limit %(n)s",
                             {"t": ctx.tenant_id, "o": ctx.costs, "n": limit}).fetchall()
     return reply(ctx, [{**r, "day": r["day"].isoformat()} for r in rows])
@@ -107,6 +107,22 @@ def _scrub(v, costs: bool):
     return v
 
 
+# What a person calls the record. Anything else keeps its number.
+NAMED = {"documents": "select doc_no from documents x where id=%s and tenant_id=%s", "parties": "select name from parties x where id=%s and tenant_id=%s",
+         "users": "select name from users x where id=%s and tenant_id=%s", "roles": "select name from roles x where id=%s and tenant_id=%s",
+         "stock_items": "select name from stock_items x where id=%s and tenant_id=%s", "products": "select name from products x where id=%s and tenant_id=%s",
+         "jobs": "select coalesce(d.doc_no, x.title) from jobs x left join documents d on d.id=x.quote_id where x.id=%s and x.tenant_id=%s"}
+NAMED["document"] = NAMED["documents"]
+
+
+def _record(ctx: Ctx, entity: str, rid) -> dict:
+    """The name of the record. Settings are kept on the business itself, so for those the number says nothing: own_business."""
+    if str(rid) == str(ctx.tenant_id):
+        return {"own_business": True}
+    row = ctx.conn.execute(NAMED[entity], (rid, ctx.tenant_id)).fetchone() if entity in NAMED else None
+    return {"name": next(iter(row.values()))} if row and next(iter(row.values())) else {}
+
+
 @r.get("/audit/{entry:int}")
 def audit_entry(entry: int, ctx: Ctx = Depends(read_ctx)):
     """One activity log entry in full: who, when, which module and record, and what changed (before and after), scrubbed."""
@@ -115,7 +131,7 @@ def audit_entry(entry: int, ctx: Ctx = Depends(read_ctx)):
     if not row:
         raise ApiError(404, "not_found", "no such entry")
     ba = ctx.conn.execute("select before, after from audit_log where id=%s and tenant_id=%s", (entry, ctx.tenant_id)).fetchone()
-    return reply(ctx, {**row, "entity_id": str(row["entity_id"]), "before": _scrub(ba["before"], ctx.costs), "after": _scrub(ba["after"], ctx.costs)})
+    return reply(ctx, {**row, "entity_id": str(row["entity_id"]), "record": _record(ctx, row["entity"], row["entity_id"]), "before": _scrub(ba["before"], ctx.costs), "after": _scrub(ba["after"], ctx.costs)})
 
 
 MAX_EXPORT = 1000
@@ -142,7 +158,7 @@ def audit_export(format: Literal["csv", "pdf"] = "csv", ids: str = Query("", max
         raise ApiError(404, "nothing_to_export", "no entries match; choose some entries or widen the filters")
     audit(ctx, "audit_log", ctx.tenant_id, f"activity log exported: {len(rows)} entries as {format}")
     head = ["entry", "time (Malaysia)", "person", "module", "action", "event"]
-    table = [[x["id"], x["at"].astimezone(pipeline.MY).strftime("%Y-%m-%d %H:%M"), x["actor"], x["entity"], x["action"], x["event"]] for x in rows]
+    table = [[x["id"], x["at"].astimezone(db.tz()).strftime("%Y-%m-%d %H:%M"), x["actor"], x["entity"], x["action"], x["event"]] for x in rows]
     name = f"activity-log-{pipeline.today_my().isoformat()}"
     if format == "csv":
         buf = io.StringIO()

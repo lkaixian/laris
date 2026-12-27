@@ -17,7 +17,7 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import doc_mail, features, flags, fx, license as lic
+from .. import db, doc_mail, features, flags, fx, license as lic
 from .. import pipeline, quote_doc, quote_pdf, quote_send, tgbots
 from .. import track_rules as tr
 from ..errors import ApiError
@@ -115,6 +115,7 @@ def me(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "photo": ro["photo"], "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
+                               **db.abroad(),
                                **{k: t[k] for k in ("app_backdrop", "app_glass") if t[k]},
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
@@ -428,7 +429,7 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
 SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "app_backdrop", "app_glass", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
             "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label",
-            "chop_data_url", "letterhead_data_url")
+            "chop_data_url", "letterhead_data_url", "time_zone")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
 WHO_IS_PAID = ("display_name", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "issuer_email", "issuer_phone")  # who a customer deals with and where the money goes
 MAX_LOGO = 200_000  # decoded bytes
@@ -484,6 +485,7 @@ class SettingsEdit(BaseModel, extra="forbid"):
     invoice_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # INV
     receipt_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # RC
     white_label: bool | None = None  # null = off
+    time_zone: str | None = Field(None, max_length=60)  # the business's own clock, as Area/City; null = Malaysia
 
 
 @r.post("/settings")
@@ -494,9 +496,11 @@ def edit_settings(body: SettingsEdit, request: Request, ctx: Ctx = Depends(write
     if not sets:
         raise ApiError(422, "empty", "nothing to change")
     for k, v in (("quote_validity_days", 30), ("quote_prefix", "QT"), ("doc_language", "en"), ("proforma_prefix", "PF"),
-                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False)):
+                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False), ("time_zone", db.HOME_NAME)):
         if k in sets and sets[k] is None:  # NOT NULL columns: null puts the default back
             sets[k] = v
+    if "time_zone" in sets and not db.known_zone(ctx.conn, sets["time_zone"]):
+        raise ApiError(422, "unknown_time_zone", "Choose a time zone from the list.")
     if sets.get("brand_color"):
         sets["brand_color"] = sets["brand_color"].lower()
     for k, (limit, what) in IMAGES.items():
@@ -525,7 +529,7 @@ def followups(ctx: Ctx = Depends(read_ctx)):
            where d.tenant_id=%s and f.state='pending' and d.direction='out' order by f.due_at, f.id""", (ctx.tenant_id,)).fetchall()
     now = datetime.now(timezone.utc)
 
-    def age(x):  # calendar days since the quote was sent (Malaysia time), the same heat bands as the tracker
+    def age(x):  # calendar days since the quote was sent (the business's own time), the same heat bands as the tracker
         days = tr.days_in_stage(x["sent_at"] or x["due_at"], now)
         return {"days_waiting": days, "heat": tr.heat("sent", days)}
     return reply(ctx, sorted(({**x, **age(x), "suggested_text": pipeline.followup_text(ctx.conn, x["document_id"])} for x in rows),

@@ -40,6 +40,8 @@ Beta. Compared with 2026.3.3.BETA.
 - Choose your own colours, corners, spacing and animations, or follow Windows
 - Arrange your own menu and your own Home
 - Set your own keyboard shortcuts
+- Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on
+- Dates follow the time zone of your business
 - Lists do more: right-click a row, choose the columns, move with J and K, edit with F2
 - Switch off the parts of LARIS your shop does not use
 - Write your own words for the emails LARIS sends

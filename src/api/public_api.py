@@ -163,7 +163,7 @@ def key_conn(request: Request):
         cl = request.headers.get("content-length", "0")
         if not cl.isdigit() or int(cl) > MAX_BODY:
             raise ApiError(413, "too_large", "request body too large")
-        conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
+        db.enter(conn, row["tenant_id"])
         check_ip(conn, row["tenant_id"], request)  # API and MCP keys obey the business's address list too
         conn.execute("update api_keys set last_used_at = now() where id=%s", (row["id"],))
         yield conn, row["tenant_id"], row["id"]

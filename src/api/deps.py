@@ -154,8 +154,8 @@ def _open(request: Request, write: bool, seen: list | None = None):
                 raise ApiError(401, "unknown_user", "unknown user")
             if role == "owner" and u["role"] != "owner":
                 raise ApiError(403, "not_owner", "this user is not an owner")
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
-                     (role, str(u["id"]), str(u["tenant_id"])))  # from here the database only shows this tenant's rows
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true)", (role, str(u["id"])))
+        db.enter(conn, u["tenant_id"])
         check_ip(conn, u["tenant_id"], request)
         if u.get("set_up_first") and not SET_UP.fullmatch(request.url.path):  # the owner asks everybody for two-step sign-in, and this person has none
             raise ApiError(403, "two_step_needed", "Your business asks for two-step sign-in. Set it up first, under Account.")

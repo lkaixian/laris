@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from fastapi.openapi.utils import get_openapi
 
+from .. import db
 from ..errors import ApiError
 from . import jobs, public_api
 from .deps import Depends, JR, Ctx
@@ -54,7 +55,7 @@ SINCE = Query(None, description="Only what was made at or after this time, for e
 
 
 def aware(t: datetime | None) -> datetime | None:
-    return t.replace(tzinfo=jobs.pipeline.MY) if t and not t.tzinfo else t  # no zone given = Malaysia
+    return t.replace(tzinfo=db.tz()) if t and not t.tzinfo else t  # no zone given = the business's own
 
 
 @r.get("/key", summary="What this key may do")

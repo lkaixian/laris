@@ -97,6 +97,22 @@ fn reg_value(key: &str, name: &str, kind: &str, data: &str) -> Result<(), String
     run(c)
 }
 
+const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Does Windows open the app when this person signs in? The entry is Windows' own list, so nothing else is kept.
+pub fn with_windows(name: &str) -> bool {
+    quiet("reg").args(["query", RUN, "/v", name]).output().is_ok_and(|o| o.status.success())
+}
+
+pub fn set_with_windows(name: &str, exe: &Path, on: bool) -> Result<(), String> {
+    if on {
+        return reg_value(RUN, name, "REG_SZ", &format!("\"{}\"", exe.display()));
+    }
+    let mut c = quiet("reg");
+    c.args(["delete", RUN, "/v", name, "/f"]);
+    run(c)
+}
+
 /// What the installer has done so far, shown while it works: each step with the place it touches.
 #[derive(Default)]
 pub struct Steps {
@@ -207,6 +223,9 @@ pub fn uninstall(p: &Places, prefs: Option<&Path>, say: &Say) -> Result<(), Stri
     let mut c = quiet("reg");
     c.args(["delete", &p.key, "/f"]);
     let _ = run(c);
+    if Places::real().is_some_and(|r| r.key == p.key) && with_windows("LARIS") {
+        let _ = set_with_windows("LARIS", &p.exe(), false);
+    }
     if let Some(f) = prefs {
         say.step(("Deleting your preferences", "Memadam keutamaan anda"), f);
         let _ = std::fs::remove_file(f);
@@ -679,6 +698,19 @@ mod tests {
     #[ignore]
     fn sleeps() {
         std::thread::sleep(std::time::Duration::from_secs(4));
+    }
+
+    /// Writes one entry of its own into this person's Windows start list and takes it away again.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn starts_with_windows() {
+        let name = "LARIS-setup-test";
+        set_with_windows(name, Path::new(r"C:\a b\laris.exe"), true).unwrap();
+        let out = quiet("reg").args(["query", RUN, "/v", name]).output().unwrap();
+        assert!(with_windows(name) && String::from_utf8_lossy(&out.stdout).contains("\"C:\\a b\\laris.exe\""));
+        set_with_windows(name, Path::new(""), false).unwrap();
+        assert!(!with_windows(name));
     }
 
     /// Real install, update and uninstall into a temporary folder and a throwaway registry key, both removed again.

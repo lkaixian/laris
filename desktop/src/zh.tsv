@@ -2133,3 +2133,8 @@ Asked of everybody	要求所有人
 You have it on	您已开启
 People who sign in with a password	用密码登录的人数
 Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it	可同时使用多种两步登录方式，登录时任选一种，并可要求全公司使用
+Open LARIS by itself	自动打开 LARIS
+When you sign in to Windows	登录 Windows 时
+Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on	登录 Windows 时自动打开 LARIS（设置 > 通用）。默认关闭，由您开启
+Dates follow the time zone of your business	日期以您企业的时区为准
+Time zone, for example Asia/Singapore	时区，例如 Asia/Singapore

@@ -47,6 +47,7 @@ class Signup(BaseModel, extra="forbid"):
     email: Email
     password: str = Field(min_length=auth.MIN_PASSWORD, max_length=200)
     trade_template: str = Field(pattern=KEY_RE.pattern)
+    time_zone: str | None = Field(None, max_length=60)  # what the browser says; Malaysia when unknown
 
 
 class EmailOnly(BaseModel, extra="forbid"):
@@ -158,7 +159,7 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
                 raise ApiError(409, "signup_pending", f"A code was just sent to this email. Enter it, or try again in {PENDING_HOLD_MIN} minutes.")
             _drop_pending(c, u)
         try:
-            tid = db.create_tenant(c, body.business_name, body.trade_template)
+            tid = db.create_tenant(c, body.business_name, body.trade_template, time_zone=body.time_zone)
         except TemplateError:
             raise ApiError(422, "unknown_template", "unknown trade template")
         uid = c.execute("insert into users(tenant_id, name, email, role, password_hash, active) values (%s,%s,%s,'owner',%s,false) returning id",
@@ -194,12 +195,12 @@ def _own_store(user_id) -> dict:
         return {}
     try:
         with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-            u = c.execute("""select u.id, u.tenant_id, u.name, u.email, u.password_hash, coalesce(t.display_name, t.name) as business, t.trade_template, t.currency
+            u = c.execute("""select u.id, u.tenant_id, u.name, u.email, u.password_hash, coalesce(t.display_name, t.name) as business, t.trade_template, t.currency, t.time_zone
                              from users u join tenants t on t.id = u.tenant_id where u.id = %s""", (user_id,)).fetchone()
         st, code = stores.make(u["business"])
         try:
             with db.within(st), db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-                tid = db.create_tenant(c, u["business"], u["trade_template"], u["currency"])
+                tid = db.create_tenant(c, u["business"], u["trade_template"], u["currency"], u["time_zone"])
                 c.execute("insert into users(tenant_id, name, email, role, password_hash, active, email_verified_at) values (%s,%s,%s,'owner',%s,true,now())",
                           (tid, u["name"], u["email"], u["password_hash"]))
             with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:

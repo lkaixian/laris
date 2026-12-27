@@ -1163,8 +1163,8 @@ pub static SCREENS: &[Screen] = &[
         perm: "owner",
         get: "/api/settings",
         rows: ".",
-        cols: "display_name ssm_no address bank_details sst_registered sst_no issuer_email issuer_phone",
-        top: &[post(SAVE_CHANGES, "/api/settings", "display_name ssm_no address:long bank_details:long sst_registered:bool sst_no issuer_email issuer_phone").edit()],
+        cols: "display_name ssm_no address bank_details sst_registered sst_no issuer_email issuer_phone time_zone",
+        top: &[post(SAVE_CHANGES, "/api/settings", "display_name ssm_no address:long bank_details:long sst_registered:bool sst_no issuer_email issuer_phone time_zone").edit()],
         ..SCREEN
     },
     Screen {

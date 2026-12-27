@@ -246,7 +246,7 @@ asks: x('Things to ask', 'Perkara untuk ditanya', '可以这样问', 'கேட�
   aCustomers: x('List customers', 'Senaraikan pelanggan', '列出客户', 'வாடிக்கையாளர்களைப் பட்டியலிடு'),
   aKey: x('Check a key', 'Semak kunci', '检查密钥', 'விசையைச் சரிபார்'),
   pStatus: x('Only orders with this work status', 'Hanya pesanan dengan status kerja ini', '只返回此工作状态的订单', 'இந்த வேலை நிலையில் உள்ள ஆர்டர்கள் மட்டும்'),
-  pSince: x('Only what was made at or after this time, for example 2026-12-01T00:00:00+08:00. Without a zone it is Malaysian time.', 'Hanya yang dibuat pada atau selepas masa ini, contohnya 2026-12-01T00:00:00+08:00. Tanpa zon, ia waktu Malaysia.', '只返回在此时间或之后创建的记录，例如 2026-12-01T00:00:00+08:00。未写时区则按马来西亚时间。', 'இந்த நேரத்திலோ அதன் பிறகோ உருவானவை மட்டும், எ.கா. 2026-12-01T00:00:00+08:00. நேர மண்டலம் இல்லையெனில் மலேசிய நேரம்.'),
+  pSince: x('Only what was made at or after this time, for example 2026-12-01T00:00:00+08:00. Without a zone it is the time zone of the business.', 'Hanya yang dibuat pada atau selepas masa ini, contohnya 2026-12-01T00:00:00+08:00. Tanpa zon, ia zon waktu perniagaan itu.', '只返回在此时间或之后创建的记录，例如 2026-12-01T00:00:00+08:00。未写时区则按该企业的时区。', 'இந்த நேரத்திலோ அதன் பிறகோ உருவானவை மட்டும், எ.கா. 2026-12-01T00:00:00+08:00. நேர மண்டலம் இல்லையெனில் அந்த வணிகத்தின் நேரம்.'),
   pLimit: x('How many in one answer, 1 to 200. Without it, 50.', 'Berapa banyak dalam satu jawapan, 1 hingga 200. Tanpanya, 50.', '一次返回多少条，1 至 200，默认 50。', 'ஒரு பதிலில் எத்தனை, 1 முதல் 200 வரை. இல்லையெனில் 50.'),
   pCursor: x('The next of the answer before, unchanged', 'Nilai next daripada jawapan sebelumnya, tanpa diubah', '上一次响应中的 next，原样传入', 'முந்தைய பதிலின் next, மாற்றாமல்'),
   pKind: x('Only this kind of paper', 'Hanya jenis dokumen ini', '只返回此类单据', 'இந்த வகை ஆவணம் மட்டும்'),

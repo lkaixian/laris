@@ -200,7 +200,7 @@ def _open_link(token: str, request: Request):
                          (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
         if not link:
             raise ApiError(404, "not_found", "This link is not valid.")
-        c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+        db.enter(c, link["tenant_id"])
         c.execute("update buyer_links set last_used_at=now() where id=%s", (link["id"],))
         yield c, link["tenant_id"]
 
@@ -236,7 +236,7 @@ def chat_checks_summary(ctx: Ctx = Depends(read_ctx)):
         f"""select {by} k, count(*) n, round(avg(score), 1) a from chat_readiness_checks where tenant_id=%s group by 1 order by n desc, k""", (ctx.tenant_id,)).fetchall()]
     return reply(ctx, {"count": n, "avg_score": None if avg is None else float(avg), "no_share_pct": no,
                        "by_district": group("coalesce(district, 'skipped')"),
-                       "by_month": sorted(group("to_char(created_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM')"), key=lambda x: x["key"])})
+                       "by_month": sorted(group("to_char(created_at at time zone current_setting('TimeZone'), 'YYYY-MM')"), key=lambda x: x["key"])})
 
 
 @r.get("/jssez/financing-pack", dependencies=[need("FINPACK")])

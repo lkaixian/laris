@@ -282,7 +282,7 @@ class ConsolidatedIn(BaseModel, extra="forbid"):
 
 
 def walk_in_invoices(conn, tid, month: str) -> list[dict]:
-    """Invoices issued in the month (Malaysia time) to customers with no TIN, not void, not already sent on their own or in another consolidated document,
+    """Invoices issued in the month (the business's own time) to customers with no TIN, not void, not already sent on their own or in another consolidated document,
     with credit notes against them taken off. Returns [{id, doc_no, net, tax}] with a positive net."""
     first = date.fromisoformat(month + "-01")
     nxt = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
@@ -292,7 +292,7 @@ def walk_in_invoices(conn, tid, month: str) -> list[dict]:
                            from deal_docs i join jobs j on j.id=i.job_id and j.tenant_id=i.tenant_id
                            left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
                            where i.tenant_id=%s and i.kind='invoice' and i.status<>'void' and p.tin is null
-                             and (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date >= %s and (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date < %s
+                             and (i.issued_at at time zone current_setting('TimeZone'))::date >= %s and (i.issued_at at time zone current_setting('TimeZone'))::date < %s
                              and not exists (select 1 from einvoice_submissions s where s.deal_doc_id=i.id and s.status in ('submitted','valid'))
                              and not exists (select 1 from einvoice_submissions s where s.kind='consolidated' and s.tenant_id=i.tenant_id and s.status in ('submitted','valid') and s.covers ? i.id::text)
                            order by i.issued_at, i.doc_no""", (tid, first, nxt)).fetchall()

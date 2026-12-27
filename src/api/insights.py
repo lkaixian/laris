@@ -14,7 +14,7 @@ from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_p
 from .revenue import ORDERS
 
 r = APIRouter(prefix="/api")
-KL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
+KL = "(%s at time zone current_setting('TimeZone'))::date"
 
 
 @r.get("/insights/staff")
@@ -50,14 +50,14 @@ def staff(days: int = Query(30, ge=1, le=365), ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"days": days, "people": rows})
 
 
-LOCAL = "(%s at time zone 'Asia/Kuala_Lumpur')"
+LOCAL = "(%s at time zone current_setting('TimeZone'))"
 AFTER_HOURS = f"(extract(hour from {LOCAL % 'e.created_at'}) < 9 or extract(hour from {LOCAL % 'e.created_at'}) >= 18 or extract(isodow from {LOCAL % 'e.created_at'}) = 7)"
 
 
 @r.get("/insights/value")
 def value(days: int = Query(30, ge=1, le=365), manual_minutes: int = Query(20, ge=1, le=240), ctx: Ctx = Depends(read_ctx)):
     """What LARIS did for the business in the last `days`, from the records alone: enquiries received (and how many came outside 9am to 6pm
-    Malaysia time or on a Sunday), quotes sent, the median minutes from enquiry to sent quote, and an ESTIMATE of hours saved against the minutes one quote
+    the business's own time or on a Sunday), quotes sent, the median minutes from enquiry to sent quote, and an ESTIMATE of hours saved against the minutes one quote
     takes by hand (`manual_minutes`, the owner's own figure: nothing here knows it). Cost-rise alerts are included only for people who may see costs."""
     require_perm(ctx, "view_business_report")
     c, t = ctx.conn, ctx.tenant_id

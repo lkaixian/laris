@@ -215,7 +215,7 @@ def _target(c, token: str):
                      left join shipping_quotes q on q.target_id=t.id where t.token_hash=%s and t.expires_at > now()""", (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
     if not t:
         raise ApiError(404, "not_found", "This link is not valid.")
-    c.execute("select set_config('laris.tenant', %s, true)", (str(t["tenant_id"]),))
+    db.enter(c, t["tenant_id"])
     return t
 
 

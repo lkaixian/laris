@@ -67,7 +67,8 @@ def _open(c, token: str):
     link = c.execute("select accept_link_open(%s, to_timestamp(%s)) as l", (auth.token_hash(token), now)).fetchone()["l"]
     if not link:
         return None, _gone()
-    c.execute("select set_config('laris.role', 'staff', true), set_config('laris.tenant', %s, true)", (link["tenant_id"],))
+    c.execute("select set_config('laris.role', 'staff', true)")
+    db.enter(c, link["tenant_id"])
     return link, None
 
 

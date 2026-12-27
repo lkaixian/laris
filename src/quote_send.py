@@ -98,7 +98,7 @@ def new_link(conn, doc_id, actor, revoke: bool = False) -> tuple[str | None, obj
         conn.execute("update quote_accept_links set revoked_at = now() where quote_id=%s and decided_at is null and revoked_at is null", (doc_id,))
     row = conn.execute(
         """insert into quote_accept_links(tenant_id, quote_id, token_hash, created_by, expires_at)
-           select d.tenant_id, d.id, %s, %s, case when d.valid_until is not null then (d.valid_until + 1)::timestamp at time zone 'Asia/Kuala_Lumpur'
+           select d.tenant_id, d.id, %s, %s, case when d.valid_until is not null then (d.valid_until + 1)::timestamp at time zone current_setting('TimeZone')
                                                   else now() + interval '30 days' end
            from documents d where d.id=%s returning tenant_id, id, expires_at""", (token_hash(tok), actor, doc_id)).fetchone()
     conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,%s,'documents',%s,'customer accept link created')",

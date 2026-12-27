@@ -231,6 +231,19 @@ impl App {
                         if style::check(ui, &mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
                             save = true;
                         }
+                        if cfg!(windows) && crate::setup::installed() {
+                            let id = ui.make_persistent_id("with-windows");
+                            let known: Option<bool> = ui.data(|d| d.get_temp(id));
+                            let mut on = known.unwrap_or_else(|| crate::setup::with_windows("LARIS"));
+                            section(ui, t(("When you sign in to Windows", "Apabila anda log masuk ke Windows")));
+                            if style::check(ui, &mut on, t(("Open LARIS by itself", "Buka LARIS dengan sendirinya"))).changed() {
+                                if let Err(e) = std::env::current_exe().map_err(|e| e.to_string()).and_then(|p| crate::setup::set_with_windows("LARIS", &p, on)) {
+                                    toast::push(toast::Kind::Error, &e);
+                                    on = !on;
+                                }
+                            }
+                            ui.data_mut(|d| d.insert_temp(id, on));
+                        }
                         section(ui, t(("Lock the screen", "Kunci skrin")));
                         ui.horizontal(|ui| {
                             for m in lock::CHOICES {
@@ -819,6 +832,8 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Choose your own colours, corners, spacing and animations, or follow Windows", "Pilih warna, bucu, jarak dan animasi anda sendiri, atau ikut Windows"),
         ("Arrange your own menu and your own Home", "Susun menu dan halaman Utama anda sendiri"),
         ("Set your own keyboard shortcuts", "Tetapkan pintasan papan kekunci anda sendiri"),
+        ("Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on", "Biarkan LARIS dibuka sendiri apabila anda log masuk ke Windows (Tetapan, Umum). Ia dimatikan sehingga anda menghidupkannya"),
+        ("Dates follow the time zone of your business", "Tarikh mengikut zon waktu perniagaan anda"),
         ("Lists do more: right-click a row, choose the columns, move with J and K, edit with F2", "Senarai boleh buat lebih banyak: klik kanan pada baris, pilih lajur, bergerak dengan J dan K, sunting dengan F2"),
         ("Switch off the parts of LARIS your shop does not use", "Matikan bahagian LARIS yang tidak digunakan oleh kedai anda"),
         ("Write your own words for the emails LARIS sends", "Tulis kata-kata anda sendiri untuk e-mel yang dihantar oleh LARIS"),

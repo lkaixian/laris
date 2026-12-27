@@ -91,7 +91,7 @@ def queue_followups(c, tid, template) -> int:
 
 
 def remind_jobs(c, tid) -> int:
-    """One email per person listing their jobs due today or overdue; a job is reminded at most once per Malaysian calendar day.
+    """One email per person listing their jobs due today or overdue; a job is reminded at most once per calendar day there.
     Recipient: the assignee (verified email), else the active owners with a verified email. Returns the emails sent."""
     if lic.status(c, tid)["read_only"]:
         return 0
@@ -102,7 +102,7 @@ def remind_jobs(c, tid) -> int:
            from jobs j left join documents d on d.id = j.quote_id left join parties p on p.id = coalesce(d.party_id, j.party_id)
            where j.tenant_id=%s and j.status <> 'done' and j.due_on <= %s
              and (j.remind_sent_at is null or j.remind_sent_at < %s) order by j.due_on, coalesce(d.doc_no, j.title), j.id""",
-        (today, tid, today, datetime.combine(today, time.min, pipeline.MY))).fetchall()
+        (today, tid, today, datetime.combine(today, time.min, db.tz()))).fetchall()
     if not jobs:
         return 0
     people = {u["id"]: u for u in c.execute(
@@ -209,8 +209,8 @@ def remind_sst(c, tid) -> int:
 
 
 def send_briefing(c, tid, svc=None) -> int:
-    """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, Malaysia time), only when switched on."""
-    now, token = datetime.now(pipeline.MY), tgbots.staff_token(c, tid)
+    """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, on the business's clock), only when switched on."""
+    now, token = datetime.now(db.tz()), tgbots.staff_token(c, tid)
     if not token or now.hour < int(os.environ.get("BRIEFING_HOUR", "8")) or lic.status(c, tid)["read_only"]:
         return 0
     if not c.execute("select 1 from tenants where id=%s and daily_briefing and briefing_sent_on is distinct from %s", (tid, now.date())).fetchone():
@@ -237,13 +237,13 @@ def followup_hours_ok(now) -> bool:
 def auto_followups(c, tid, svc=None) -> int:
     """Send pending quote follow-ups itself, only when the owner switched it on: business hours, quotes still open and unanswered, up to the
     owner's value limit and number a day. The wording is pipeline.followup_text (fixed). A failed send is tried again the next day."""
-    now = datetime.now(pipeline.MY)
+    now = datetime.now(db.tz())
     if lic.status(c, tid)["read_only"] or not followup_hours_ok(now):
         return 0
     t = c.execute("select auto_followups as on_, auto_followup_daily_max as cap, auto_followup_max_value as top from tenants where id=%s", (tid,)).fetchone()
     if not t or not t["on_"]:  # no row: an unverified signup the purge removed during this pass
         return 0
-    start = datetime.combine(now.date(), time.min, pipeline.MY)
+    start = datetime.combine(now.date(), time.min, db.tz())
     used = c.execute("select count(*) as n from followups f join documents d on d.id=f.document_id where d.tenant_id=%s and f.auto_tried_at >= %s", (tid, start)).fetchone()["n"]
     if used >= t["cap"]:
         return 0

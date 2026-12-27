@@ -67,7 +67,7 @@ def _shop(c, token: str):
         return None
     t = c.execute("select id, coalesce(display_name, name) as name from tenants where web_form_token=%s", (token,)).fetchone()
     if t:
-        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        db.enter(c, t["id"])
     return t
 
 

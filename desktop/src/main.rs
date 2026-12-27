@@ -1096,6 +1096,7 @@ impl Session {
     fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
+        view::set_clock(&self.me); // several businesses can be open, each on its own clock
         // the person's shortcuts; not while a form or a question is open, or half-typed work would be lost
         let busy = self.form.is_some() || self.review.is_some() || self.result.is_some() || self.palette.is_some();
         let mut hit: Vec<String> = Vec::new();

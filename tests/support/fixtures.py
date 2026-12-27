@@ -15,6 +15,7 @@ from src.app import app
 from .pg import pg_url  # noqa: F401  (re-exported fixture)
 
 _TODAY = pipeline.today_my()
+real_today = pipeline.today_my
 pipeline.today_my = lambda: _TODAY  # one date for the whole run: a run that crossed midnight compared yesterday with today
 
 

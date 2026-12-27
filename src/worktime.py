@@ -1,7 +1,7 @@
 """Opening hours: is it open now, and how many open minutes has somebody waited? Also what the LARIS team promises on its own help desk."""
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
-from . import pipeline
+from . import db
 
 # Our promise. The support page, the emails, the desk and the alarm all read it here. Public holidays are not known: the alarm then only comes early.
 SUPPORT = {"open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5]}  # Malaysia time; Monday = 1
@@ -24,15 +24,19 @@ def holiday(day: date, hours: dict) -> dict | None:
     return next((h for h in hours["holidays"] if h["from"] <= day.isoformat() <= h["to"]), None)
 
 
+def _clock(hours: dict):
+    return hours.get("zone") or db.HOME
+
+
 def _spans(first: date, last: date, hours: dict):
     """The open hours that begin on these days, never overlapping. hours: week = seven days from Monday, each a list of [open, close] as HH:MM (a close at or before
-    the open is on the next day, so 00:00 to 00:00 is the whole day); holidays = [{from, to}], both dates included."""
-    done = None
+    the open is on the next day, so 00:00 to 00:00 is the whole day); holidays = [{from, to}], both dates included; zone = whose clock, LARIS's own when there is none."""
+    done, here = None, _clock(hours)
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)
         for a, b in [] if holiday(day, hours) else sorted(hours["week"][day.weekday()]):
-            x = datetime.combine(day, time.fromisoformat(a), pipeline.MY)
-            y = datetime.combine(day + timedelta(days=b <= a), time.fromisoformat(b), pipeline.MY)
+            x = datetime.combine(day, time.fromisoformat(a), here).astimezone(timezone.utc)
+            y = datetime.combine(day + timedelta(days=b <= a), time.fromisoformat(b), here).astimezone(timezone.utc)
             x = max(x, done) if done else x
             if x < y:
                 yield x, y
@@ -40,13 +44,13 @@ def _spans(first: date, last: date, hours: dict):
 
 
 def is_open(now: datetime, hours: dict) -> bool:
-    today = now.astimezone(pipeline.MY).date()
+    today = now.astimezone(_clock(hours)).date()
     return any(x <= now < y for x, y in _spans(today - timedelta(days=1), today, hours))
 
 
 def minutes(a: datetime, b: datetime, hours: dict) -> int:
     """How many minutes between a and b were open."""
-    a, b = max(a, b - MOST).astimezone(pipeline.MY), b.astimezone(pipeline.MY)
+    a, b = max(a, b - MOST).astimezone(_clock(hours)), b.astimezone(_clock(hours))
     return int(sum((max(timedelta(), min(b, y) - max(a, x)) for x, y in _spans(a.date() - timedelta(days=1), b.date(), hours)), timedelta()).total_seconds() // 60)
 
 

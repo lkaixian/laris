@@ -1,5 +1,5 @@
 """Shared frame for the server-rendered public pages (/status, /privacy, /terms, /data-deletion): the same floating glass header as the SPA (no-JS <details> menu on phones), footer links.
-One same-origin script (/skin.js) applies the saved background and, when this tab is signed in, turns "Sign in" into "Open LARIS"; so the Content-Security-Policy stays strict."""
+One same-origin script (/skin.js) applies the saved background and, when this browser is signed in, turns "Sign in" into "Open LARIS"; so the Content-Security-Policy stays strict."""
 from html import escape
 
 from .own import own

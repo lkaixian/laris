@@ -9,7 +9,7 @@ import './customer.css'
 
 // The sheet every customer page is printed on (quotation, order, delivery, account, booking): the shop's name, logo and colour on top, how to reach it below.
 // Reading this as: a page opened on a phone from WhatsApp, in the shop's own look, dial ENERGY 1 / RHYTHM 2 / MOTION 1. The shop's colour is on the top line and the main button only.
-export interface Shop { name: string; logo_url: string | null; color?: string | null; email?: string | null; phone?: string | null }
+export interface Shop { time_zone?: string; name: string; logo_url: string | null; color?: string | null; email?: string | null; phone?: string | null }
 const S = {
   lang: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
   ask: { en: 'Questions, or something to change?', ms: 'Ada soalan atau perubahan?', zh: '有疑问或需要修改？', ta: 'கேள்வி அல்லது மாற்றம் உள்ளதா?' },

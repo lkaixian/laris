@@ -302,6 +302,7 @@ def _moved(request):
 
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
+    db.new_request()
     try:
         resp = _https_only(request) or _moved(request) or await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers

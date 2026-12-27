@@ -9,6 +9,7 @@ import { useToast } from './Toast'
 import { ConfirmDialog } from './kit'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
+import { ownZone } from './zone'
 
 /*
   Self-service onboarding, all public (no session): #/register (form, then code), #/forgot (email, then code + new password).
@@ -278,7 +279,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     setBusy(true); setFormErr(''); setAvail('checking')  // dots while the code is sent
     void (async () => {
       try {
-        const r = await publicApi<{ message?: string; dev_code?: string }>('POST', '/signup', { business_name: f.business_name.trim(), owner_name: on, email: em, password: f.password, trade_template: f.trade_template })
+        const r = await publicApi<{ message?: string; dev_code?: string }>('POST', '/signup', { business_name: f.business_name.trim(), owner_name: on, email: em, password: f.password, trade_template: f.trade_template, time_zone: ownZone() })
         savePending({ kind: 'signup', email: em }); setPending(em); setInfo(r.message ?? ''); setDev(r.dev_code); setAvail('idle'); setStep(3)
       } catch (x) {
         const t = x instanceof ApiError ? x : undefined

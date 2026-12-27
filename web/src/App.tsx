@@ -36,6 +36,7 @@ import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, H
 import type { Heat } from './ui'
 import { useFlags } from './flags'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
+import { HOME_ZONE, zoneName, zones } from './zone'
 
 // Route views are separate chunks, fetched when first opened (lazyPage.ts). The shell, sign-in and what shows on every page stay in the main one.
 const BuyingView = lazyNamed(() => import('./Deals'), 'BuyingView')
@@ -346,7 +347,7 @@ function SettingsView({ owner }: { owner: boolean }) {
         display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, app_glass: f.app_glass ?? null,
         app_backdrop: f.app_backdrop === 'brand' && !colour ? null : f.app_backdrop ?? null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
-        sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
+        sst_registered: f.sst_registered, sst_no: f.sst_no ?? '', ...(f.time_zone ? { time_zone: f.time_zone } : {}) })
       setF(out); toast(t(S.saved))
       window.dispatchEvent(new Event('laris:branding'))
     } catch (e) {
@@ -398,6 +399,10 @@ function SettingsView({ owner }: { owner: boolean }) {
             {tab === 'business' && <>
               {text('ssm_no', t(S.ssm))}
               <AddressFields value={f.address ?? ''} onChange={v => setF(x => x && { ...x, address: v })} />
+              <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Time zone', ms: 'Zon waktu', zh: '时区', ta: 'நேர மண்டலம்' })}
+                <select className="input font-normal" aria-describedby="tz-help" value={f.time_zone ?? HOME_ZONE} onChange={e => setF({ ...f, time_zone: e.target.value })}>
+                  {zones(f.time_zone ?? HOME_ZONE).map(z => <option key={z} value={z}>{zoneName(z)}</option>)}</select>
+                <Hint id="tz-help">{t({ en: 'Dates, opening hours, reminders and reports follow this clock.', ms: 'Tarikh, waktu operasi, peringatan dan laporan mengikut jam ini.', zh: '日期、营业时间、提醒和报告都以此时区为准。', ta: 'தேதிகள், திறக்கும் நேரம், நினைவூட்டல்கள், அறிக்கைகள் இந்த நேரத்தைப் பின்பற்றும்.' })}</Hint></label>
               <BankFields value={f.bank_details ?? ''} onChange={v => setF(x => x && { ...x, bank_details: v })} />
               <label className="flex min-h-11 items-center gap-2 text-sm font-semibold" data-guide="st-sst">
                 <input type="checkbox" checked={f.sst_registered} onChange={e => setF({ ...f, sst_registered: e.target.checked })} /> {t(S.sstReg)}</label>
@@ -697,9 +702,11 @@ function AppShell() {
     if (!MOCK) authConfig().then(c => { setDemo(!c.login_required); setGate(c.login_required && !getToken() ? 'login' : 'ready') }, () => setGate('ready'))
     const out = () => { setMe(undefined); setSetUp(false); setLic(undefined); setRoOk(false); setGate('login') }
     addEventListener('laris:signedout', out)
+    const into = () => { if (routeOf(location.hash) === 'login') location.hash = '#/home'; setGate('ready') }  // signed in on another tab
+    addEventListener('laris:signedin', into)
     const l402 = () => { toast.error(t(S.lic402), { href: '#/licence', label: t(S.openLic) }); setLicTries(t => t + 1) }
     addEventListener('laris:license402', l402)
-    return () => { removeEventListener('laris:signedout', out); removeEventListener('laris:license402', l402) }
+    return () => { removeEventListener('laris:signedout', out); removeEventListener('laris:signedin', into); removeEventListener('laris:license402', l402) }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (gate !== 'ready' || !me) return

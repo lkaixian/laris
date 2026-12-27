@@ -139,7 +139,7 @@ Jobs that are done or have no due date have no colour.
 
 1. **Mine** shows jobs assigned to you; **Overdue** shows late jobs; **Status** shows one column.
 2. Select the cross on a filter chip to remove it, or **Clear all**.
-3. Select **Agenda** for a Monday-to-Sunday week (Malaysia time). Use **Previous week**, **This week** and **Next week**.
+3. Select **Agenda** for a Monday-to-Sunday week (the time zone of your business). Use **Previous week**, **This week** and **Next week**.
 
 ## Chapter 3: Tracking follow-ups
 
@@ -237,7 +237,7 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 
 ### 5.2 Filter
 
-1. Select **Filters**. Search the event words, pick **From** and **To** dates (Malaysia time), and choose **Person**, **Module** and **Action** (Created, Status changed, Other changes).
+1. Select **Filters**. Search the event words, pick **From** and **To** dates (the time zone of your business), and choose **Person**, **Module** and **Action** (Created, Status changed, Other changes).
 2. The days list now shows only days with matching entries. Remove a chip, or **Clear all**, to go back.
 
 ### 5.3 Choose entries and download them

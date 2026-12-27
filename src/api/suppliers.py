@@ -230,7 +230,7 @@ def scorecards(ctx: Ctx = Depends(read_ctx)):
         return cards.setdefault(r["id"], {"id": r["id"], "name": r["name"], "orders": 0, "on_time": 0, "price_changes": 0, "moves": [], "lines": 0, "defective_lines": 0})
 
     for x in ctx.conn.execute("""select p.id, p.name, d.status, d.expected_on,
-                                   (select (max(g.created_at) at time zone 'Asia/Kuala_Lumpur')::date from chain_docs g where g.parent_id=d.id and g.kind='grn') as last_in
+                                   (select (max(g.created_at) at time zone current_setting('TimeZone'))::date from chain_docs g where g.parent_id=d.id and g.kind='grn') as last_in
                                  from chain_docs d join parties p on p.id=d.party_id
                                  where d.tenant_id=%s and d.kind='spo' and d.expected_on is not null and d.status in ('sent','partially_received','received')""",
                               (ctx.tenant_id,)).fetchall():

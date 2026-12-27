@@ -7,7 +7,9 @@ from collections import deque
 from urllib.parse import quote, urlsplit, urlunsplit
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
+from zoneinfo import ZoneInfo, available_timezones
 
 import psycopg
 from psycopg import sql
@@ -36,6 +38,46 @@ def within(store):
 
 
 ALL_TENANTS = "*"
+HOME = timezone(timedelta(hours=8))  # LARIS itself: licences, plan limits, the help desk and the status page keep Malaysian time (no daylight saving there)
+HOME_NAME = "Asia/Kuala_Lumpur"
+_ZONE: ContextVar = ContextVar("laris_zone", default=None)  # a one-item list, the zone of the business being served: one request runs in several threads, which share the list but not what they set
+
+
+def new_request() -> None:
+    _ZONE.set([None])
+
+
+def tz() -> tzinfo:
+    """The clock of the business being served; LARIS's own when there is none."""
+    name = (_ZONE.get() or [None])[0]
+    return ZoneInfo(name) if name and name != HOME_NAME else HOME
+
+
+def abroad() -> dict:
+    """For the apps: the zone of the business being served, only said when it is not Malaysia's."""
+    now = tz()
+    return {} if now is HOME else {"time_zone": now.key, "utc_offset": int(datetime.now(now).utcoffset().total_seconds() // 60)}
+
+
+def zone(conn, tenant) -> None:
+    """Until this transaction ends, dates are the ones of this business: in the database (current_date, ::date) and in tz()."""
+    row = conn.execute("select time_zone from tenants where id=%s", (tenant,)).fetchone()
+    if row and (box := _ZONE.get()):
+        conn.execute("select set_config('timezone', %s, true)", (row["time_zone"],))
+        box[0] = row["time_zone"]
+
+
+def known_zone(conn, name: str | None) -> bool:
+    """A place on the map (Area/City) that both Python and this database know."""
+    if not name or "/" not in name or name.startswith("Etc/") or name not in available_timezones():
+        return False
+    return conn.execute("select 1 from pg_timezone_names where name=%s", (name,)).fetchone() is not None
+
+
+def enter(conn, tenant) -> None:
+    """From here the database only shows this business, on its own clock."""
+    conn.execute("select set_config('laris.tenant', %s, true)", (str(tenant),))
+    zone(conn, tenant)
 LOCK_TIMEOUT, STATEMENT_TIMEOUT = "10s", "60s"  # per transaction; schema setup and backups use their own connections
 
 
@@ -99,25 +141,35 @@ def tx(role="staff", actor="", tenant="", timeout=15, main=False):
         with within(None), tx(role, actor, tenant, timeout) as c:
             yield c
         return
-    conn, born = _take(timeout)
+    if _ZONE.get() is None:
+        new_request()
+    box = _ZONE.get()
+    before, box[0] = box[0], None
+    conn, born = None, 0
     addr = url()
     try:
+        conn, born = _take(timeout)
         # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
         # jit off: the row rules make small queries look expensive, and compiling one took 6 s on a Raspberry Pi for 3 ms of work
         conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true), set_config('jit', 'off', true),"
-                     " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
-                     (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
+                     " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true), set_config('timezone', %s, true)",
+                     (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT, HOME_NAME))
+        if tenant and tenant != ALL_TENANTS:
+            zone(conn, tenant)
         yield conn
         if not conn.closed:
             conn.commit()
     except BaseException:
         try:
-            conn.rollback()
+            if conn:
+                conn.rollback()
         except psycopg.Error:
             pass  # the connection is gone, and the change with it
         raise
     finally:
-        _give(conn, born, addr)
+        box[0] = before
+        if conn:
+            _give(conn, born, addr)
 
 
 def app_role_url(owner_url: str, password: str) -> str:
@@ -207,7 +259,7 @@ def seed_tenant_fields(c, tenant_id, trade_template: str) -> None:
                    f["applies_to"], f.get("sort_order", 100)))
 
 
-def create_tenant(c, name: str, trade_template: str, currency: str = "MYR"):
+def create_tenant(c, name: str, trade_template: str, currency: str = "MYR", time_zone: str | None = None):
     """New tenant (needs laris.tenant='*') with its trade-template fields; the owner/staff roles come from a trigger.
     `name` is the stable key and made unique with a short suffix; the display name stays as typed. Raises TemplateError for a bad template.
     `c` must be a dict_row connection (tx())."""
@@ -216,8 +268,8 @@ def create_tenant(c, name: str, trade_template: str, currency: str = "MYR"):
     key = name
     while c.execute("select 1 from tenants where lower(name)=lower(%s)", (key,)).fetchone():
         key = f"{name}-{secrets.token_hex(2)}"
-    tid = c.execute("insert into tenants(name, display_name, trade_template, currency, min_margin_pct, ask_defaults) values (%s,%s,%s,%s,%s,true) returning id",
-                    (key, name, trade_template, currency, t["min_margin_pct"])).fetchone()["id"]
+    tid = c.execute("insert into tenants(name, display_name, trade_template, currency, min_margin_pct, ask_defaults, time_zone) values (%s,%s,%s,%s,%s,true,%s) returning id",
+                    (key, name, trade_template, currency, t["min_margin_pct"], time_zone if known_zone(c, time_zone) else HOME_NAME)).fetchone()["id"]
     seed_tenant_fields(c, tid, trade_template)
     return tid
 

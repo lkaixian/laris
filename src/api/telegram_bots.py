@@ -18,7 +18,7 @@ from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
-from .. import mailer, pipeline, probe, tgbots, tgpoll
+from .. import db, mailer, pipeline, probe, tgbots, tgpoll
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
@@ -332,7 +332,7 @@ def set_bot_settings(body: BotSettingsIn, ctx: Ctx = Depends(write_ctx)):
     fields = sorted(d)
     cur = webhooks.bot_settings(ctx.conn, ctx.tenant_id)
     ah = {**cur["after_hours"], **d.pop("after_hours", {})}
-    today = datetime.now(pipeline.MY).date().isoformat()
+    today = datetime.now(db.tz()).date().isoformat()
     ah["holidays"] = sorted((h for h in ah["holidays"] if h["to"] >= today), key=lambda h: h["from"])
     new = {**cur, **d, "after_hours": ah}
     for k, x, d0 in (("welcome", new, "welcome"), ("help", new, "help"), ("message", ah, "after")):  # the screen sends our own English text back: keep "the default", so it stays in the customer's language

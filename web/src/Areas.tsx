@@ -131,7 +131,7 @@ function Timeline() {
     <div>
       <ol className="timeline" aria-label={t({ en: `${total} entries over the last ${days.length} active days`, ms: `${total} entri dalam ${days.length} hari aktif lalu`, zh: `最近 ${days.length} 个活跃日共 ${total} 条记录`, ta: `கடந்த ${days.length} செயலில் உள்ள நாட்களில் ${total} பதிவுகள்` })}>
         {days.map(d => {
-          const label = new Date(`${d.day}T12:00:00+08:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'Asia/Kuala_Lumpur' })
+          const label = new Date(`${d.day}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' })
           return (
             <li key={d.day}><a href={`#/activity?day=${d.day}`} title={t({ en: `${label}: ${d.entries} entries`, ms: `${label}: ${d.entries} entri`, zh: `${label}：${d.entries} 条记录`, ta: `${label}: ${d.entries} பதிவுகள்` })}>
               <span className="timeline-bar" style={{ height: `${Math.max(10, (d.entries / max) * 100)}%` }}><b className="text-xs tabular-nums">{d.entries}</b></span>

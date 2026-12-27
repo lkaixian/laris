@@ -123,7 +123,7 @@ def open_link(c, token: str) -> dict:
                      (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
     if not link:
         raise ApiError(404, "not_found", "This link is not valid.")
-    c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+    db.enter(c, link["tenant_id"])
     c.execute("update supplier_links set last_used_at=now() where id=%s", (link["id"],))
     return link
 

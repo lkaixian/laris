@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import ai_log, ai_quota, doc_layout, ilmu, myinvois, pipeline, push, quote_doc, quote_pdf, vision
+from .. import ai_log, ai_quota, db, doc_layout, ilmu, myinvois, pipeline, push, quote_doc, quote_pdf, vision
 from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
@@ -527,7 +527,7 @@ def deal_doc_model(ctx: Ctx, d: dict) -> dict:
         m.update(deposit={"paid": Decimal(d["extra"]["deposit_paid"])}, balance_due=Decimal(d["extra"]["balance_due"]), due_on=d["extra"].get("due_on"))
     elif d["kind"] == "delivery_order" and d["status"] == "signed":
         s = c.execute("select signer_name, signed_at, mark, problems_note from delivery_signatures where deal_doc_id=%s", (d["id"],)).fetchone()
-        m["signature"] = {"name": s["signer_name"], "at": s["signed_at"].astimezone(pipeline.MY), "mark": s["mark"], "problems": s["problems_note"]}
+        m["signature"] = {"name": s["signer_name"], "at": s["signed_at"].astimezone(db.tz()), "mark": s["mark"], "problems": s["problems_note"]}
     if d["kind"] in ("invoice", "credit_note"):
         s = c.execute("""select doc_uuid, long_id from einvoice_submissions where deal_doc_id=%s and tenant_id=%s and status='valid' and production and long_id is not null
                          order by created_at desc limit 1""", (d["id"], ctx.tenant_id)).fetchone()   # a trial document in the sandbox is not a tax record: never printed

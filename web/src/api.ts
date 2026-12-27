@@ -1,4 +1,6 @@
 import { sandboxOn } from './sandbox'
+import { listen, tellIn, tellOut } from './tabs'
+import { setZone } from './zone'
 import { getLang, t } from './i18n'
 import type { Lang, Text } from './i18n'
 // Typed client for docs/api-contract.md (v0). Mock mode (VITE_MOCK=1) swaps fetch for src/mock.ts.
@@ -26,7 +28,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean; time_zone?: string } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -62,7 +64,7 @@ export interface Job {
   stage?: 'awaiting_deposit' | 'in_production' | 'delivered' | 'awaiting_payment' | 'paid'; balance?: string  // only for people who may record payments
 }
 export interface Settings { app_backdrop?: string | null; app_glass?: string | null; chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
-  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }
+  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean; time_zone?: string }
 export interface Proposal { id: string; key: string; sample_values: unknown[]; status: string }
 export interface AuditEvent { id: number; at: string; actor: string; entity: string; entity_id: string; event: string }
 
@@ -99,6 +101,7 @@ let hidden: string[] = []  // screens of parts the owner switched off (GET /api/
 export async function resolveMe(r: Role): Promise<Me> {
   userId = ''
   const me = await call<Me>('GET', '/me', r, undefined, false)
+  setZone(me.org.time_zone)
   if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? []; desk = !!me.desk }
   return me
 }
@@ -181,12 +184,12 @@ const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contrac
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
 const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'tickets', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
-// ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
+// ---- sign-in. The session token lives in sessionStorage, and the open tabs share it (tabs.ts); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
-const setToken = (t: string | null) => { try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
+const setToken = (t: string | null) => { const was = getToken(); if (!t && was) tellOut(was); try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
 export interface SignedIn { token: string; username?: string; user?: { name: string } }
 // Every way of signing in ends here. Without the account's name the page hides two-step sign-in and never signs an idle person out.
-export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } }
+export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } tellIn({ token: d.token, acct: getAccount() }) }
 // Username of the real account signed in on this tab (null for a shared access token or demo header mode).
 // The sign-in email changed: whoever signed in with the old one is known by the new one from now on.
 export const newAccount = (email: string) => { if (getAccount()?.includes('@')) try { sessionStorage.setItem('acct', email) } catch { /* storage blocked */ } }
@@ -247,7 +250,14 @@ export async function checkApproval(challenge: string, secret: string, typed?: s
 }
 
 // Shared access token (APP_TOKEN, demo deployments): same header, no account behind it.
-export const setAccessToken = (t: string) => setToken(t.trim())
+export const setAccessToken = (t: string) => { setToken(t.trim()); tellIn({ token: t.trim(), acct: null }) }
+
+listen({
+  kept: () => { const token = getToken(); return token ? { token, acct: getAccount() } : null },
+  take: k => { if (sandboxOn()) return; setToken(k.token); try { if (k.acct) sessionStorage.setItem('acct', k.acct) } catch { /* storage blocked */ } window.dispatchEvent(new Event('laris:signedin')) },
+  out: () => signedOut(),
+  seen: () => window.dispatchEvent(new Event('laris:busy')),
+})
 
 export async function logout(): Promise<void> {
   if (!MOCK && getToken()) await fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + getToken() } }).catch(() => undefined)

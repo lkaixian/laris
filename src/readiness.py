@@ -9,7 +9,7 @@ ON_TIME_PCT = 90
 CHAIN_PCT = 80
 DAYS = 90
 ESG_MONTHS = 3  # months with an electricity entry, out of the last 12, for the ESG check
-LOCAL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
+LOCAL = "(%s at time zone current_setting('TimeZone'))::date"
 
 
 def facts(c, tenant_id, today: date) -> dict:

@@ -11,7 +11,7 @@ from statistics import mean
 
 from psycopg.types.json import Jsonb
 
-from . import ai_log, ai_services, ilmu, ocr as ocr_mod, pricing, tabular, validate
+from . import ai_log, ai_services, db, ilmu, ocr as ocr_mod, pricing, tabular, validate
 from .errors import ApiError
 from .templates import load_template
 from .quote_send import (_record_message, _target, deliver_quote, followup_text, new_link, recipient,  # noqa: F401  re-exported
@@ -57,11 +57,12 @@ def transcribe(audio: bytes, mime: str, ilmu_client=None) -> str:
     return _ilmu(ilmu.transcribe, audio, mime, client=ilmu_client)
 
 
-MY = timezone(timedelta(hours=8))  # Malaysia has no DST, so a fixed offset needs no tz database
+MY = db.HOME  # LARIS's own clock. A business has its own: db.tz()
 
 
 def today_my() -> date:
-    return datetime.now(MY).date()
+    """Today where the business is."""
+    return datetime.now(db.tz()).date()
 
 
 def next_quote_no(conn, tenant_id, prefix="QT") -> str:
@@ -336,7 +337,7 @@ def import_own_quote(conn, tenant_id, *, customer_name, data: bytes | None = Non
         raise ApiError(409, "duplicate", f"quotation {doc_no} already recorded for this customer")
     tot = raw.get("totals") if isinstance(raw.get("totals"), dict) else {}
     cur = str(raw.get("currency") or "").upper()
-    sent_at = datetime.combine(sent_on, datetime.min.time(), MY).replace(hour=12) if sent_on else datetime.now(timezone.utc)
+    sent_at = datetime.combine(sent_on, datetime.min.time(), db.tz()).replace(hour=12) if sent_on else datetime.now(timezone.utc)
     doc_id = conn.execute(
         """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,issued_on,valid_until,currency,stated_total,tax_total,
                                  extraction,source_channel,created_by,approved_by,approved_at,sent_at)

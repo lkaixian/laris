@@ -86,7 +86,7 @@ def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_le
 
 @r.get("/jobs/agenda")
 def agenda(from_: date | None = Query(None, alias="from"), to: date | None = None, ctx: Ctx = Depends(read_ctx)):
-    """Jobs by due date over a range (default: this Monday to Sunday, Malaysia time), plus jobs with no date and jobs overdue from before the range."""
+    """Jobs by due date over a range (default: this Monday to Sunday, the business's own time), plus jobs with no date and jobs overdue from before the range."""
     today = pipeline.today_my()
     if from_ is None:
         from_ = to - timedelta(days=6) if to else today - timedelta(days=today.weekday())

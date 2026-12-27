@@ -191,10 +191,14 @@ def accept_offer(ctx: Ctx = Depends(write_ctx)):
     return out
 
 
+def is_admin(ctx: Ctx) -> bool:
+    """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL."""
+    return bool(not db.STORE.get() and ctx.owner and issuer_email() and _owner_email(ctx) == issuer_email())
+
+
 def _admin(ctx: Ctx):
-    """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL. Anyone else gets 404 so the page does not advertise itself."""
-    issuer = issuer_email()
-    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
+    """Anyone but the platform admin gets 404, so the page does not advertise itself. The website asks only when /api/me says `desk`."""
+    if not is_admin(ctx):
         raise ApiError(404, "not_found", "Not found.")
     lic.refresh(ctx.conn)
 

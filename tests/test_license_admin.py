@@ -37,6 +37,7 @@ def test_everyone_but_the_admin_gets_404(env, on, admin):
     e = env
     paths = [("get", f"{A}/config", None), ("get", f"{A}/requests", None), ("post", f"{A}/public-key", {"public_key": PUB}),
              ("post", f"{A}/issue", {"request_id": "x", "token": "y"})]
+    assert [e.c.get("/api/me", headers=h).json().get("desk") for h in (e.S, e.O, admin)] == [None, None, True]  # the website asks for these pages only then
     for who in (e.S, e.O):  # staff, and an owner whose email is not the issuer's
         for m, path, body in paths:
             r = getattr(e.c, m)(path, headers=who, **({"json": body} if body else {}))

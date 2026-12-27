@@ -26,7 +26,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -93,11 +93,13 @@ export const setRole = (r: Role) => { role = r; userId = ''; try { localStorage.
 
 // Simulated user id: resolved from GET /api/me (sent with X-Role only), kept in memory, never persisted.
 let userId = ''
+let desk = false  // the LARIS team's own account (GET /api/me): only then do the pages Issue licences and Help desk show, and only then are they asked for
+export const issuerOn = () => desk
 let hidden: string[] = []  // screens of parts the owner switched off (GET /api/me)
 export async function resolveMe(r: Role): Promise<Me> {
   userId = ''
   const me = await call<Me>('GET', '/me', r, undefined, false)
-  if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? [] }
+  if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? []; desk = !!me.desk }
   return me
 }
 

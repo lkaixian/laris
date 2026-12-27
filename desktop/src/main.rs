@@ -2577,7 +2577,7 @@ impl App {
                 ui.add_space(60.0);
                 ui.label(egui::RichText::new(t(("Scan with your phone", "Imbas dengan telefon anda"))).font(style::bold(24.0)));
                 ui.add_space(8.0);
-                ui.label(t(("Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.", "Halakan kamera telefon pada kod, buka halaman yang ditemui, dan tekan Buka aplikasi LARIS. Kemudian sahkan dengan cap jari atau kunci skrin.")));
+                ui.label(t(("Open the LARIS app on your phone, press Scan QR code and point it at this code. Then confirm with your fingerprint or screen lock.", "Buka aplikasi LARIS pada telefon anda, tekan Imbas kod QR dan halakannya pada kod ini. Kemudian sahkan dengan cap jari atau kunci skrin.")));
                 ui.add_space(12.0);
                 shop::qr(ui, svg, 260.0, t(("QR code to sign in", "Kod QR untuk log masuk")));
                 ui.add_space(12.0);

@@ -5,6 +5,7 @@ import 'accounts.dart';
 import 'api.dart';
 import 'keys.dart';
 import 'main.dart';
+import 'safety.dart';
 
 /// What a QR code of LARIS asked for. The scanner in the app read it, or the phone's own camera did and the website's #/scan page handed it over (MainActivity.kt).
 class Scan {
@@ -78,11 +79,14 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<void> _look() => _run(() async => _computer = await _a.api.scanned(widget.scan.signIn!));
 
-  Future<void> _answer(bool yes) => _run(() async {
+  Future<void> _answer(bool yes) async {
+    if (yes && !await sureOnThisPhone(context) || !mounted) return;
+    await _run(() async {
     final ok = await _a.api.answerScan(widget.scan.signIn!, yes,
         title: yes ? tr('Sign in the computer', 'Log masuk pada komputer') : tr('Refuse', 'Tolak'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
     _done = ok ? tr('Done. The computer is signed in.', 'Selesai. Komputer telah dilog masuk.') : tr('Refused. Nobody was signed in.', 'Ditolak. Tiada sesiapa dilog masuk.');
-  });
+    });
+  }
 
   Future<void> _link() => _run(() async {
     final token = await _a.api.signIn(title: tr('Link this shop', 'Pautkan kedai ini'), subtitle: _a.title);

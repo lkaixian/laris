@@ -141,7 +141,7 @@ Web issuer page (docs/licensing.md "Issuing from the web page"). `/api/license/a
 
 | Endpoint | Notes |
 |---|---|
-| `GET /api/license/admin/config` | `{public_key: string\|null, source: "environment"\|"dashboard"\|null, enforced, features: [key], badges: {plan: {color, name}}}` |
+| `GET /api/license/admin/config` (`GET /api/me` says `desk: true` to this account only; the website asks for these routes only then) | `{public_key: string\|null, source: "environment"\|"dashboard"\|null, enforced, features: [key], badges: {plan: {color, name}}}` |
 | `PUT /api/license/admin/badges` | `{plan: {color, name?}}` for `free, starter, standard, pro, enterprise`: the badge beside the account name, for everyone on this server. Colours: `COLORS` in `src/license.py`; `none` = no badge. 200 `{ok}`; 422 for an unknown plan or colour |
 | `POST /api/license/admin/public-key` | `{public_key (base64 raw Ed25519), confirm?: false}`. 200 = config. 409 `key_from_environment`; 422 `bad_key`; 409 `would_invalidate` with `error.licences: n` when stored licences would stop verifying and `confirm` is false. Audited with a 12-hex fingerprint |
 | `GET /api/license/admin/requests` | newest first: `[{id, org, email, plan, seats, note?, requested_at, status: "pending"\|"issued", offer_expires_at: iso\|null}]` |

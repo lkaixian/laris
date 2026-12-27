@@ -105,9 +105,9 @@ class _StartPageState extends State<StartPage> {
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _go, child: Padding(padding: const EdgeInsets.all(10), child: Text(_busy ? tr('One moment...', 'Sebentar...') : tr('Sign in', 'Log masuk')))),
           const SizedBox(height: 10),
-          OutlinedButton.icon(
+          FilledButton.tonalIcon(
             onPressed: _busy ? null : _scan,
-            icon: const Icon(Icons.qr_code_scanner),
+            icon: const Icon(Icons.qr_code_scanner, size: 28),
             label: Padding(padding: const EdgeInsets.all(10), child: Text(tr('Scan the QR code on your computer', 'Imbas kod QR pada komputer anda'))),
           ),
           Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('On the computer: Account, LARIS on your phone, Show the QR code.', 'Pada komputer: Akaun, LARIS pada telefon anda, Tunjukkan kod QR.'), style: t.textTheme.bodySmall)),

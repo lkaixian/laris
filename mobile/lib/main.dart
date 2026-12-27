@@ -15,6 +15,7 @@ import 'deliveries.dart';
 import 'desk.dart';
 import 'jobs.dart';
 import 'keys.dart';
+import 'safety.dart';
 import 'scan.dart';
 import 'start.dart';
 
@@ -67,6 +68,7 @@ class LarisApp extends StatelessWidget {
       title: 'LARIS',
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
+      builder: (_, page) => PhoneGuard(child: page!),
       home: Root(prefs),
     );
   }
@@ -395,11 +397,12 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   }
 
   Future<void> _answer(Account a, Challenge c, int choice, bool approve) async {
+    if (approve && !await sureOnThisPhone(context) || !mounted) return;
     setState(() => _busy = true);
     final m = ScaffoldMessenger.of(context);
     try {
       final ok = await a.api.answer(c.id, choice, approve,
-          title: approve ? tr('Approve this sign-in', 'Luluskan log masuk ini') : tr('Refuse this sign-in', 'Tolak log masuk ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
+          title: c.change ? (approve ? tr('Approve this change', 'Luluskan perubahan ini') : tr('Refuse this change', 'Tolak perubahan ini')) : approve ? tr('Approve this sign-in', 'Luluskan log masuk ini') : tr('Refuse this sign-in', 'Tolak log masuk ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
       m.showSnackBar(SnackBar(content: Text(ok ? tr('Approved. You can go back to the computer.', 'Diluluskan. Anda boleh kembali ke komputer.') : tr('Refused.', 'Ditolak.'))));
     } on PlatformException catch (e) {
       if (e.code != 'cancelled') m.showSnackBar(SnackBar(content: Text(tr('Could not confirm. Try again.', 'Tidak dapat mengesahkan. Cuba lagi.'))));
@@ -465,10 +468,12 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       appBar: AppBar(
         leading: Padding(padding: const EdgeInsets.all(12), child: Image.asset('assets/laris-mark.png', excludeFromSemantics: true)),
         title: Text('${(_desk?.me?['org'] as Map?)?['name'] ?? 'LARIS'}', overflow: TextOverflow.ellipsis),
-        actions: [PopupMenuButton<Object>(
+        actions: [
+          if (tab != 'home') IconButton(icon: const Icon(Icons.qr_code_scanner), tooltip: tr('Scan QR code', 'Imbas kod QR'), onPressed: _scan),
+          PopupMenuButton<Object>(
           icon: const Icon(Icons.account_circle_outlined),
           tooltip: tr('Accounts', 'Akaun'),
-          onSelected: (x) => switch (x) { Account a when a != widget.account => widget.onUse(a), 'scan' => _scan(), 'add' => widget.onAdd(), 'unpair' => _confirmUnpair(), _ => null },
+          onSelected: (x) => switch (x) { Account a when a != widget.account => widget.onUse(a), 'add' => widget.onAdd(), 'unpair' => _confirmUnpair(), _ => null },
           itemBuilder: (_) => [
             for (final a in widget.all) CheckedPopupMenuItem<Object>(value: a, checked: a == widget.account,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -476,11 +481,19 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
                 if (a.subtitle.isNotEmpty) Text(a.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
               ])),
             const PopupMenuDivider(),
-            PopupMenuItem<Object>(value: 'scan', child: Text(tr('Scan a QR code', 'Imbas kod QR'))),
             PopupMenuItem<Object>(value: 'add', child: Text(tr('Add another account', 'Tambah akaun lain'))),
             PopupMenuItem<Object>(value: 'unpair', child: Text(widget.all.length > 1 ? tr('Remove this account', 'Keluarkan akaun ini') : tr('Remove this phone', 'Keluarkan telefon ini'))),
           ],
         )],
+      ),
+      // Home is what the app opens on: one big button with words. The other tabs have the same as an icon at the top, so their lists stay free.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: tab != 'home' ? null : FloatingActionButton.extended(
+        onPressed: _scan,
+        backgroundColor: t.colorScheme.primary,
+        foregroundColor: t.colorScheme.onPrimary,
+        icon: const Icon(Icons.qr_code_scanner, size: 28),
+        label: Text(tr('Scan QR code', 'Imbas kod QR'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
       ),
       bottomNavigationBar: tabs.length < 2 ? null : NavigationBar(
         selectedIndex: tabs.indexWhere((x) => x.id == tab),
@@ -493,7 +506,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
             ? switch (tab) { 'customers' => CustomersTab(desk: _desk!), 'jobs' => JobsTab(desk: _desk!), _ => DeliveriesTab(desk: _desk!) }
             : _down && _list.isEmpty && _loaded
             ? _DownView(unavailable: _problem != gone, onRetry: _look)
-            : ListView(padding: const EdgeInsets.all(16), children: [
+            : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [ // room under the last card for the scan button
                 if (widget.message.isNotEmpty || _problem.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(_problem.isNotEmpty ? _problem : widget.message, style: TextStyle(color: t.colorScheme.error)))),
                 for (final (a, c) in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, who: widget.all.length > 1 ? [a.title, if (a.name.isNotEmpty) a.name].join(', ') : '', onAnswer: (n, yes) => _answer(a, c, n, yes)),
                 if (_unseen.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laris_approve/api.dart';
 import 'package:laris_approve/board.dart';
@@ -9,6 +10,7 @@ import 'package:laris_approve/deliveries.dart';
 import 'package:laris_approve/desk.dart';
 import 'package:laris_approve/jobs.dart';
 import 'package:laris_approve/main.dart';
+import 'package:laris_approve/safety.dart';
 
 void main() {
   workTests();
@@ -28,9 +30,39 @@ void main() {
   });
 
   testWidgets('a change to the account is not called a sign-in', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SignInCard(c: Challenge('c1', '1.2.3.4', 'Chrome', 90, change: true), busy: false, onAnswer: (_, __) {}))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SignInCard(c: Challenge('c1', '1.2.3.4', 'Chrome', 90, change: true), busy: false, onAnswer: (_, _) {}))));
     expect(find.text('Someone is signing in'), findsNothing);
     expect(find.text('A change to your account is waiting'), findsOneWidget);
+  });
+
+  testWidgets('a rooted phone is warned on every page and asked once more', (tester) async {
+    var state = 'rooted';
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('laris/keys'), (c) async => c.method == 'safety' ? state : null);
+    addTearDown(() => safety.value = '');
+    final said = <bool>[];
+    await tester.pumpWidget(MaterialApp(builder: (_, page) => PhoneGuard(child: page!), home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () async => said.add(await sureOnThisPhone(c)), child: const Text('go'))))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('This phone is rooted'), findsOneWidget);
+    for (final answer in ['Stop', 'It is me, go on']) {
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
+    expect(said, [false, true]);
+    state = 'developer'; // seen when the app comes back; a warning, no extra question
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Developer options are on'), findsOneWidget);
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(said, [false, true, true]);
+    state = '';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
   });
 
   test('only https server addresses are accepted, and they are cleaned', () {

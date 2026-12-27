@@ -156,12 +156,21 @@ export function Places({ s }: { s?: Slots }) {
     : t({ en: `Full: all ${s.of} places are taken`, ms: `Penuh: semua ${s.of} tempat telah diambil`, zh: `已满：${s.of} 个名额均已用完`, ta: `நிரம்பியது: ${s.of} இடங்களும் எடுக்கப்பட்டன` })}</span>
 }
 
+// The plan you are on (green) and the one you are choosing (blue), in colour and in words. ocean.css .plan-now, .plan-pick
+export const planLook = (now: boolean, pick: boolean) => `${now ? 'plan-now' : ''} ${pick ? 'plan-pick' : ''}`
+export function PlanTags({ now, pick }: { now: boolean; pick: boolean }) {
+  return now || pick ? <span className="mb-2 flex flex-wrap gap-1.5">
+    {now && <span className="plan-tag plan-tag-now">{t({ en: 'Your plan now', ms: 'Pelan anda sekarang', zh: '您当前的套餐', ta: 'உங்கள் தற்போதைய திட்டம்' })}</span>}
+    {pick && <span className="plan-tag plan-tag-pick">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</span>}
+  </span> : null
+}
+
 // Get a licence > choose and pay. Shown instead of the request form when this server can take payments.
-export function PlanPicker({ d, first }: { d: BillingData; first?: string }) {
+export function PlanPicker({ d, first, now }: { d: BillingData; first?: string; now?: string | null }) {
   useLang()
   const sub = d.subscription
   const start = sub?.next ?? sub
-  const open = (k: string) => d.slots?.[k]?.left !== 0 || k === sub?.plan  // one's own plan stays open to it
+  const open = (k: string) => d.slots?.[k]?.left !== 0 || k === (sub?.plan ?? now)  // one's own plan stays open to it
   const [c, setC] = useState<Choice>({ plan: start?.plan ?? (first && first in d.prices.month && open(first) ? first as PlanKey : PLANS.find(p => open(p.key))?.key ?? 'starter'), period: start?.period ?? 'month', addons: start?.addons ?? {} })
   const [q, setQ] = useState<Quote>()
   const [later, setLater] = useState('')
@@ -193,9 +202,9 @@ export function PlanPicker({ d, first }: { d: BillingData; first?: string }) {
       </fieldset>
       <fieldset><legend className="mb-2 font-semibold">{t(S.plan)}</legend>
         <div className="grid gap-3 md:grid-cols-3">{PLANS.map(p => (
-          <label key={p.key} className={`card flex items-start gap-3 ${open(p.key) ? 'cursor-pointer' : 'cursor-not-allowed'} ${c.plan === p.key ? 'border-accent' : ''}`}>
+          <label key={p.key} className={`card flex items-start gap-3 ${open(p.key) ? 'cursor-pointer' : 'cursor-not-allowed'} ${planLook((sub?.plan ?? now) === p.key, c.plan === p.key)}`}>
             <input type="radio" name="plan" className="mt-1 size-5 shrink-0" disabled={!open(p.key)} checked={c.plan === p.key} onChange={() => setC({ ...c, plan: p.key })} />
-            <span className="min-w-0"><span className="block font-semibold">{p.name}</span>
+            <span className="min-w-0"><PlanTags now={(sub?.plan ?? now) === p.key} pick={c.plan === p.key} /><span className="block font-semibold">{p.name}</span>
               <span className="block tabular-nums">{rm(d.prices[c.period][p.key] * 100)} <span className="text-sm text-muted">{per(c.period)}</span></span>
               <span className="block text-sm text-muted">{t({ en: `${p.seats} users`, ms: `${p.seats} pengguna`, zh: `${p.seats} 位用户`, ta: `${p.seats} பயனர்கள்` })}</span>
               <Places s={d.slots?.[p.key]} />

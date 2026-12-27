@@ -177,6 +177,7 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                     "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model(), "id" to phoneId()))
+                    "safety" -> result.success(safety())
                     "reset" -> { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(call.key(list)); deleteEntry(call.key(approval)) }; result.success(null) }
                     else -> result.notImplemented()
                 }
@@ -184,6 +185,16 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error("key", e.javaClass.simpleName, null)
             }
         }
+    }
+
+    /**
+     * "rooted", "developer" or "". ponytail: looks for the su program and a system signed with public test keys, which finds an ordinary root. A root that hides itself
+     * is not found; that needs Google's Play Integrity, checked on the server.
+     */
+    private fun safety(): String {
+        val places = (System.getenv("PATH") ?: "").split(":") + listOf("/sbin", "/system/bin", "/system/xbin", "/system/sbin", "/vendor/bin", "/su/bin", "/data/local/bin", "/data/local/xbin", "/data/local")
+        if (Build.TAGS?.contains("test-keys") == true || places.any { it.isNotEmpty() && File(it, "su").exists() }) return "rooted"
+        return if (Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0) "developer" else ""
     }
 
     /** "Samsung SM-S911B, Android 16", in plain ASCII because it travels in a header. */

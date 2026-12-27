@@ -420,7 +420,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockAi(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/me') {
     const r = roleOf(role)!
-    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn,
+    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn, desk: owner && new URLSearchParams(location.search).get('issuer') !== '0',
       org: { name: branding.display_name || 'SAMPLE Signage Works (synthetic)', brand_color: branding.brand_color, logo_url: branding.logo_data_url } }
   }
   if (p === '/me/photo' && method === 'PUT') { myPhoto = body.photo; return { photo: myPhoto } }

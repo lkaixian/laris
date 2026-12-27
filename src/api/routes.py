@@ -24,6 +24,7 @@ from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
 from .auth_routes import must_confirm
+from .license_routes import is_admin
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -107,6 +108,8 @@ def me(ctx: Ctx = Depends(read_ctx)):
     off = {"hidden_screens": gone} if gone else {}  # only said when something is off
     if lic.configured() and (b := lic.badge(lic.status(ctx.conn, ctx.tenant_id))):
         off["plan_badge"] = b  # beside the account name
+    if is_admin(ctx):
+        off["desk"] = True  # the LARIS team's own account: its pages show in the menu
     if ctx.set_up_first:
         off["two_step_needed"] = True  # nothing else opens until it is set up
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),

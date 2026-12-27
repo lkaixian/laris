@@ -801,6 +801,7 @@ def test_login_sessions_and_user_management(env):
     assert e.c.post(f"/api/users/{e.owner}", json={"role": "staff"}, headers=O).json()["error"]["code"] == "last_owner"
     # password change signs other devices out; logout ends the session
     other = {"Authorization": "Bearer " + e.c.post("/api/login", json={"username": "boss", "password": "correct horse 1"}).json()["token"]}
+    e.confirmed()
     pw = e.c.post("/api/me/password", json={"current": "correct horse 1", "new": "another phrase 22"}, headers={**O, "X-User": e.owner})
     assert pw.status_code == 200 and e.c.get("/api/me", headers=O).status_code == 200  # this device stays signed in
     assert e.c.get("/api/me", headers=other).status_code == 401  # the other device does not

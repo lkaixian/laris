@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api, issuerOn } from './api'
 import { msg, PageHeader, Skeleton, useFetch } from './ui'
 import { useToast } from './Toast'
 import { NAME } from './Features'
-import { issuerOn, useIssuerProbe } from './Licence'
 import { FREE_PTS, PLANS, PRICE, S } from './Pricing'
 import { Icon } from './icons'
 import { ContactUs } from './ContactUs'
@@ -49,7 +48,6 @@ function Question({ n, label, note, wide, children }: { n: number; label: Text; 
 
 export function FindPlan({ onReadOnly }: { onReadOnly?: () => void }) {
   useLang()
-  useIssuerProbe()
   const operator = issuerOn()  // the platform operator's own workspace needs no plan
   useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
   const saved = useFetch<{ profile: Profile | null }>('/license/profile')

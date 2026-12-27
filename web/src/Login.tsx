@@ -133,8 +133,8 @@ const WAY: Record<Way, Text> = {
 
 const Q = {
   h: { en: 'Scan with your phone', ms: 'Imbas dengan telefon anda', zh: '用手机扫描', ta: 'உங்கள் தொலைபேசியால் ஸ்கேன் செய்யவும்' },
-  a: { en: 'Point your phone\'s camera at the code.', ms: 'Halakan kamera telefon anda pada kod.', zh: '将手机相机对准二维码。', ta: 'தொலைபேசி கேமராவைக் குறியீட்டின் மீது காட்டவும்.' },
-  b: { en: 'Open the page it finds, and press Open the LARIS app.', ms: 'Buka halaman yang ditemui, dan tekan Buka aplikasi LARIS.', zh: '打开识别出的页面，点击“打开 LARIS 应用”。', ta: 'அது காட்டும் பக்கத்தைத் திறந்து, LARIS செயலியைத் திற என்பதை அழுத்தவும்.' },
+  a: { en: 'Open the LARIS app on your phone and press Scan QR code.', ms: 'Buka aplikasi LARIS pada telefon anda dan tekan Imbas kod QR.', zh: '在手机上打开 LARIS 应用，点击 Scan QR code。', ta: 'உங்கள் தொலைபேசியில் LARIS செயலியைத் திறந்து Scan QR code என்பதை அழுத்தவும்.' },
+  b: { en: 'Point the phone at this code.', ms: 'Halakan telefon pada kod ini.', zh: '将手机对准此二维码。', ta: 'தொலைபேசியை இந்தக் குறியீட்டின் மீது காட்டவும்.' },
   c: { en: 'Confirm with your fingerprint or screen lock.', ms: 'Sahkan dengan cap jari atau kunci skrin.', zh: '用指纹或屏幕锁确认。', ta: 'கைரேகை அல்லது திரைப் பூட்டால் உறுதிசெய்யவும்.' },
   alt: { en: 'QR code to sign in', ms: 'Kod QR untuk log masuk', zh: '登录二维码', ta: 'உள்நுழைவுக்கான QR குறியீடு' },
   wait: { en: 'Waiting for your phone. The code works for two minutes.', ms: 'Menunggu telefon anda. Kod sah selama dua minit.', zh: '正在等待您的手机，二维码两分钟内有效。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. குறியீடு இரண்டு நிமிடங்கள் செல்லும்.' },

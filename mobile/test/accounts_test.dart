@@ -136,9 +136,7 @@ void main() {
     await open(tester, able());
     Future<void> scan(String? text) async {
       camera = text;
-      await tester.tap(find.byIcon(Icons.account_circle_outlined));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Scan a QR code'));
+      await tester.tap(find.text('Scan QR code')); // one tap from Home, in no menu
       await tester.pumpAndSettle();
     }
     await scan(null); // went back

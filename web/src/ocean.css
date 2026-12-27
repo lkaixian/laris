@@ -494,3 +494,14 @@ header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min
 dialog.confirm-page { background: #eef5f8 !important; --ink: #121417; --ink-2: #33424b; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root:is([data-theme="dark"], [data-glass="smoke"]) dialog.confirm-page { background: #0c2733 !important; --ink: #eef6f8; --ink-2: #c3d5dd; }
 :root:has(dialog.confirm-page[open]) { overflow: hidden; }
+
+/* Plan cards (Billing.tsx planLook): green is the plan you are on, blue the one you are choosing. Solid, so they read the same on every backdrop. */
+:root[data-theme] #main .card.plan-now { background: #d6f3e2; border: 2px solid #15803d; }
+:root[data-theme] #main .card.plan-pick { background: #d9e9ff; border: 2px solid #1d4ed8; }
+:root[data-theme] #main .card.plan-now.plan-pick { background: #d6f3e2; border-color: #15803d; outline: 3px solid #1d4ed8; outline-offset: 2px; }
+:root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-now { background: #123c2b; border-color: #4ade80; }
+:root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-pick { background: #14345c; border-color: #7db4ff; }
+:root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-now.plan-pick { background: #123c2b; border-color: #4ade80; outline-color: #7db4ff; }
+.plan-tag { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; color: #fff; }
+.plan-tag-now { background: #166534; }
+.plan-tag-pick { background: #1d4ed8; }

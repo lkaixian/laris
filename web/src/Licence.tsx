@@ -1,9 +1,9 @@
-import { BillingCard, Places, PlanPicker, useBilling } from './Billing'
+import { BillingCard, Places, PlanPicker, PlanTags, planLook, useBilling } from './Billing'
 import type { Slots } from './Billing'
 import { ENT, EveryPlan, FREE_PTS, PLANS, PRICE } from './Pricing'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, getAccount, logout, ApiError } from './api'
+import { api, getAccount, issuerOn, logout, ApiError } from './api'
 import type { License } from './api'
 import { ActionError, Brand, EmptyState, OrgCtx, PageHeader, Skeleton, ThemeToggle, focusTop, msg, useAction, useFetch } from './ui'
 import { Icon } from './icons'
@@ -49,13 +49,6 @@ const STATUS = {
 } satisfies Record<License['status'], Text>
 const days = (n: number) => t({ en: `${n} ${n === 1 ? 'day' : 'days'}`, ms: `${n} hari`, zh: `${n} 天`, ta: `${n} நாட்கள்` })
 const unset = () => t({ en: 'Not set', ms: 'Belum ditetapkan', zh: '未设置', ta: 'அமைக்கப்படவில்லை' })
-// The platform operator's page (Issuer.tsx) is only for the LARIS team: the nav shows it once GET /license/admin/config answers (a 404 means not the admin).
-let issuer = false
-export const issuerOn = () => issuer
-export function useIssuerProbe() {
-  const [, set] = useState(0)
-  useEffect(() => { api('GET', '/license/admin/config', undefined, { quiet: true }).then(() => { issuer = true; set(n => n + 1) }, () => { issuer = false }) }, [])
-}
 const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : unset()
 
 // Minimal frame for screens shown instead of the app: logo, organisation, theme, sign out. Page content is the <main>.
@@ -152,7 +145,6 @@ const WHY: Record<string, Text> = {
 export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly }: { lic: License; owner: boolean; org: string; dark: boolean; setDark: (d: boolean) => void; reload: () => void; onReadOnly: () => void }) {
   useLang()
   // The platform operator's own workspace needs no licence to issue them: go straight to that page.
-  useIssuerProbe()
   const operator = issuerOn()
   const bill = useBilling(owner)
   const pays = !!bill.data?.available, unpaid = pays && lic.status === 'expired'
@@ -281,7 +273,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   const done = useRef<HTMLDivElement>(null)
   const plans = s.data?.plans ?? []
   const { lic, reload } = useLicense()
-  const picked = lic?.chosen_plan
+  const picked = lic?.chosen_plan ?? lic?.plan  // start on what they chose at sign-up, else on the plan they have
   const isOpen = (p: Plan) => p.slots?.left !== 0 || p.key === lic?.plan  // one's own plan stays open to it
   const free = plans.find(p => p.key === 'free')
   const canFree = lic?.status === 'missing' && !!free?.slots?.left  // it signed up while Free was full; now there is a place
@@ -318,7 +310,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           <ContactUs subject="LARIS Enterprise licence" body={`Business: ${org}\nLicence email: ${getAccount()?.includes('@') ? getAccount() : ''}\nHow many people will use LARIS: \n`} />
         </div>
       ) : pays && !ask ? <>
-        <PlanPicker d={bill.data!} first={picked} />
+        <PlanPicker d={bill.data!} first={picked ?? undefined} now={lic?.plan} />
         <EveryPlan />
         {free?.slots && <p className="mt-6">LARIS Free <Places s={free.slots} /></p>}
         {canFree && <div className="mt-2"><button type="button" className="btn" aria-disabled={act.busy || undefined} onClick={() => void takeFree()}>{t(USE_FREE)}</button><ActionError err={act.err} onRetry={() => void takeFree()} label={t(USE_FREE)} /></div>}
@@ -330,14 +322,14 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           {plans.length > 0 && <>
             <ul aria-label={t({ en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' })} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map(p => (
-                <li key={p.key} className={`card ${p.key === plan ? 'border-accent' : ''} ${p.key === 'enterprise' ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
+                <li key={p.key} className={`card ${planLook(p.key === lic?.plan, p.key === plan)} ${p.key === 'enterprise' ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
+                  <PlanTags now={p.key === lic?.plan} pick={p.key === plan} />
                   <h2 className="text-lg font-semibold">{p.name}</h2>
-                  {p.key === lic?.plan && <p className="text-sm font-semibold">{t({ en: 'Your plan now', ms: 'Pelan anda sekarang', zh: '您当前的套餐', ta: 'உங்கள் தற்போதைய திட்டம்' })}</p>}
-                  {p.key === plan && <p className="text-sm font-semibold text-accent">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</p>}
                   <p className="text-sm text-muted">{t({ en: `${p.seats} ${p.seats === 1 ? 'seat' : 'seats'}`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })}</p>
                   {p.slots ? <Places s={p.slots} /> : p.key === 'enterprise' && plans.some(x => x.slots) && <p className="text-sm font-semibold text-accent">{t({ en: 'No limit on places', ms: 'Tiada had tempat', zh: '名额不限', ta: 'இடங்களுக்கு வரம்பு இல்லை' })}</p>}
                   <p className="mt-2 font-semibold">{p.key in PRICE.month ? `RM ${PRICE.month[p.key as keyof typeof PRICE.month]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}` : p.key === 'free' ? 'RM 0' : p.price}</p>
                   <ul className={`mt-2 grid gap-1 text-sm ${p.key === 'enterprise' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>{(PLANS.find(x => x.key === p.key)?.pts ?? (p.key === 'free' ? FREE_PTS : ENT.pts)).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}</ul>
+                  {choices.includes(p) && isOpen(p) && p.key !== plan && <div className="mt-3"><button type="button" className="btn" onClick={() => { setPlan(p.key); setSeats(String(p.seats)) }}>{t({ en: 'Select', ms: 'Pilih', zh: '选择', ta: 'தேர்ந்தெடு' })}<span className="sr-only"> {p.name}</span></button></div>}
                 </li>
               ))}
             </ul>

@@ -1,7 +1,7 @@
 import { useLicense } from './Licence'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { MOCK, can, canOpen, getToken, logout, canUpload } from './api'
+import { MOCK, can, canOpen, getToken, issuerOn, logout, canUpload } from './api'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
 import { RoleMenu } from './RoleMenu'
@@ -16,7 +16,7 @@ import { Icon } from './icons'
 import { PlanBadge, planName } from './PlanBadge'
 import type { IconName } from './icons'
 import { useToast } from './Toast'
-import { licenceOn, issuerOn, useIssuerProbe } from './Licence'
+import { licenceOn } from './Licence'
 import { articleForNav } from './help/articles'
 import { startTour } from './Tour'
 import { NAV_HINTS } from './navHints'
@@ -302,7 +302,6 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
   const toast = useToast()
   const menuBtn = useRef<HTMLButtonElement>(null)
   const signedIn = !!getToken()
-  useIssuerProbe()
   const groups = visibleNav(me, owner)
 
   const closeDrawer = () => { setDrawer(false); requestAnimationFrame(() => menuBtn.current?.focus()) }  // after the page behind stops being inert  // Escape, scrim, close button: focus goes back to the menu button

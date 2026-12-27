@@ -29,6 +29,9 @@ class PhoneKeys {
     return (name: m!['name']!, model: m['model']!, id: m['id'] ?? '');
   }
 
+  /// 'rooted', 'developer' (developer options are on) or '' (lib/safety.dart).
+  static Future<String> safety() async => await _ch.invokeMethod<String>('safety') ?? '';
+
   /// Opens a page in the phone's browser.
   static Future<void> open(String url) => _ch.invokeMethod('open', {'url': url});
 

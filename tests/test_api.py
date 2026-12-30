@@ -560,12 +560,23 @@ def test_owner_can_erase_a_customer(env):
     e = env
     d = make_draft(e)
     cust = e.sql("select party_id from documents where id=%s", (d,))[0]["party_id"]
-    e.sql("update parties set contact='+60123456789', address='1 Jalan Test' where id=%s", (cust,))
+    e.sql("update parties set contact='+60123456789', phone='+60123456789', tg_username='aina', email='a@b.my', pending_info='{}', bank_details='1234', address='1 Jalan Test' where id=%s", (cust,))
     assert e.c.post(f"/api/parties/{cust}/erase", headers=e.S).status_code == 403
     r = e.c.post(f"/api/parties/{cust}/erase", headers=e.O)
     assert r.status_code == 200 and r.json()["messages_erased"] >= 1
-    row = e.sql("select name, contact, address from parties where id=%s", (cust,))[0]
-    assert row["name"].startswith("Erased customer") and row["contact"] is None and row["address"] is None
+    row = e.sql("select * from parties where id=%s", (cust,))[0]
+    assert row["name"].startswith("Erased customer")
+    # a column added to parties later must be thought about here: it is either cleared by erasing or says nothing about the person
+    about_nobody = {"id", "tenant_id", "role", "name", "created_at", "credit_limit", "payment_terms_days", "profile_tries"}
+    assert {k for k, v in row.items() if v is not None} <= about_nobody, row
+    assert set(row) - about_nobody == {
+        "contact", "phone", "tg_username", "email", "notes", "attention", "address", "ssm_no", "sst_no", "tin", "postcode", "city", "state_code", "referred_by", "price_list", "price_tier", "bank_details",
+        "pending_enquiry", "pending_info", "pending_info_at"}
+    # one erased before that, and one who is still a customer
+    from src import db
+    e.sql("update parties set phone='+60123456789' where role='customer'")
+    e.sql((db.DB_DIR / "migrations" / "0091_erased_customers.sql").read_text(encoding="utf-8"))
+    assert e.sql("select phone from parties where id=%s", (cust,))[0]["phone"] is None and e.sql("select count(*) n from parties where role='customer' and phone is null")[0]["n"] == 1
     assert e.sql("select count(*) n from messages where body <> '[erased]' and enquiry_id in (select id from enquiries where party_id=%s)", (cust,))[0]["n"] == 0
     assert e.sql("select count(*) n from documents where id=%s", (d,))[0]["n"] == 1  # the quote record stays
     sup = e.sql("select id from parties where role='supplier' limit 1")[0]["id"]

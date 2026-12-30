@@ -205,6 +205,18 @@ def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
     got.clear()
     assert run(lambda url, body, headers: got.append(json.loads(body))) == 1
     assert (got[0]["event"], got[0]["ref"], set(got[0])) == ("enquiry.created", "telegram", {"event", "id", "ref", "at"})
+    # saved in one moment, so with one time: a failure between them, or a full round, skips none and repeats none
+    e.sql("insert into enquiries(tenant_id, party_id, channel) select %s,%s,'telegram' from generate_series(1,5)", (tid, pid))
+    want, got = {str(x["id"]) for x in e.sql("select id from enquiries order by created_at desc limit 5")}, []
+
+    def second_fails(url, body, headers):
+        if len(got) == 1:
+            raise RuntimeError("the receiver answered 500")
+        got.append(json.loads(body)["id"])
+    assert run(second_fails) == 1
+    monkeypatch.setattr(outbound, "BATCH", 2)
+    assert [run(lambda url, body, headers: got.append(json.loads(body)["id"])) for _ in range(3)] == [2, 2, 0]
+    assert len(got) == 5 and set(got) == want
 
 
 def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):

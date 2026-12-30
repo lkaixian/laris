@@ -2,6 +2,7 @@
 receipt-photo expenses. Amounts are Decimal and come from the ledger or from the person; no model sets a price."""
 import csv
 import io
+import logging
 from calendar import monthrange
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -21,6 +22,7 @@ from .listings import IMAGES
 from .routes import MAGIC, read_capped
 
 r = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- credit limits and order hold
 # Everything one customer still owes: each order's total (frozen, else typed, else the quote's lines before SST) less what was paid.
@@ -148,9 +150,15 @@ def run_recurring(c, tenant_id) -> int:
     if not due or not o or lic.status(c, tenant_id)["read_only"]:
         return 0
     ctx = Ctx(c, "owner", o["id"], tenant_id, "scheduler", perms.ALL)
+    made = 0
     for x in due:
-        raise_invoice(ctx, x["id"])
-    return len(due)
+        try:
+            with c.transaction():  # one that cannot be issued (its number is taken) must not hold back the others
+                raise_invoice(ctx, x["id"])
+            made += 1
+        except Exception as e:
+            log.warning("recurring invoice %s not issued: %s", str(x["id"])[:8], getattr(e, "code", type(e).__name__))
+    return made
 
 
 @r.get("/recurring")

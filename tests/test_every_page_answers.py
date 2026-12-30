@@ -27,3 +27,17 @@ def test_a_null_character_is_refused_not_a_crash(env):
     for path, body in (("/api/login", {"username": "a\0b", "password": "x"}), ("/api/permits", {"name": "a\0b"})):
         r = env.c.post(path, json=body, headers=env.O)
         assert r.status_code == 422 and r.json()["error"]["code"] == "bad_value", r.text
+
+
+def test_no_private_link_is_written_to_the_access_log():
+    """An address that opens something for whoever holds it (its key is in the path) is written to the log without the key."""
+    from src.logsetup import mask_path
+    open_to_all = {"/f/{slug}", "/f/{slug}/item/{item_id}", "/api/public/form/{slug}"}  # a published form: its address is on posters
+    bad, seen = [], 0
+    for x in app.routes:
+        for y in x.original_router.routes if hasattr(x, "original_router") else [x]:
+            if isinstance(y, APIRoute) and re.search(r"\{(token|slug|key|code|hook_key|bot_key)\b", y.path) and y.path not in open_to_all:
+                seen += 1
+                if "S3CRET" in mask_path(re.sub(r"\{(token|slug|key|code|hook_key|bot_key)\b[^}]*\}", "S3CRET", y.path)):
+                    bad.append(y.path)
+    assert not bad and seen > 30, bad

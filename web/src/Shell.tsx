@@ -116,10 +116,10 @@ export const visibleNav = (me: Me | undefined, owner: boolean) =>
 // What is waiting, for the badges on Approvals and Stale costs. The counts come from /dashboard (already built for Home) and refresh when you move
 // between pages, at most every 30 seconds. A role that may not see costs gets no stale count.
 function useNavCounts(route: string) {
-  const s = useFetch<{ needs_review?: number; stale_quotes?: number; enquiries_waiting?: number }>('/dashboard')
+  const s = useFetch<{ needs_review?: number; drafts_waiting?: number; stale_quotes?: number; enquiries_waiting?: number }>('/dashboard')
   const last = useRef(Date.now())
   useEffect(() => { if (Date.now() - last.current > 30_000) { last.current = Date.now(); s.reload() } }, [route])  // eslint-disable-line react-hooks/exhaustive-deps
-  return { review: s.data?.needs_review ?? 0, stale: s.data?.stale_quotes ?? 0, asking: s.data?.enquiries_waiting ?? 0 }
+  return { review: (s.data?.needs_review ?? 0) + (s.data?.drafts_waiting ?? 0), stale: s.data?.stale_quotes ?? 0, asking: s.data?.enquiries_waiting ?? 0 }
 }
 
 // The bell opens the alerts page; the dot shows when something waits for you.

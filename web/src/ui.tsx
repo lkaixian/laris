@@ -73,13 +73,13 @@ export function useLookAgain(reload: () => void, ms: number) {
 // One in-flight action with a shared error shape. Retry is offered when the failure is the AI service or the network.
 export function useAction() {
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<{ text: string; retry: boolean }>()
+  const [err, setErr] = useState<{ text: string; retry: boolean; ai?: boolean }>()
   const run = async (fn: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setErr(undefined)
     try { await fn() } catch (e) {
       const ai = e instanceof ApiError && e.code === 'ilmu_unavailable'
-      setErr({ text: ai ? t(S.ai) : msg(e), retry: ai || (e instanceof ApiError && e.code === 'network') })
+      setErr({ ai, text: ai ? t(S.ai) : msg(e), retry: ai || (e instanceof ApiError && e.code === 'network') })
       if (e instanceof ApiError) e.shown = true
     } finally { setBusy(false) }
   }

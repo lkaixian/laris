@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, MOCK, can, needs, why } from './api'
-import { FilterBar, FilterSelect } from './kit'
+import { api, MOCK, can, getRole, needs, why } from './api'
+import { Capped, FilterBar, FilterSelect } from './kit'
 import { rm, stageLabel, useFetch, useAction, ActionError, Async, EmptyState, PageHeader, Status } from './ui'
 import { useWriteGate } from './Licence'
 import type { Tracker, DocDetail, DocSummary, Line } from './api'
@@ -40,6 +40,7 @@ const S = {
   pricing: { en: 'Working out the price...', ms: 'Mengira harga...', zh: '正在计算价格...', ta: 'விலையைக் கணக்கிடுகிறது...' },
   how: { en: 'How to make the quote', ms: 'Cara membuat sebut harga', zh: '制作报价的方式', ta: 'மேற்கோளை உருவாக்கும் முறை' },
   fromText: { en: 'From their message', ms: 'Daripada mesej mereka', zh: '根据客户消息', ta: 'அவர்களின் செய்தியிலிருந்து' },
+  aiAsk: { en: 'The AI cannot read this right now. Your text is still here: try again in a minute. If it is urgent, ask someone who may set prices to type the quote.', ms: 'AI tidak dapat membacanya sekarang. Teks anda masih di sini: cuba lagi sebentar lagi. Jika mendesak, minta orang yang boleh menetapkan harga menaip sebut harga itu.', zh: 'AI 现在无法读取。您的文字仍在这里：请稍后再试。如果很急，请让有权定价的同事手动输入报价。', ta: 'AI ஆல் இப்போது படிக்க முடியவில்லை. உங்கள் உரை இங்கேயே உள்ளது: சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும். அவசரமாக இருந்தால், விலை நிர்ணயிக்கக்கூடியவரிடம் மேற்கோளைத் தட்டச்சு செய்யச் சொல்லுங்கள்.' },
   byHand: { en: 'Type the lines myself', ms: 'Taip baris sendiri', zh: '自己输入明细', ta: 'வரிகளை நானே தட்டச்சு செய்கிறேன்' },
   handHint: { en: 'Your own items and prices, nothing is calculated for you. Fill in what each one costs you to see your margin; the customer never sees it. It starts as a draft: you check it, then send it.', ms: 'Item dan harga anda sendiri, tiada apa dikira untuk anda. Isi kos seunit untuk melihat margin anda; pelanggan tidak akan melihatnya. Ia bermula sebagai draf: anda semak, kemudian hantar.', zh: '使用您自己的项目和价格，系统不会代为计算。填写单位成本即可看到利润率，客户不会看到。先存为草稿，由您检查后再发出。', ta: 'உங்கள் சொந்தப் பொருட்களும் விலைகளும்; எதுவும் தானாகக் கணக்கிடப்படாது. ஒவ்வொன்றின் செலவையும் நிரப்பினால் உங்கள் இலாப விகிதம் தெரியும்; வாடிக்கையாளர் அதைப் பார்க்கமாட்டார். இது வரைவாகத் தொடங்கும்: நீங்கள் சரிபார்த்து, பிறகு அனுப்பலாம்.' },
   saveDraft: { en: 'Save the draft', ms: 'Simpan draf', zh: '保存草稿', ta: 'வரைவைச் சேமி' },
@@ -231,9 +232,9 @@ function ImportSent({ onDone }: { onDone: () => void }) {
   )
 }
 
-function NewQuote({ owner, open, onToggle }: { owner: boolean; open: boolean; onToggle: (o: boolean) => void }) {
+function NewQuote({ open, onToggle }: { open: boolean; onToggle: (o: boolean) => void }) {
   useLang()
-  const allowed = can('manage_contacts')
+  const allowed = can('manage_contacts'), owner = getRole() === 'owner'
   const known = useFetch<{ id: string; name: string }[]>(open && allowed ? '/contacts?role=customer' : null)
   const [customer, setCustomer] = useState('')
   const [text, setText] = useState('')
@@ -273,7 +274,7 @@ function NewQuote({ owner, open, onToggle }: { owner: boolean; open: boolean; on
         {!allowed && <p id="sim-why" className="text-sm text-muted">{why('manage_contacts')}{t(S.simNeeds)}</p>}
         <div><button type="submit" className="btn btn-primary" aria-disabled={a.busy || undefined} {...(allowed ? {} : { ...needs('manage_contacts'), 'aria-describedby': 'sim-why' })}>{a.busy ? t(hand ? S.saving : S.pricing) : t(hand ? S.saveDraft : S.createDraft)}</button></div>
       </form>
-      <ActionError err={a.err} onRetry={submit} label={t(S.retryPricing)} />
+      <ActionError err={a.err?.ai && !owner ? { ...a.err, text: t(S.aiAsk) } : a.err} onRetry={submit} label={t(S.retryPricing)} />
     </details>
   )
 }
@@ -303,7 +304,7 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
   }, [tick, s.data])
   const all = [...(s.data?.received ?? []), ...(s.data?.sent ?? [])]
   const statuses = [...new Set(all.map(d => d.status))].sort()
-  const match = (d: DocSummary) => !filter || (filter === 'review' ? d.flags.needs_review : filter === 'open' ? d.direction === 'out' && OPEN_QUOTE.includes(d.status) : d.status === filter)
+  const match = (d: DocSummary) => !filter || (filter === 'review' ? d.flags.needs_review || !!approvals && d.direction === 'out' && d.status === 'draft' : filter === 'open' ? d.direction === 'out' && OPEN_QUOTE.includes(d.status) : d.status === filter)
   const pick = (l: DocSummary[]) => l.filter(match)
   const shown = pick(all).length
   const st = stageLabel(filter)
@@ -314,7 +315,7 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
     <section aria-labelledby={key} data-guide={`tk-${key.toLowerCase()}`} className="glass-lite flex min-w-0 flex-col gap-3 p-4">
       <h2 id={key} className="border-b border-hairline pb-2 text-md font-semibold">{title} <span className="text-sm font-normal text-muted">({l.length}) {hint}</span></h2>
       {extra}
-      {l.length ? <ul className="divide-y divide-hairline glass-lite">{l.map(d => <DocCard key={d.id} d={d} owner={owner} />)}</ul>
+      {l.length ? <Capped key={filter} rows={l} step={50}>{l => <ul className="divide-y divide-hairline glass-lite">{l.map(d => <DocCard key={d.id} d={d} owner={owner} />)}</ul>}</Capped>
         : <div>{filter ? <p className="py-3 text-muted">{t({ en: `No documents ${filterName.en}.`, ms: `Tiada dokumen ${filterName.ms}.`, zh: `没有符合条件的文档（${filterName.zh}）。`, ta: `ஆவணங்கள் இல்லை (${filterName.ta}).` })} <button type="button" className="link" onClick={() => setFilter('')}>{t(S.showAll)}</button></p> : <EmptyState {...empty} />}</div>}
     </section>
   )
@@ -339,7 +340,7 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
         <div className="grid gap-6 md:grid-cols-2">
           {lane('Received', t(S.received), t(S.supQuotes), pick(s.data?.received ?? []), can('upload_documents') && !approvals ? <><UploadQuote onDone={s.reload} open={up} onToggle={setUp} />{!MOCK && <ManualQuote onDone={s.reload} />}</> : null,
             { title: t(S.noSup), hint: t(S.noSupHint), action: can('upload_documents') ? { label: t(S.uploadSup), onClick: () => openForm('quote-file') } : undefined })}
-          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), !approvals && <><NewQuote owner={owner} open={sim} onToggle={setSim} />{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}</>,
+          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), !approvals && <><NewQuote open={sim} onToggle={setSim} />{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}</>,
             { title: t(S.noCust), hint: t(S.noCustHint), action: can('manage_contacts') ? { label: t(S.newQuote), onClick: () => openForm('quote-for') } : undefined })}
         </div>
       </Async>

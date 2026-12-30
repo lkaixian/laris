@@ -217,7 +217,8 @@ def _minutes(a: datetime, b: datetime) -> int:
 def inbox(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     c, now = ctx.conn, datetime.now(timezone.utc)
-    rows = c.execute(ROWS + "and e.status<>'closed' order by e.created_at desc limit 200", (ctx.tenant_id,)).fetchall()
+    rows = c.execute(ROWS + "and e.status<>'closed' order by (e.status='new' and e.responded_at is null) desc, e.created_at desc limit 200", (ctx.tenant_id,)).fetchall()
+    rows.sort(key=lambda x: x["created_at"], reverse=True)  # 200 at most, and nobody still waiting is left out for a newer one already answered
     said = {}
     for m in c.execute("""select enquiry_id, direction, coalesce(transcript, body) as text, created_at from messages
                           where enquiry_id = any(%s) order by created_at, id""", ([x["id"] for x in rows],)).fetchall():

@@ -104,6 +104,8 @@ class UnlockCard extends StatelessWidget {
 List<({int n, String text, String page})> needsYou(Map<String, dynamic> d) {
   int n(String k) => d[k] is List ? (d[k] as List).length : (d[k] as num?)?.toInt() ?? 0;
   return [
+    (n: n('enquiries_waiting'), text: tr(n('enquiries_waiting') == 1 ? 'customer is waiting for an answer' : 'customers are waiting for an answer', 'pelanggan menunggu jawapan', '位客户等待回复', 'வாடிக்கையாளர்கள் பதிலுக்குக் காத்திருக்கிறார்கள்'), page: 'inbox'),
+    (n: n('drafts_waiting'), text: tr(n('drafts_waiting') == 1 ? 'quote to approve' : 'quotes to approve', 'sebut harga untuk diluluskan', '份报价待批准', 'மேற்கோள்கள் ஒப்புதலுக்குக் காத்திருக்கின்றன'), page: 'approvals'),
     (n: n('needs_review'), text: tr(n('needs_review') == 1 ? 'quote to review' : 'quotes to review', 'sebut harga untuk disemak', '份报价待审核', 'விலைப்புள்ளிகள் சரிபார்க்க வேண்டும்'), page: 'tracker/review'),
     (n: n('customer_replies'), text: tr(n('customer_replies') == 1 ? 'customer reply to record' : 'customer replies to record', 'balasan pelanggan untuk direkod', '条客户回复待记录', 'வாடிக்கையாளர் பதில்கள் பதிவு செய்ய வேண்டும்'), page: 'tracker'),
     (n: n('payments_to_check'), text: tr(n('payments_to_check') == 1 ? 'customer says they paid' : 'customers say they paid', 'pelanggan berkata sudah bayar', '位客户说已付款', 'வாடிக்கையாளர்கள் பணம் செலுத்தியதாகச் சொல்கிறார்கள்'), page: 'receivables'),

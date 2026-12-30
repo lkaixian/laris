@@ -121,7 +121,7 @@ def health(ctx: Ctx = Depends(read_ctx)):
                       where tenant_id=%s and status='done' and due_on is not null and {KL % 'done_at'} > %s""", (t, today - timedelta(days=90))).fetchone()
     q = c.execute(f"""select count(*) as sent, count(*) filter (where exists (select 1 from jobs j where j.quote_id = d.id)) as won from documents d
                       where d.tenant_id=%s and d.direction='out' and d.sent_at is not null and {KL % 'd.sent_at'} > %s""", (t, today - timedelta(days=90))).fetchone()
-    orders = c.execute(ORDERS, (t, t, t, today - timedelta(days=59), today)).fetchall()
+    orders = c.execute(ORDERS, {"t": t, "a": today - timedelta(days=59), "b": today}).fetchall()
     cut = today - timedelta(days=29)
     return reply(ctx, insights.health_score(
         outstanding=ag["outstanding"], overdue=ag["overdue"], done_with_due=j["n"], on_time=j["ok"], quotes_sent=q["sent"], quotes_won=q["won"],
@@ -167,7 +167,7 @@ def put_outcome(doc_id: UUID, body: OutcomeIn, ctx: Ctx = Depends(write_ctx)):
 def orders_by_customer(ctx: Ctx) -> dict:
     """Every order (the Revenue page's definition of one) grouped by customer id."""
     out: dict = {}
-    for o in ctx.conn.execute(ORDERS, (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id, date(2000, 1, 1), pipeline.today_my())).fetchall():
+    for o in ctx.conn.execute(ORDERS, {"t": ctx.tenant_id, "a": date(2000, 1, 1), "b": pipeline.today_my()}).fetchall():
         if o["party_id"]:
             out.setdefault(o["party_id"], []).append(o)
     return out

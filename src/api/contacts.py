@@ -163,9 +163,12 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
              and case when e.person_at > now() - interval '1 day' then (select m.direction from messages m where m.enquiry_id=e.id order by m.created_at desc, m.id desc limit 1) = 'in'
                       else e.responded_at is null and exists (select 1 from messages m where m.enquiry_id=e.id)
                            and not exists (select 1 from messages m where m.enquiry_id=e.id and m.direction='out') end""", (t,)).fetchone()["n"] if "manage_contacts" in ctx.perms else 0
+    drafts = c.execute(  # quotes a colleague or the bot prepared, for somebody who may approve them
+        """select count(*) n from documents d where d.tenant_id=%s and d.direction='out' and d.status='draft' and d.created_by is distinct from %s and d.created_at >= now() - interval '30 days'
+             and not exists (select 1 from document_lines l where l.document_id=d.id and l.needs_review)""", (t, ctx.user_id)).fetchone()["n"] if "approve_quotes" in ctx.perms else 0
     # plural keys: "supplier" is a staff-scrubbed key name
     out = {"contacts": {k + "s": by_role.get(k, 0) for k in ("customer", "supplier", "contractor")}, "needs_review": review,
-           "open_quotes": open_quotes, "new_orders": new_orders, "enquiries_waiting": asking, "jobs": {k: jobs.get(k, 0) for k in ("todo", "doing", "done")},
+           "open_quotes": open_quotes, "new_orders": new_orders, "enquiries_waiting": asking, "drafts_waiting": drafts, "jobs": {k: jobs.get(k, 0) for k in ("todo", "doing", "done")},
            "jobs_overdue": due["overdue"], "jobs_due_today": due["today"],
            "recent_contacts": c.execute(
                """select p.id, p.name, p.role::text as role, max(d.created_at) as last_activity from parties p

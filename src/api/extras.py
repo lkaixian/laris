@@ -145,7 +145,7 @@ def last_period(every: str, today: date) -> tuple[date, date]:
 
 def owner_report_pdf(c, tenant_id, every: str) -> tuple[bytes, str]:
     start, end = last_period(every, pipeline.today_my())
-    s = revenue.summarise(c.execute(ORDERS, (tenant_id, tenant_id, tenant_id, start, end)).fetchall(), c.execute(PAYMENTS, (tenant_id, start, end)).fetchall(),
+    s = revenue.summarise(c.execute(ORDERS, {"t": tenant_id, "a": start, "b": end}).fetchall(), c.execute(PAYMENTS, (tenant_id, start, end)).fetchall(),
                           c.execute(EXPENSES, (tenant_id, start, end)).fetchall(), start, end)
     owed = aging_report(c, tenant_id)
     name = c.execute("select coalesce(display_name, name) as n from tenants where id=%s", (tenant_id,)).fetchone()["n"]

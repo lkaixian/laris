@@ -11,7 +11,7 @@ import type { BentoTile } from './Bento'
 // Home's own cards in the ocean glass look, laid out by Bento.tsx. Every number comes from /dashboard and links to the list it counts.
 export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
-  needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
+  needs_review: number; drafts_waiting?: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_documents: { id: string; doc_no: string | null; total: string | null; party: { name: string } }[]
   customer_replies: unknown[]; new_orders?: number; enquiries_waiting?: number; payments_to_check?: number; bills_due?: number
   waiting_for_info?: { party_id: string; customer: string; text: string }[]
@@ -96,7 +96,7 @@ export const ROLE: Record<string, Text> = {
 }
 
 export function Greeting({ d, me }: { d: OceanData; me: Me }) {
-  const need = (d.enquiries_waiting ?? 0) + (d.new_orders ?? 0) + d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
+  const need = (d.enquiries_waiting ?? 0) + (d.drafts_waiting ?? 0) + (d.new_orders ?? 0) + d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
   const first = (me.name || '').split(' ')[0]
   const today = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })
   return (
@@ -147,6 +147,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
   const checks = [
     ...(d.enquiries_waiting ? [{ n: d.enquiries_waiting, label: t({ en: 'Customers waiting for an answer', ms: 'Pelanggan menunggu jawapan', zh: '等待回复的客户', ta: 'பதிலுக்குக் காத்திருக்கும் வாடிக்கையாளர்கள்' }), href: '#/inbox' }] : []),
     ...(d.new_orders ? [{ n: d.new_orders, label: t({ en: 'New orders', ms: 'Pesanan baharu', zh: '新订单', ta: 'புதிய ஆர்டர்கள்' }), href: '#/jobs' }] : []),
+    ...(d.drafts_waiting ? [{ n: d.drafts_waiting, label: t({ en: 'Quotes to approve', ms: 'Sebut harga untuk diluluskan', zh: '待批准的报价', ta: 'ஒப்புதலுக்கான மேற்கோள்கள்' }), href: '#/approvals' }] : []),
     { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
     { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
     ...(d.payments_to_check ? [{ n: d.payments_to_check, label: t(X.pays), href: '#/receivables' }] : []),
@@ -191,7 +192,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
     ) },
     { id: 'shortcuts', size: 'XL', title: t(X.shortcuts), node: (
       <div className="oc-quick">
-        <Quick href="#/approvals" icon="check" title={t(X.qApprove)} sub={`${d.needs_review} ${t(X.reviewH)}`} />
+        <Quick href="#/approvals" icon="check" title={t(X.qApprove)} sub={`${d.needs_review + (d.drafts_waiting ?? 0)} ${t(X.reviewH)}`} />
         <Quick href="#/inbox" icon="inbox" title={t(X.qEnq)} sub={`${asked.length} ${t(X.askedT).toLowerCase()}`} />
         <Quick href="#/jobs" icon="jobs" title={t(X.qJobs)} sub={`${d.jobs.todo + d.jobs.doing} ${t(X.items)}`} />
         <Quick href="#/contacts" icon="contacts" title={t(X.qCust)} sub={`${d.contacts.customers}`} />

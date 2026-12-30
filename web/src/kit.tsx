@@ -30,7 +30,18 @@ export function StatTile({ title, value, href, hint, warn }: { title: string; va
 // One column definition drives the desktop table and the phone cards. mobile: 'title' (line 1), 'badge' (line 1, right), 'sub' (line 2),
 // 'meta' ("Label: value" pairs, keep to two), 'hide'. num = right aligned figures. The first column should be the link.
 export interface Col<T> { key: string; head: string; cell: (row: T) => ReactNode; num?: boolean; mobile?: 'title' | 'badge' | 'sub' | 'meta' | 'hide'; className?: string }
-export function DataTable<T>({ label, caption, rows, rowKey, cols, current, maxH = 'max-h-[70vh]' }: {
+// A long list is drawn a step at a time: two thousand rows at once made the page stand still on a phone.
+export function Capped<T>({ rows, step = 100, children }: { rows: T[]; step?: number; children: (shown: T[]) => ReactNode }) {
+  useLang()
+  const [n, setN] = useState(step), left = rows.length - n
+  return <>{children(left > 0 ? rows.slice(0, n) : rows)}
+    {left > 0 && <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted"><button type="button" className="btn" onClick={() => setN(n + step)}>{t({ en: 'Show more', ms: 'Tunjuk lagi', zh: '显示更多', ta: 'மேலும் காட்டு' })}</button>
+      <span>{t({ en: `${n} of ${rows.length} shown`, ms: `${n} daripada ${rows.length} ditunjukkan`, zh: `已显示 ${n} 条，共 ${rows.length} 条`, ta: `${rows.length} இல் ${n} காட்டப்படுகிறது` })}</span></p>}</>
+}
+export function DataTable<T>(p: { label: string; caption: string; rows: T[]; rowKey: (r: T) => string; cols: Col<T>[]; current?: (r: T) => boolean; maxH?: string }) {
+  return <Capped rows={p.rows}>{rows => <Table {...p} rows={rows} />}</Capped>
+}
+function Table<T>({ label, caption, rows, rowKey, cols, current, maxH = 'max-h-[70vh]' }: {
   label: string; caption: string; rows: T[]; rowKey: (r: T) => string; cols: Col<T>[]; current?: (r: T) => boolean; maxH?: string
 }) {
   const m = (k: string) => cols.filter(c => (c.mobile ?? 'hide') === k)

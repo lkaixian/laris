@@ -86,6 +86,7 @@ void main() {
   test('needs you: the same three at most, in the website\'s order', () {
     final l = needsYou({'needs_review': 2, 'customer_replies': [1, 2, 3], 'followups_pending': null, 'jobs_overdue': 4, 'readiness_open': 9});
     expect(l.map((i) => (i.n, i.page)), [(2, 'tracker/review'), (3, 'tracker'), (4, 'jobs?overdue')]);
+    expect(needsYou({'enquiries_waiting': 2, 'drafts_waiting': 1}).map((i) => (i.n, i.page)), [(2, 'inbox'), (1, 'approvals')]);
     expect(needsYou({'needs_review': 0, 'customer_replies': []}), isEmpty);
   });
 }

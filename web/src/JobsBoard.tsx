@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, getRole, needs, why, can } from './api'
 import type { Assignee, Job, Me } from './api'
 import { Async, OverdueChip, PageHeader, TableRegion, msg, rm, useFetch } from './ui'
-import { FilterBar, FilterSelect, ToggleChip } from './kit'
+import { Capped, FilterBar, FilterSelect, ToggleChip } from './kit'
 import { useToast } from './Toast'
 import { flagOn, hashParams } from './Track'
 import { locale, t } from './i18n'
@@ -207,8 +207,8 @@ function Board({ f, me, people }: { f: Filters; me: Me; people: Assignee[] }) {
           const list = (s.data ?? []).filter(j => j.status === st)
           return (
             <section key={st} aria-labelledby={`jobs-${st}`} className="min-w-0 glass-lite p-2">
-              <h2 id={`jobs-${st}`} className="mb-2 flex items-baseline gap-2 text-md font-semibold">{title}<span className="text-sm font-normal tabular-nums text-muted">{list.length}</span></h2>
-              <ul className="grid gap-2">{list.map(j => <JobCard key={j.id} j={j} people={people} me={me} onChanged={s.reload} />)}</ul>
+              <h2 id={`jobs-${st}`} className="mb-2 flex items-baseline gap-2 text-md font-semibold">{title}<span className="text-sm font-normal tabular-nums text-muted">{list.length}{(s.data?.length ?? 0) >= 200 && '+'}</span></h2>
+              <Capped rows={list} step={30}>{l => <ul className="grid gap-2">{l.map(j => <JobCard key={j.id} j={j} people={people} me={me} onChanged={s.reload} />)}</ul>}</Capped>
               {list.length === 0 && <p className="text-sm text-muted">{tx('jobs.nothingHere')}</p>}
             </section>
           )

@@ -80,8 +80,11 @@ def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_le
             raise ApiError(422, "bad_param", "assignee is a user id or 'me'")
     where = ["(%(s)s::text is null or j.status = %(s)s)", "(%(a)s::uuid is null or j.assignee_id = %(a)s)",
              "(%(b)s::date is null or j.due_on < %(b)s)", "(not %(o)s or (j.due_on < %(today)s and j.status <> 'done'))"]
-    return reply(ctx, fetch(ctx, "and " + " and ".join(where), {"s": status, "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()},
-                            limit=limit))
+    rows = fetch(ctx, "and " + " and ".join(where), {"s": status, "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()},
+                            order="(j.status = 'done'), j.created_at desc, j.id", limit=limit)  # unfinished ones first: an old open job must not fall off the end
+    if status is None and len(rows) == limit and rows[-1]["status"] != "done":  # open work fills the list: still show what was finished lately
+        rows += fetch(ctx, "and " + " and ".join(where), {"s": "done", "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()}, limit=50)
+    return reply(ctx, rows)
 
 
 @r.get("/jobs/agenda")

@@ -123,6 +123,8 @@ def me(ctx: Ctx = Depends(read_ctx)):
 @r.get("/tracker")
 def tracker(ctx: Ctx = Depends(read_ctx)):
     rows = ctx.conn.execute(SUMMARY + " where d.tenant_id = %s order by updated_at desc limit 500", (ctx.tenant_id,)).fetchall()  # newest 500; search finds older ones
+    have = {d["id"] for d in rows}  # and every quote still to be approved or sent, however old: this list is also the Approvals page
+    rows += [d for d in ctx.conn.execute(SUMMARY + " where d.tenant_id = %s and d.direction = 'out' and d.status in ('draft', 'approved') order by d.created_at desc limit 300", (ctx.tenant_id,)).fetchall() if d["id"] not in have]
     return reply(ctx, {"received": [summary(ctx, d) for d in rows if d["direction"] == "in"],
                        "sent": [summary(ctx, d) for d in rows if d["direction"] == "out"]})
 

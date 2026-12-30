@@ -3,6 +3,7 @@ import { MOCK, api, can, getRole } from './api'
 import { waNumber } from './shopLogic'
 import { Async, EmptyState, PageHeader, PageSetup, msg, useFetch } from './ui'
 import { useToast } from './Toast'
+import { Capped } from './kit'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 
@@ -84,7 +85,7 @@ export function InboxView() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t(S.mine)}</label>
           {s.data.average_response_minutes_30d != null && <span className="text-muted">{say(S.avg, dur(s.data.average_response_minutes_30d))}</span>}
         </p>}
-        {rows.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} more={getRole() === 'owner' ? { label: t(S.connect), href: '#/settings/channels' } : undefined} /> : <ul className="grid gap-3">{rows.map(x => (
+        {rows.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} more={getRole() === 'owner' ? { label: t(S.connect), href: '#/settings/channels' } : undefined} /> : <Capped rows={rows} step={50}>{rows => <ul className="grid gap-3">{rows.map(x => (
           <li key={x.id} className="card grid gap-2">
             <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>{x.with_person && <span className="badge">{t(S.person)}</span>}
               <span className={x.late ? 'chip chip-warn' : x.responded_at ? 'chip chip-accepted' : 'chip chip-draft'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
@@ -109,7 +110,7 @@ export function InboxView() {
               {(!x.responded_at || x.with_person) && <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'replied' }))}>{t(S.replied)}</button>}
               <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'close' }))}>{t(S.close)}</button>
             </div>
-          </li>))}</ul>}
+          </li>))}</ul>}</Capped>}
       </>}</Async>
       <ReadFile />
     </>

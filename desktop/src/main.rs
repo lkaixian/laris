@@ -1964,6 +1964,7 @@ const WAITING: &[(i18n::L, &str, &str, bool)] = &[
     (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
     (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs", false),
     (("Customers waiting for an answer", "Pelanggan menunggu jawapan"), "/enquiries_waiting", "inbox", false),
+    (("Quotes to approve", "Sebut harga untuk diluluskan"), "/drafts_waiting", "tracker", false),
     (("Payments to check", "Bayaran untuk disemak"), "/payments_to_check", "claims", false),
     (("Bills to pay in 7 days", "Bil perlu dibayar dalam 7 hari"), "/bills_due", "payables", false),
     (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs", false),

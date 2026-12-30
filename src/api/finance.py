@@ -316,15 +316,17 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
 # Quoted: the accepted quote (cost only when every priced line has one). Actual: materials that left stock for the job at today's cost book,
 # or, when nothing left stock for it, the supplier bills for orders made for the job; plus running costs tagged to it. ponytail: latest unit cost, not the cost of the batch used; labour counts only if recorded as a cost.
 PROFIT = """
+with recent as (select * from jobs where tenant_id = %s order by created_at desc limit 100)
 select j.id as job_id, coalesce(q.doc_no, j.title) as ref, coalesce(p.name, j.title) as customer, j.status,
        coalesce(l.sales, j.amount) as sales, case when l.complete then l.cost end as quoted_cost, coalesce(m.materials, b.billed) as materials, m.unpriced, x.expenses
-from jobs j
+from recent j
 left join documents q on q.id = j.quote_id
 left join parties p on p.id = coalesce(q.party_id, j.party_id)
-left join lateral (select round(sum(dl.qty * dl.unit_price * (1 - coalesce(dl.discount_pct, 0) / 100)), 2) as sales, round(sum(vm.line_cost), 2) as cost,
+left join (select dl.document_id, round(sum(dl.qty * dl.unit_price * (1 - coalesce(dl.discount_pct, 0) / 100)), 2) as sales, round(sum(vm.line_cost), 2) as cost,
                           bool_and(vm.line_id is not null) as complete
                    from document_lines dl left join v_quote_margin vm on vm.line_id = dl.id
-                   where dl.document_id = j.quote_id and not dl.is_header and dl.qty is not null and dl.unit_price is not null) l on true
+                   where dl.document_id in (select quote_id from recent) and not dl.is_header and dl.qty is not null and dl.unit_price is not null
+                   group by dl.document_id) l on l.document_id = j.quote_id  -- once for all of them: see ORDERS in revenue.py
 left join lateral (select round(sum(-s.qty * c.unit_cost), 2) as materials, count(*) filter (where c.unit_cost is null) as unpriced
                    from stock_moves s join stock_items i on i.id = s.stock_item_id
                    left join lateral (select unit_cost from cost_items where tenant_id = j.tenant_id and item_key = i.item_key and uom = i.uom
@@ -332,7 +334,7 @@ left join lateral (select round(sum(-s.qty * c.unit_cost), 2) as materials, coun
                    where s.job_id = j.id and s.kind in ('bom', 'use')) m on true
 left join lateral (select sum(amount) as expenses from expenses where job_id = j.id and voided_at is null) x on true
 left join lateral (select sum(b.amount) as billed from supplier_bills b join chain_docs s on s.id = b.po_id where s.job_id = j.id and b.voided_at is null) b on true
-where j.tenant_id = %s order by j.created_at desc limit 100
+order by j.created_at desc
 """
 
 

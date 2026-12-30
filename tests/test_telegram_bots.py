@@ -500,3 +500,60 @@ def test_a_new_token_and_a_bot_that_was_taken_away_stays_away(tge):
     e.c.post("/api/settings/telegram/disconnect", headers=e.O)
     managed(e)  # a token changed in BotFather afterwards does not bring the bot back
     assert e.sql("select count(*) n from tenant_telegram_bots")[0]["n"] == 0
+
+
+def test_a_link_for_a_while_ends_by_itself(tge):
+    e = tge
+    from src.api import helper_bot
+    state = lambda: e.c.get("/api/me/telegram-link", headers=e.O).json()  # noqa: E731
+    assert state() == {"linked": False, "until": None, "bot": "bot777000"}
+    assert e.c.post("/api/me/telegram-link", json={"hours": 2}, headers=e.O).status_code == 422
+    code = e.c.post("/api/me/telegram-link", json={"hours": 1}, headers=e.O).json()["code"]
+    helper(e, f"/start link_{code}")
+    assert "for 1 hour" in e.tg.of("sendMessage")[-1][1]["text"] and state()["linked"] and state()["until"]
+    assert e.sql("select telegram_until between now() + interval '59 minutes' and now() + interval '61 minutes' ok from users where telegram_until is not null") == [{"ok": True}]
+    assert helper_bot.lapse(e.svc) == 0 and handle(e, e.owner) == "tg:5551"
+    e.sql("update users set telegram_until = now() - interval '1 second' where telegram_until is not null")
+    page = e.c.post("/api/telegram/app", json={"init": signed(5551)}).json()
+    assert page["linked"] is False and page["why"] == "not_linked" and state()["linked"] is False  # over at that second, before the job runs
+    from src.api import ops
+    with db.tx("owner", "t", tenant=e.seed_t) as c:
+        assert ops.briefing_chats(c, e.seed_t) == []
+    n = len(e.svc.sent)
+    assert helper_bot.lapse(e.svc) == 1 and handle(e, e.owner) is None and "the time you chose is over" in e.svc.sent[n][2]
+    assert helper_bot.lapse(e.svc) == 0 and len(e.svc.sent) == n + 1
+    helper(e, f"/start link_{newcode(e)['code']}", mid=2)  # linked for good afterwards: the old end is gone
+    assert state()["linked"] and state()["until"] is None
+
+
+def test_reports_and_unlinking_from_telegram(tge, monkeypatch):
+    e = tge
+    from src.api import deps
+    deps.HITS.clear()
+    app = lambda path="", chat=5551, **more: e.c.post(f"/api/telegram/app{path}", json={"init": signed(chat), **more})  # noqa: E731
+    assert app("/ticket", text="Where is my invoice?").status_code == 404  # this server has no help desk
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.example")
+    e.tg.calls.clear()
+    helper(e, "/link")
+    (_, b), = e.tg.of("sendMessage")
+    assert b["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://laris.test/#/account/telegram" and "/unlink" in b["text"]
+    helper(e, "/tickets", mid=2)
+    assert "have not asked" in e.svc.sent[-1][2]
+    assert app("/ticket", text="   ").status_code == 422
+    one = app("/ticket", text="Where is my invoice?").json()["tickets"]
+    assert [x["title"] for x in one] == ["Where is my invoice?"] and f"({one[0]['no']})" in e.svc.sent[-1][2]
+    two = app("/ticket", text="A second question", lang="ms").json()["tickets"]
+    assert len(two) == 2 and two[0]["title"] == "A second question" and "Terima kasih" in e.svc.sent[-1][2]
+    helper(e, "It is number 7", mid=3, reply_to_message={"message_id": 9, "text": f"LARIS support ({one[0]['no']})\nPlease send the number."})  # into the report it answers
+    assert [x["body"] for x in e.sql("select body from ticket_messages m join tickets t on t.id=m.ticket_id where t.no=%s order by m.id" % one[0]["no"])] == ["Where is my invoice?", "It is number 7"]
+    helper(e, "hello from somebody else", chat=9900, mid=4, reply_to_message={"message_id": 9, "text": f"LARIS support ({one[0]['no']})\nx"})  # another chat never gets into it
+    assert e.sql("select count(*) n from ticket_messages m join tickets t on t.id=m.ticket_id where t.no=%s" % one[0]["no"])[0]["n"] == 2
+    e.tg.calls.clear()
+    helper(e, "/tickets", mid=5)
+    (_, b), = e.tg.of("sendMessage")
+    assert len(b["reply_markup"]["inline_keyboard"]) == 2 and "/#/ticket/" in b["reply_markup"]["inline_keyboard"][0][0]["url"]
+    assert app(chat=9901).json()["tickets"] == []
+    helper(e, f"/start link_{newcode(e)['code']}", mid=6)
+    assert app("/unlink", chat=9901).json()["linked"] is False and handle(e, e.owner) == "tg:5551"  # only the chat that Telegram signed
+    assert app("/unlink").json()["linked"] is False and handle(e, e.owner) is None
+    assert e.c.post("/api/telegram/app/unlink", json={"init": "hash=1"}).status_code == 401

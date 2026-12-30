@@ -717,6 +717,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     const uid = m[1] ?? (owner ? 'sample-owner' : 'sample-staff')
     if (m[1]) need()
     if (method === 'DELETE') { tg.linked.delete(uid); return { ok: true } }
+    if (method === 'GET') return { linked: tg.linked.has(uid), until: tg.linked.has(uid) && Q.get('until') ? new Date(Date.now() + 864e5).toISOString() : null, bot: 'laris_helper_bot' }
     if (Q.get('helper') === 'off') throw new ApiError(409, 'helper_not_configured', 'helper bot not configured')
     return { url: 'https://t.me/laris_helper_bot?start=7Hk2mQ9xPz', code: '7Hk2mQ9xPz', expires_at: new Date(Date.now() + 15 * 60_000).toISOString() }
   }

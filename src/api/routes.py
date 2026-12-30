@@ -100,7 +100,7 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
     t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, app_backdrop, app_glass, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language, u.photo from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
+    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' and (u.telegram_until is null or u.telegram_until > now()) as tg, u.language, u.photo from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)

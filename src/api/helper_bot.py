@@ -11,12 +11,17 @@ from .deps import HITS, Ctx, throttle
 
 log = logging.getLogger("laris")
 SUPPORT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+support|support(?:@\w+)?)(?:\s+(.+))?\s*$", re.I | re.S)
+TICKETS_CMD = re.compile(r"\s*/tickets?(@\w+)?\s*$", re.I)
 NEWBOT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+newbot|newbot(?:@\w+)?)\s*$", re.I)
 T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {shop}
     "en": {"hello": "Hello, this is LARIS.\n\nNeed help? Write your question here. A person from our team answers in this chat.\n\n"
                     "Want a Telegram bot for your shop? Link your LARIS account first: sign in at {home}, open Settings, Channels, and press \"Link my Telegram\".",
            "ask": "What would you like to ask? Write it as a reply to this message.", "words": "Write your question in words first. You then get a link where you can add pictures.",
-           "more": "\n\n/newbot creates a Telegram bot for your shop. /support asks the LARIS team.", "next": "\n\nNext: create a Telegram bot for {shop}. Press the button, or send /newbot.",
+           "more": "\n\n/newbot creates a Telegram bot for your shop. /support asks the LARIS team, /tickets shows your questions.",
+           "how": "Sign in to LARIS and press \"Link my Telegram\" on your Account page. There you also choose for how long: until you unlink it, 7 days, 1 day or 1 hour. Send /unlink here at any time to end it.",
+           "sign_b": "Sign in and link", "open": "with us", "waiting": "answered", "closed": "closed",
+           "tickets": "Your questions. Press one to read it, add a picture or delete it. To write more about one, reply to our message about it here.",
+           "no_tickets": "You have not asked us anything from this chat yet. Send /support to start.", "next": "\n\nNext: create a Telegram bot for {shop}. Press the button, or send /newbot.",
            "make": "Create the bot of {shop}: press the button and confirm in Telegram. LARIS connects it by itself, and we write here when it works.", "make_b": "Create my shop's bot", "open_b": "Open LARIS",
            "has_bot": "{shop} already has a bot: @{bot}. To use another one, disconnect it first in LARIS under Settings, Channels.",
            "not_linked": "Link your LARIS account first, so that the bot belongs to your shop: sign in at {home}, open Settings, Channels, and press \"Link my Telegram\".",
@@ -25,7 +30,11 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
     "ms": {"hello": "Salam, ini LARIS.\n\nPerlukan bantuan? Tulis soalan anda di sini. Ahli pasukan kami akan menjawab dalam sembang ini.\n\n"
                     "Mahu bot Telegram untuk kedai anda? Pautkan akaun LARIS anda dahulu: log masuk di {home}, buka Tetapan, Saluran, dan tekan \"Pautkan Telegram saya\".",
            "ask": "Apa yang anda ingin tanya? Tulis sebagai balasan kepada mesej ini.", "words": "Tulis soalan anda dahulu. Kemudian anda akan mendapat pautan untuk menambah gambar.",
-           "more": "\n\n/newbot mencipta bot Telegram untuk kedai anda. /support bertanya kepada pasukan LARIS.", "next": "\n\nSeterusnya: cipta bot Telegram untuk {shop}. Tekan butang, atau hantar /newbot.",
+           "more": "\n\n/newbot mencipta bot Telegram untuk kedai anda. /support bertanya kepada pasukan LARIS, /tickets memaparkan soalan anda.",
+           "how": "Log masuk ke LARIS dan tekan \"Pautkan Telegram saya\" di halaman Akaun anda. Di sana anda juga memilih tempohnya: sehingga anda menyahpautnya, 7 hari, 1 hari atau 1 jam. Hantar /unlink di sini pada bila-bila masa untuk menamatkannya.",
+           "sign_b": "Log masuk dan pautkan", "open": "dengan kami", "waiting": "dijawab", "closed": "ditutup",
+           "tickets": "Soalan anda. Tekan satu untuk membacanya, menambah gambar atau memadamnya. Untuk menulis lagi tentangnya, balas mesej kami mengenainya di sini.",
+           "no_tickets": "Anda belum bertanya apa-apa daripada sembang ini. Hantar /support untuk bermula.", "next": "\n\nSeterusnya: cipta bot Telegram untuk {shop}. Tekan butang, atau hantar /newbot.",
            "make": "Cipta bot {shop}: tekan butang dan sahkan dalam Telegram. LARIS menyambungkannya sendiri, dan kami akan menulis di sini apabila ia berfungsi.", "make_b": "Cipta bot kedai saya", "open_b": "Buka LARIS",
            "has_bot": "{shop} sudah mempunyai bot: @{bot}. Untuk menggunakan bot lain, putuskan sambungannya dahulu dalam LARIS di Tetapan, Saluran.",
            "not_linked": "Pautkan akaun LARIS anda dahulu, supaya bot itu milik kedai anda: log masuk di {home}, buka Tetapan, Saluran, dan tekan \"Pautkan Telegram saya\".",
@@ -58,7 +67,7 @@ def _helper_link(conn, chat, code, scope=None) -> tuple[str, bool]:
         throttle(f"helperlink:{chat}", 5, 3600, "too many tries", HITS)  # wrong guesses only: a success below gives the slot back
     except ApiError:
         return "Too many tries. Please wait an hour, or ask for a new link in the LARIS dashboard.", False
-    row = conn.execute("""select c.id, c.user_id, c.tenant_id, u.name uname, t.name tname from telegram_link_codes c
+    row = conn.execute("""select c.id, c.user_id, c.tenant_id, c.hours, u.name uname, t.name tname from telegram_link_codes c
                           join users u on u.id = c.user_id and u.active join tenants t on t.id = c.tenant_id
                           where c.code_hash = %s and c.used_at is null and c.expires_at > now()
                             and (%s::uuid is null or c.tenant_id = %s) for update of c""",
@@ -68,12 +77,50 @@ def _helper_link(conn, chat, code, scope=None) -> tuple[str, bool]:
     HITS[f"helperlink:{chat}"].pop()
     if conn.execute(f"select 1 from users where tenant_id=%(t)s and id <> %(u)s and active and {w.HANDLE_Q}", {"t": row["tenant_id"], "u": row["user_id"], "s": chat}).fetchone():
         return f"This Telegram account is already linked to someone else at {row['tname']}. Send /unlink from it first.", False
-    conn.execute("update users set channel_handle = %s where id = %s", (f"tg:{chat}", row["user_id"]))
+    conn.execute("update users set channel_handle = %s, telegram_until = now() + make_interval(hours => %s) where id = %s", (f"tg:{chat}", row["hours"], row["user_id"]))
     conn.execute("update telegram_link_codes set used_at = now() where id = %s", (row["id"],))
     conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:helper','users',%s,'telegram linked')",
                  (row["tenant_id"], row["user_id"]))
-    return (f"Linked to {row['tname']} as {row['uname']}. Staff: send a product photo with the caption /catalog, or forward a supplier "
+    span = {1: " for 1 hour", 24: " for 1 day", 168: " for 7 days"}.get(row["hours"], "")
+    return (f"Linked to {row['tname']} as {row['uname']}{span}. Staff: send a product photo with the caption /catalog, or forward a supplier "
             "price list. Send /unlink to disconnect."), True
+
+
+def unlink(conn, chat: str, scope=None) -> bool:
+    """Every account this chat is linked to lets go of it; scope: only this business's."""
+    gone = conn.execute(f"update users set channel_handle = null, telegram_until = null where active and {w.HANDLE_Q} and (%(scope)s::uuid is null or tenant_id = %(scope)s) returning id, tenant_id", {"s": chat, "scope": scope}).fetchall()
+    _gone(conn, gone, "telegram unlinked")
+    return bool(gone)
+
+
+def _gone(conn, users, event: str) -> None:
+    for u in users:
+        conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:helper','users',%s,%s)", (u["tenant_id"], u["id"], event))
+
+
+def lapse(svc=None) -> int:
+    """Scheduler, every minute: links that were made for a while and are over. The lookups above stopped counting them at the second they ended."""
+    with db.tx("owner", "system:helper", tenant=db.ALL_TENANTS) as conn:
+        over = conn.execute("""update users u set channel_handle = null, telegram_until = null from (select id, channel_handle h from users where telegram_until <= now() for update) o
+                               where u.id = o.id returning u.id, u.tenant_id, o.h""").fetchall()
+        _gone(conn, over, "telegram link ended")
+    if over and tgbots.helper():
+        from .deps import Services
+        svc = svc or Services()
+        for u in over:
+            if chat := telegram.chat_of(u["h"]):
+                try:
+                    svc.send("telegram", chat, "Your Telegram is no longer linked to LARIS: the time you chose is over. Send /link to link it again.", tgbots.helper())
+                except Exception as e:  # noqa: BLE001  the link is gone all the same
+                    log.warning("the end of a Telegram link could not be told: %s", type(e).__name__)
+    return len(over)
+
+
+def safe_lapse() -> None:
+    try:
+        lapse()
+    except Exception as e:  # noqa: BLE001  the scheduler goes on
+        log.warning("ending Telegram links failed: %s", type(e).__name__)
 
 
 def _helper(s, m, token, scope=None):
@@ -82,7 +129,7 @@ def _helper(s, m, token, scope=None):
     from . import telegram_bots, tickets  # here, not at the top: telegram_bots imports webhooks
     m.to, m.external_id = token, f"h:{m.external_id}"
     chat, cmd = m.sender, (m.text or "") if not m.media_kind else ""
-    reply, ok, markup, ask = None, True, None, None
+    reply, ok, markup, ask, no, fresh = None, True, None, None, None, False
     desk = scope is None and bool(tickets._team())  # the help desk is on this server, and this is the LARIS bot, not a shop's own
     with db.tx("staff", "system:helper", tenant=db.ALL_TENANTS) as conn:
         who = conn.execute(w.STAFF_Q, {"ch": "telegram", "d": "".join(c for c in chat if c.isdigit()), "s": chat, "scope": scope}).fetchall()
@@ -92,19 +139,26 @@ def _helper(s, m, token, scope=None):
                 markup = _page_button(m) or {"inline_keyboard": [[{"text": _say(m, "make_b"), "url": x["link"]}]]}
                 reply += _say(m, "next", shop=x["business"])
         elif w.UNLINK_CMD.match(cmd):
-            gone = conn.execute(f"update users set channel_handle = null where active and {w.HANDLE_Q} and (%(scope)s::uuid is null or tenant_id = %(scope)s) returning id, tenant_id", {"s": chat, "scope": scope}).fetchall()
-            for u in gone:
-                conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:helper','users',%s,'telegram unlinked')",
-                             (u["tenant_id"], u["id"]))
+            gone = unlink(conn, chat, scope)
             reply = "Disconnected. You can link again from the LARIS dashboard." if gone else w.NOT_LINKED
+        elif scope is None and w.LINK_HOW.match(cmd):
+            base = mailer.base_url()
+            reply = _say(m, "how")
+            markup = {"inline_keyboard": [[{"text": _say(m, "sign_b"), "url": f"{base}/#/account/telegram"}]]} if (base or "").startswith("https://") else None
+        elif desk and TICKETS_CMD.match(cmd):
+            mine = tickets.of_chat(conn, chat)
+            reply = f"{tickets.CHAT_HEAD}\n{_say(m, 'tickets' if mine else 'no_tickets')}"
+            markup = {"inline_keyboard": [[{"text": f"{x['no']} ({_say(m, x['status'])}) {x['title']}"[:60], "url": x["link"]}] for x in mine]} if mine else None
         elif scope is None and NEWBOT_CMD.match(cmd):
             reply, markup = _new_bot(conn, m, s.http)
         elif desk and (sup := SUPPORT_CMD.match(cmd)):
             ask = (sup.group(1) or "").strip()
+            fresh = True
             if not ask:
                 reply, markup = f"{tickets.CHAT_HEAD}\n{_say(m, 'ask')}", {"force_reply": True}
         elif desk and cmd.strip() and not cmd.lstrip().startswith("/") and (m.reply_text or "").startswith(tickets.CHAT_HEAD):  # an answer to us, also from a linked person
-            ask = cmd.strip()
+            ask, no = cmd.strip(), tickets.number_in(m.reply_text)
+            fresh = not no
         elif len(who) > 1:  # the same chat is linked in two businesses: never guess
             log.warning("helper message from %s dropped: ambiguous_sender", w._h(chat))
             return [(m, False)]
@@ -123,7 +177,7 @@ def _helper(s, m, token, scope=None):
         else:
             m.tenant_id = who[0]["tenant_id"]
     if ask:
-        reply = tickets.from_chat(s, chat, ask, "ms" if (m.lang or "").startswith("ms") else "en")
+        reply = tickets.from_chat(s, chat, ask, "ms" if (m.lang or "").startswith("ms") else "en", no, fresh)
         if not reply:
             return [(m, True)]
     if reply:

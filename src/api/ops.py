@@ -111,7 +111,7 @@ class BriefingIn(SwitchIn):
 
 def briefing_chats(conn, tenant_id) -> list[str]:
     """The Telegram chats of the active owners who linked their account to the LARIS helper bot."""
-    rows = conn.execute("select channel_handle from users where tenant_id=%s and active and role='owner' and channel_handle like 'tg:%%'", (tenant_id,)).fetchall()
+    rows = conn.execute("select channel_handle from users where tenant_id=%s and active and role='owner' and channel_handle like 'tg:%%' and (telegram_until is null or telegram_until > now())", (tenant_id,)).fetchall()
     return [x["channel_handle"][3:] for x in rows]
 
 

@@ -129,6 +129,7 @@ COMMANDS = [{"command": "start", "description": "How to use this bot"}, {"comman
 
 
 HELPER_COMMANDS = [{"command": "newbot", "description": "Create a Telegram bot for my shop"}, {"command": "support", "description": "Ask the LARIS team"},
+                   {"command": "tickets", "description": "My questions and their answers"}, {"command": "link", "description": "Link my LARIS account"},
                    {"command": "help", "description": "What this bot can do"}, {"command": "unlink", "description": "Disconnect my LARIS account"}]
 
 

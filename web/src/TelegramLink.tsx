@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import { msg } from './ui'
+import { msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
+import type { Text } from './i18n'
+import { when } from './ticketKit'
 
 interface Link { url: string; code: string; expires_at: string }
 
@@ -81,5 +83,76 @@ export function TelegramLinkControls({ base, who, linked, onChange }: { base: st
       {err && <p role="alert" className="basis-full text-sm text-warn">{err}</p>}
       {link && <LinkDialog link={link} who={who} onClose={() => { setLink(undefined); onChange?.() }} />}
     </>
+  )
+}
+
+const MINE = {
+  how: { en: 'Keep it linked', ms: 'Kekalkan pautan', zh: '保持链接', ta: 'இணைப்பை வைத்திரு' },
+  ever: { en: 'Until I unlink it', ms: 'Sehingga saya menyahpautnya', zh: '直到我取消', ta: 'நான் நீக்கும் வரை' },
+  h168: { en: 'For 7 days', ms: 'Selama 7 hari', zh: '7 天', ta: '7 நாட்களுக்கு' },
+  h24: { en: 'For 1 day', ms: 'Selama 1 hari', zh: '1 天', ta: '1 நாளுக்கு' },
+  h1: { en: 'For 1 hour', ms: 'Selama 1 jam', zh: '1 小时', ta: '1 மணிநேரத்திற்கு' },
+  link: { en: 'Link my Telegram', ms: 'Pautkan Telegram saya', zh: '链接我的 Telegram', ta: 'என் Telegram ஐ இணை' },
+  opens: { en: '(opens Telegram)', ms: '(membuka Telegram)', zh: '（打开 Telegram）', ta: '(Telegram ஐத் திறக்கும்)' },
+  wait: { en: 'Press Start in Telegram. This page changes when it is linked.', ms: 'Tekan Start dalam Telegram. Halaman ini berubah apabila ia dipautkan.', zh: '请在 Telegram 中点 Start。链接后本页会自动更新。', ta: 'Telegram இல் Start ஐ அழுத்தவும். இணைந்ததும் இந்தப் பக்கம் மாறும்.' },
+  again: { en: 'Open it again', ms: 'Buka semula', zh: '再次打开', ta: 'மீண்டும் திற' },
+  other: { en: 'Telegram is on another device', ms: 'Telegram pada peranti lain', zh: 'Telegram 在另一台设备上', ta: 'Telegram வேறு சாதனத்தில் உள்ளது' },
+  on: { en: 'Linked', ms: 'Dipautkan', zh: '已链接', ta: 'இணைக்கப்பட்டது' },
+  off: { en: 'Not linked', ms: 'Belum dipautkan', zh: '未链接', ta: 'இணைக்கப்படவில்லை' },
+  until: { en: 'until {d}', ms: 'sehingga {d}', zh: '至 {d}', ta: '{d} வரை' },
+  done: { en: 'Telegram linked.', ms: 'Telegram dipautkan.', zh: 'Telegram 已链接。', ta: 'Telegram இணைக்கப்பட்டது.' },
+  me: { en: 'yourself', ms: 'diri anda', zh: '你自己', ta: 'நீங்களே' },
+} satisfies Record<string, Text>
+
+// Your own Telegram: linked or not and until when, link it (for good or for a while), unlink it. On the Account page and on Settings, Channels.
+export function MyTelegram({ onChange }: { onChange?: () => void }) {
+  useLang()
+  const s = useFetch<{ linked: boolean; until: string | null; bot: string | null }>('/me/telegram-link')
+  const [hours, setHours] = useState('')
+  const [link, setLink] = useState<Link>()
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  const toast = useToast()
+  const linked = s.data?.linked
+  useEffect(() => { if (s.data && location.hash.startsWith('#/account/telegram')) box.current?.scrollIntoView({ block: 'center' }) }, [!s.data]) // eslint-disable-line react-hooks/exhaustive-deps -- the button of the LARIS bot leads here
+  useEffect(() => {
+    if (!link) return
+    if (linked) { setLink(undefined); setShow(false); toast(t(MINE.done)); onChange?.(); return }
+    const i = setInterval(s.reload, 4000), to = setTimeout(() => setLink(undefined), 15 * 60_000)  // the one-time link lives for 15 minutes
+    return () => { clearInterval(i); clearTimeout(to) }
+  }, [link, linked]) // eslint-disable-line react-hooks/exhaustive-deps
+  const go = async () => {
+    if (busy) return
+    const w = window.open('', '_blank')  // opened by the press itself, or the browser blocks it
+    if (w) w.opener = null
+    setErr(''); setBusy(true)
+    try { const x = await api<Link>('POST', '/me/telegram-link', hours ? { hours: Number(hours) } : undefined); setLink(x); if (w) w.location.href = x.url }
+    catch (e) { w?.close(); setErr(linkError(e)) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div ref={box} className="grid gap-3">
+      {s.error ? <p role="alert" className="text-sm text-warn">{s.error}</p> : !s.data ? <div aria-busy="true" className="skeleton h-11" /> : <>
+        <p className="flex flex-wrap items-center gap-2 text-sm"><span className="badge">{t(linked ? MINE.on : MINE.off)}</span>
+          {s.data.until && <span>{t(MINE.until).replace('{d}', when(s.data.until))}</span>}
+          {s.data.bot && <a className="link" href={`https://t.me/${s.data.bot}`} target="_blank" rel="noreferrer">@{s.data.bot}<span className="sr-only"> {t(MINE.opens)}</span></a>}</p>
+        {linked ? <div className="flex flex-wrap items-center gap-2"><TelegramLinkControls base="/me" who={t(MINE.me)} linked onChange={() => { s.reload(); onChange?.() }} /></div> : <>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm font-semibold">{t(MINE.how)}
+              <select className="input font-normal" value={hours} onChange={e => setHours(e.target.value)}>
+                <option value="">{t(MINE.ever)}</option><option value="168">{t(MINE.h168)}</option><option value="24">{t(MINE.h24)}</option><option value="1">{t(MINE.h1)}</option>
+              </select></label>
+            <button type="button" className="btn btn-primary" aria-disabled={busy || undefined} onClick={() => void go()}>{t(MINE.link)}<span className="sr-only"> {t(MINE.opens)}</span></button>
+          </div>
+          {link && <div className="grid gap-1 text-sm"><p role="status">{t(MINE.wait)}</p>
+            <p className="flex flex-wrap gap-x-4"><a className="link min-h-11 content-center" href={link.url} target="_blank" rel="noopener noreferrer">{t(MINE.again)}</a>
+              <button type="button" className="link min-h-11" onClick={() => setShow(true)}>{t(MINE.other)}</button></p></div>}
+        </>}
+      </>}
+      {err && <p role="alert" className="text-sm text-warn">{err}</p>}
+      {link && show && <LinkDialog link={link} who={t(MINE.me)} onClose={() => setShow(false)} />}
+    </div>
   )
 }

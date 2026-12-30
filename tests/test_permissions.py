@@ -33,7 +33,7 @@ OPEN = {
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
     ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/photo"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
-    ("POST", "/api/telegram/app"),  # the page inside Telegram: signed by Telegram, tests/test_telegram_bots.py
+    ("POST", "/api/telegram/app"), ("POST", "/api/telegram/app/unlink"), ("POST", "/api/telegram/app/ticket"),  # the page inside Telegram: signed by Telegram, tests/test_telegram_bots.py
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/refunds/{bill}/paid"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py

@@ -150,6 +150,7 @@ STAFF_Q = r"""select id, tenant_id from users
               where active and ((%(ch)s = 'whatsapp' and coalesce(channel_handle,'') !~* '^\s*(tg|telegram):'
                                  and regexp_replace(coalesce(channel_handle,''), '\D', '', 'g') = %(d)s)
                                 or (%(ch)s = 'telegram' and lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s)))
+                and (%(ch)s <> 'telegram' or telegram_until is null or telegram_until > now())
                 and (%(scope)s::uuid is null or tenant_id = %(scope)s)"""
 # a `tg:<chat id>` contact belongs to that exact Telegram chat only (never read as a phone number)
 PARTY_Q = r"""select id, tenant_id, role from parties
@@ -749,13 +750,14 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
 
 
 # ---- the LARIS helper bot: owners and staff link their Telegram account here and send /catalog photos and supplier documents
+LINK_HOW = re.compile(r"\s*/(?:start(?:@\w+)?\s+)?/?(?:link|login)(?:@\w+)?\s*$", re.I)
 LINK_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+link_|link(?:@\w+)?\s+)(\S{1,64})\s*$", re.I)
 UNLINK_CMD = re.compile(r"\s*/unlink(@\w+)?\s*$", re.I)
 BAD_CODE = "That link did not work. Ask for a new one in the LARIS dashboard (Team, Link Telegram)."
 NOT_LINKED = "Ask your business owner to send you a link from the LARIS dashboard."
 HELPER_HELP = ("You are linked to LARIS. Send a product photo with the caption /catalog, or forward a supplier price list or PDF "
                "to record its prices. Send /unlink to disconnect.")
-HANDLE_Q = "lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s)"
+HANDLE_Q = "(lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s) and (telegram_until is null or telegram_until > now()))"
 
 
 

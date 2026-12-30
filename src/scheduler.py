@@ -396,10 +396,12 @@ def start():
     every(run_once, minutes=minutes())
     from . import statuspage  # local: statuspage imports this module
     from . import download_notify, downloadpage, own, tghook, ticket_mail, watch
+    from .api import helper_bot
     every(downloadpage.safe_sync, minutes=15, next_run_time=started_at + timedelta(seconds=30))
     every(download_notify.safe_run, minutes=15, next_run_time=started_at + timedelta(minutes=5))
     every(ticket_mail.safe_collect, minutes=1, next_run_time=started_at + timedelta(seconds=45))
     every(ticket_mail.safe_late, minutes=5, next_run_time=started_at + timedelta(minutes=2))
+    every(helper_bot.safe_lapse, minutes=1, next_run_time=started_at + timedelta(seconds=50))
     every(statuspage.safe_tell, minutes=1, next_run_time=started_at + timedelta(minutes=1))
     every(tghook.safe_point, minutes=10, next_run_time=started_at + timedelta(seconds=15))
     if own.own():

@@ -92,10 +92,10 @@ def _create_url(manager: str, name: str) -> str:
 def mine(conn, chat: str, http) -> dict:
     """What the person behind this Telegram chat can do about their shop's bot: for /newbot and for the page inside Telegram (src/api/telegram_app.py).
     Only the owner of exactly one business gets the link, the same rule as when Telegram reports the new bot (helper_bot._managed_bot)."""
-    who = conn.execute(f"""select u.role, u.tenant_id, t.name, b.username bot from users u join tenants t on t.id = u.tenant_id
+    who = conn.execute(f"""select u.role, u.tenant_id, u.telegram_until, t.name, b.username bot from users u join tenants t on t.id = u.tenant_id
                            left join tenant_telegram_bots b on b.tenant_id = u.tenant_id where u.active and {webhooks.HANDLE_Q}""", {"s": chat}).fetchall()
     owns = [x for x in who if x["role"] == "owner"]
-    out = {"linked": bool(who), "business": None, "bot": None, "link": None, "why": None}
+    out = {"linked": bool(who), "shops": [x["name"] for x in who], "until": min((x["telegram_until"] for x in who if x["telegram_until"]), default=None), "business": None, "bot": None, "link": None, "why": None}
     if len(owns) != 1:
         return {**out, "why": "several" if owns else "not_owner" if who else "not_linked"}
     o = owns[0]
@@ -301,15 +301,19 @@ def _member(ctx: Ctx, uid):
         raise ApiError(404, "not_found", "user not found")
 
 
-def _link(ctx: Ctx, request, uid) -> dict:
+class Span(BaseModel, extra="forbid"):
+    hours: Literal[1, 24, 168] | None = None  # null: until it is unlinked
+
+
+def _link(ctx: Ctx, request, uid, hours: int | None = None) -> dict:
     _member(ctx, uid)
     h = _helper(ctx, request)
     if not h["link"]:
         raise ApiError(409, "helper_not_configured", "Connect your business's Telegram bot first (Settings, Channels). You and your staff are linked through it.")
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))
     ctx.conn.execute("update telegram_link_codes set used_at=now() where user_id=%s and used_at is null", (uid,))  # the newest code is the only one
-    exp = ctx.conn.execute("""insert into telegram_link_codes(tenant_id,user_id,code_hash,expires_at) values (%s,%s,%s, now() + interval '15 minutes')
-                              returning expires_at""", (ctx.tenant_id, uid, hashlib.sha256(code.encode()).hexdigest())).fetchone()["expires_at"]
+    exp = ctx.conn.execute("""insert into telegram_link_codes(tenant_id,user_id,code_hash,hours,expires_at) values (%s,%s,%s,%s, now() + interval '15 minutes')
+                              returning expires_at""", (ctx.tenant_id, uid, hashlib.sha256(code.encode()).hexdigest(), hours)).fetchone()["expires_at"]
     audit(ctx, "users", uid, "telegram link code created")
     return reply(ctx, {"url": f"{h['link']}?start=link_{code}", "code": code, "expires_at": exp})
 
@@ -317,7 +321,7 @@ def _link(ctx: Ctx, request, uid) -> dict:
 def _unlink(ctx: Ctx, uid) -> dict:
     _member(ctx, uid)
     ctx.conn.execute("update telegram_link_codes set used_at=now() where user_id=%s and used_at is null", (uid,))
-    if ctx.conn.execute("update users set channel_handle=null where id=%s and channel_handle ~* %s returning id", (uid, TG_HANDLE)).fetchone():
+    if ctx.conn.execute("update users set channel_handle=null, telegram_until=null where id=%s and channel_handle ~* %s returning id", (uid, TG_HANDLE)).fetchone():
         audit(ctx, "users", uid, "telegram unlinked")
     return reply(ctx, {"ok": True})
 
@@ -335,8 +339,15 @@ def unlink_user(uid: UUID, ctx: Ctx = Depends(write_ctx)):
 
 
 @r.post("/me/telegram-link")
-def link_me(request: Request, ctx: Ctx = Depends(write_ctx)):
-    return _link(ctx, request, ctx.user_id)
+def link_me(request: Request, body: Span | None = None, ctx: Ctx = Depends(write_ctx)):
+    return _link(ctx, request, ctx.user_id, body and body.hours)
+
+
+@r.get("/me/telegram-link")
+def my_link(request: Request, ctx: Ctx = Depends(read_ctx)):
+    u = ctx.conn.execute("""select coalesce(channel_handle,'') ~* %s and (telegram_until is null or telegram_until > now()) linked, telegram_until until
+                            from users where id=%s""", (TG_HANDLE, ctx.user_id)).fetchone()
+    return reply(ctx, {"linked": u["linked"], "until": u["until"] if u["linked"] else None, "bot": _helper(ctx, request)["username"]})
 
 
 @r.delete("/me/telegram-link")

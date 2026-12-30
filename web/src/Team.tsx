@@ -7,7 +7,7 @@ import { ConfirmDialog, DataTable, FilterBar, FilterSelect, MoreMenu, Tabs, Togg
 import type { Col } from './kit'
 import { shrinkLogo } from './App'
 import { useToast } from './Toast'
-import { TelegramLinkControls } from './TelegramLink'
+import { MyTelegram, TelegramLinkControls } from './TelegramLink'
 import { MyEmail } from './MyEmail'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -415,7 +415,7 @@ function MyPicture({ name, photo, onChange }: { name: string; photo?: string | n
   )
 }
 
-export function AccountView({ name, photo, role, linked, onChange }: { name: string; photo?: string | null; role: string; linked?: boolean; onChange?: () => void }) {
+export function AccountView({ name, photo, role, onChange }: { name: string; photo?: string | null; role: string; onChange?: () => void }) {
   useLang()
   const [mails, setMails] = useState(0)  // the address changed: two-step sign-in shows the new one
   const [cur, setCur] = useState('')
@@ -461,10 +461,7 @@ export function AccountView({ name, photo, role, linked, onChange }: { name: str
       <section className="card mt-4 max-w-xl" aria-labelledby="tgme" data-tour="account-telegram">
         <h2 id="tgme" className="text-base font-semibold">Telegram</h2>
         <p className="mb-3 text-sm text-muted">{t({ en: 'Link your Telegram to send product photos and supplier price lists to LARIS from your phone.', ms: 'Pautkan Telegram anda untuk menghantar gambar produk dan senarai harga pembekal ke LARIS dari telefon anda.', zh: '链接你的 Telegram，即可用手机把产品照片和供应商价格表发送给 LARIS。', ta: 'உங்கள் தொலைபேசியிலிருந்து பொருள் புகைப்படங்களையும் சப்ளையர் விலைப் பட்டியல்களையும் LARIS க்கு அனுப்ப உங்கள் Telegram ஐ இணைக்கவும்.' })}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {linked !== undefined && <span>{t({ en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' })}: <span className="font-semibold text-ink">{linked ? t(S.linked) : t(S.notLinked)}</span></span>}
-          <TelegramLinkControls base="/me" who={t({ en: 'yourself', ms: 'diri anda', zh: '你自己', ta: 'நீங்களே' })} linked={linked} onChange={onChange} />
-        </div>
+        <MyTelegram onChange={onChange} />
       </section>
       {(MOCK || getAccount()) && <Sessions />}
       {getAccount() && <><OnPhone /><Passkeys /><TwoFactor key={mails} /><GoogleLink /></>}

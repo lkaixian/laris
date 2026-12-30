@@ -75,14 +75,27 @@ def chatting(conn, chat: str) -> bool:
     return bool(conn.execute("select 1 from tickets where tg_chat=%s and status <> 'closed'", (chat,)).fetchone())
 
 
-def from_chat(svc, chat: str, text: str, lang: str) -> str | None:
-    """Words from a Telegram chat become a report, or go on in the one that is not finished. What to say back, or None (the bot's thumbs-up is enough)."""
+def number_in(ours: str | None) -> int | None:
+    """The report that a message of ours is about."""
+    x = re.match(CHAT_HEAD + r" \((\d{4,12})\)", ours or "")
+    return int(x.group(1)) if x else None
+
+
+def of_chat(conn, chat: str) -> list[dict]:
+    """The last reports made from this Telegram chat, for /tickets and for the page inside Telegram."""
+    rows = conn.execute("select id, no, title, status from tickets where tg_chat=%s order by updated_at desc limit 10", (chat,)).fetchall()
+    return [{"no": x["no"], "title": x["title"], "status": x["status"], "link": _link(x["id"])} for x in rows]
+
+
+def from_chat(svc, chat: str, text: str, lang: str, no: int | None = None, fresh: bool = False) -> str | None:
+    """Words from a Telegram chat go on in the report they answer (no), start a new one (fresh), or else go on in the last one that is not finished.
+    What to say back, or None (the bot's thumbs-up is enough)."""
     ms = lang == "ms"
     if not hit(f"ticket-tg:{chat}", 20, 3600):
         return "Terlalu banyak mesej. Cuba lagi dalam satu jam." if ms else "Too many messages. Try again in an hour."
     with _tx() as c:
-        t = c.execute("""select id, no from tickets where tg_chat=%s and (status <> 'closed' or updated_at > now() - interval '14 days')
-                         order by no desc limit 1 for update""", (chat,)).fetchone()
+        t = None if fresh else c.execute("""select id, no from tickets where tg_chat=%s and (no = %s or %s::bigint is null and (status <> 'closed' or updated_at > now() - interval '14 days'))
+                                            order by no desc limit 1 for update""", (chat, no, no)).fetchone()
         new = not t
         if new:
             if not hit("ticket", 300, 86400):
@@ -93,10 +106,10 @@ def from_chat(svc, chat: str, text: str, lang: str) -> str | None:
     _team_mail(svc, t["no"], "Telegram", "A new report" if new else "The sender wrote again")
     if not new:
         return None
-    h = {"no": t["no"], "days": worktime.REPLY_DAYS, "open": worktime.SUPPORT["open"], "close": worktime.SUPPORT["close"], "link": _link(t["id"])}
-    return (f"{CHAT_HEAD}\n" + ("Terima kasih. Mesej anda telah sampai kepada kami (laporan {no}). Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
+    h = {"days": worktime.REPLY_DAYS, "open": worktime.SUPPORT["open"], "close": worktime.SUPPORT["close"], "link": _link(t["id"])}
+    return (f"{CHAT_HEAD} ({t['no']})\n" + ("Terima kasih. Mesej anda telah sampai kepada kami. Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
             "Untuk menambah gambar atau memadam laporan: {link}\nPautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
-            "Thank you. Your message has reached us (report {no}). We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
+            "Thank you. Your message has reached us. We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
             "To add a picture or delete the report: {link}\nThe link is private. We never ask for a password or a code.").format(**h))
 
 

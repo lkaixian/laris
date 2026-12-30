@@ -24,12 +24,13 @@
     radial-gradient(50% 46% at 52% 92%, #1b6fe0 0%, transparent 66%),
     linear-gradient(160deg, #08243a, #0a1f3a);
 }
-:root[data-bg="graphite"] { --bg-img: radial-gradient(60% 50% at 30% 20%, #8a8a8a 0%, transparent 70%), linear-gradient(135deg, #25272b 0%, #55555a 55%, #34322f 100%); }
-:root[data-bg="sand"] { --bg-img: radial-gradient(60% 50% at 25% 20%, #f1e6d3 0%, transparent 70%), linear-gradient(135deg, #d9c9ae 0%, #a98f6f 52%, #5f4d3a 100%); }
-:root[data-bg="sunset"] { --bg-img: radial-gradient(50% 46% at 20% 18%, #ffc27a 0%, transparent 66%), linear-gradient(135deg, #ff9f5a 0%, #e5607f 55%, #8d4fa8 100%); }
+:root[data-bg="graphite"] { --bg-base: #25272b; --bg-img: radial-gradient(60% 50% at 30% 20%, #8a8a8a 0%, transparent 70%), linear-gradient(135deg, #25272b 0%, #55555a 55%, #34322f 100%); }
+:root[data-bg="sand"] { --bg-base: #5f4d3a; --bg-img: radial-gradient(60% 50% at 25% 20%, #f1e6d3 0%, transparent 70%), linear-gradient(135deg, #d9c9ae 0%, #a98f6f 52%, #5f4d3a 100%); }
+:root[data-bg="sunset"] { --bg-base: #6e3b83; --bg-img: radial-gradient(50% 46% at 20% 18%, #ffc27a 0%, transparent 66%), linear-gradient(135deg, #ff9f5a 0%, #e5607f 55%, #8d4fa8 100%); }
 body::before {
   background: var(--bg-img) !important;
 }
+body:not(:has([data-plain])) { background-color: var(--bg-base, #0a1f3a); }  /* where the picture does not reach: a page pulled past its end, a browser that leaves it out */
 :root[data-theme="dark"] body::before {
   background: linear-gradient(rgb(20 40 44 / 0.34), rgb(20 40 44 / 0.34)), var(--bg-img) !important;  /* the same backdrop, calmer, for dark mode */
 }

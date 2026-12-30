@@ -102,7 +102,7 @@ type Cat = (typeof CATS)[number] | 'none'
 
 export function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto"><table className="w-full text-sm tabular-nums" aria-label={label}>
+    <div className="overflow-x-auto" role="region" aria-label={label} tabIndex={0}><table className="w-full text-sm tabular-nums" aria-label={label}>
       <thead><tr>{head.map(h => <th key={h} scope="col" className="p-1 text-left">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="p-1">{c}</td>)}</tr>)}</tbody>
     </table></div>

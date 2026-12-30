@@ -18,40 +18,40 @@ type Key = keyof typeof PRICE.month
 export interface Slots { left: number; of: number }  // places on a plan (src/slots.py)
 
 export const S = {
-  navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
-  h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
+  navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格', ta: 'விலை' },
+  h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数', ta: 'ஒரு வணிகத்திற்கு ஒரு விலை, மேற்கோளுக்கு அல்ல' },
   lead: { en: 'Every plan has all the features. You pay for the number of people, higher monthly limits and, on Pro, priority support.', ms: 'Setiap pelan mempunyai semua ciri. Anda membayar untuk bilangan orang, had bulanan yang lebih tinggi dan, pada Pro, sokongan keutamaan.', zh: '每个套餐都包含全部功能。价格差别在于人数、更高的每月额度，以及 Pro 的优先支持。', ta: 'ஒவ்வொரு திட்டத்திலும் எல்லா அம்சங்களும் உள்ளன. ஆட்களின் எண்ணிக்கை, கூடுதல் மாத வரம்புகள், Pro-வில் முன்னுரிமை ஆதரவு ஆகியவற்றுக்கே கட்டணம்.' },
-  forever: { en: 'no time limit', ms: 'tiada had masa', zh: '长期免费' }, oneSeat: { en: '1 seat', ms: '1 tempat', zh: '1 个席位' },
+  forever: { en: 'no time limit', ms: 'tiada had masa', zh: '长期免费', ta: 'கால வரம்பு இல்லை' }, oneSeat: { en: '1 seat', ms: '1 tempat', zh: '1 个席位', ta: '1 பயனர்' },
   freeCta: { en: 'Start free', ms: 'Mula percuma', zh: '免费开始', ta: 'இலவசமாகத் தொடங்கு' }, freeHow: { en: 'Every new account starts on this plan.', ms: 'Setiap akaun baharu bermula dengan pelan ini.', zh: '每个新账户都从此套餐开始。', ta: 'ஒவ்வொரு புதிய கணக்கும் இந்தத் திட்டத்தில் தொடங்கும்.' },
-  customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？' },
-  indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
-  month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
-  billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
-  free2: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' }, yearNote: { en: 'Yearly is ten months’ price for twelve.', ms: 'Tahunan ialah harga sepuluh bulan untuk dua belas bulan.', zh: '按年付款：付 10 个月的钱，用 12 个月。' },
-  seats: (n: number | null): Text => n === null ? { en: 'Unlimited seats', ms: 'Tempat tanpa had', zh: '席位不限', ta: 'வரம்பற்ற இடங்கள்' } : { en: `${n} seats`, ms: `${n} tempat`, zh: `${n} 个席位` },
-  current: { en: 'Your current plan', ms: 'Pelan semasa anda', zh: '您当前的套餐' },
+  customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？', ta: 'தனிப்பயன் திட்டம் தேவையா?' },
+  indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。', ta: 'விலைகள் MYR இல், ஒரு வணிகத்திற்கு, SST க்கு முன்.' },
+  month: { en: '/ month', ms: '/ bulan', zh: '/ 月', ta: '/ மாதம்' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年', ta: '/ ஆண்டு' },
+  billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期', ta: 'கட்டணக் காலம்' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月', ta: 'மாதம்' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年', ta: 'ஆண்டு' },
+  free2: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月', ta: '2 மாதம் இலவசம்' }, yearNote: { en: 'Yearly is ten months’ price for twelve.', ms: 'Tahunan ialah harga sepuluh bulan untuk dua belas bulan.', zh: '按年付款：付 10 个月的钱，用 12 个月。', ta: 'ஆண்டுக் கட்டணம்: பத்து மாத விலையில் பன்னிரண்டு மாதங்கள்.' },
+  seats: (n: number | null): Text => n === null ? { en: 'Unlimited seats', ms: 'Tempat tanpa had', zh: '席位不限', ta: 'வரம்பற்ற இடங்கள்' } : { en: `${n} seats`, ms: `${n} tempat`, zh: `${n} 个席位`, ta: `${n} பயனர்கள்` },
+  current: { en: 'Your current plan', ms: 'Pelan semasa anda', zh: '您当前的套餐', ta: 'உங்கள் தற்போதைய திட்டம்' },
   active: { en: 'Active plan', ms: 'Pelan aktif', zh: '当前套餐', ta: 'செயலில் உள்ள திட்டம்' },
   ended: { en: 'Your plan, not active', ms: 'Pelan anda, tidak aktif', zh: '您的套餐，未生效', ta: 'உங்கள் திட்டம், செயலில் இல்லை' },
-  start: { en: 'Create an account', ms: 'Cipta akaun', zh: '创建账户' },
+  start: { en: 'Create an account', ms: 'Cipta akaun', zh: '创建账户', ta: 'கணக்கை உருவாக்கு' },
   plans: { en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' },
   byTalk: { en: 'On your own server. The price is agreed with you.', ms: 'Di pelayan anda sendiri. Harga dipersetujui bersama anda.', zh: '在您自己的服务器上运行，价格与您商定。', ta: 'உங்கள் சொந்தச் சேவையகத்தில். விலை உங்களுடன் பேசி முடிவு செய்யப்படும்.' },
-  popular: { en: 'Most teams', ms: 'Kebanyakan pasukan', zh: '多数团队之选' },
-  none: { en: 'Your business is not on a paid plan yet.', ms: 'Perniagaan anda belum mempunyai pelan berbayar.', zh: '您的企业尚未订阅付费套餐。' },
-  more: { en: 'Several branches, or something of your own? Contact us for a custom plan.', ms: 'Beberapa cawangan, atau keperluan sendiri? Hubungi kami untuk pelan khas.', zh: '有多家分店或特殊需求？联系我们定制套餐。' },
+  popular: { en: 'Most teams', ms: 'Kebanyakan pasukan', zh: '多数团队之选', ta: 'பெரும்பாலான குழுக்களுக்கு' },
+  none: { en: 'Your business is not on a paid plan yet.', ms: 'Perniagaan anda belum mempunyai pelan berbayar.', zh: '您的企业尚未订阅付费套餐。', ta: 'உங்கள் வணிகம் இன்னும் கட்டணத் திட்டத்தில் இல்லை.' },
+  more: { en: 'Several branches, or something of your own? Contact us for a custom plan.', ms: 'Beberapa cawangan, atau keperluan sendiri? Hubungi kami untuk pelan khas.', zh: '有多家分店或特殊需求？联系我们定制套餐。', ta: 'பல கிளைகள், அல்லது உங்களுக்கென ஒன்றா? தனிப்பயன் திட்டத்திற்கு எங்களைத் தொடர்பு கொள்ளுங்கள்.' },
   every: { en: 'In every plan, Free too', ms: 'Dalam setiap pelan, termasuk Percuma', zh: '每个套餐都有，包括免费套餐', ta: 'இலவசம் உட்பட ஒவ்வொரு திட்டத்திலும்' },
-  statusH: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
-  up: { en: 'Service is up', ms: 'Perkhidmatan aktif', zh: '服务正常' },
-  down: { en: 'Service not reachable right now', ms: 'Perkhidmatan tidak dapat dicapai sekarang', zh: '服务暂时无法连接' },
-  wait: { en: 'Checking service…', ms: 'Menyemak perkhidmatan…', zh: '正在检查服务…' },
-  again: { en: 'Check again', ms: 'Semak semula', zh: '再检查一次' },
-  checked: { en: 'Last checked', ms: 'Disemak pada', zh: '上次检查' },
-  reply: { en: 'Response time', ms: 'Masa respons', zh: '响应时间' },
-  statusNote: { en: 'This page asks the server whether it is running. It does not show details about any business.', ms: 'Halaman ini bertanya kepada pelayan sama ada ia berjalan. Ia tidak menunjukkan butiran mana-mana perniagaan.', zh: '本页只询问服务器是否在运行，不显示任何企业的信息。' },
+  statusH: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
+  up: { en: 'Service is up', ms: 'Perkhidmatan aktif', zh: '服务正常', ta: 'சேவை இயங்குகிறது' },
+  down: { en: 'Service not reachable right now', ms: 'Perkhidmatan tidak dapat dicapai sekarang', zh: '服务暂时无法连接', ta: 'சேவையை இப்போது அணுக முடியவில்லை' },
+  wait: { en: 'Checking service…', ms: 'Menyemak perkhidmatan…', zh: '正在检查服务…', ta: 'சேவையைச் சரிபார்க்கிறது…' },
+  again: { en: 'Check again', ms: 'Semak semula', zh: '再检查一次', ta: 'மீண்டும் சரிபார்' },
+  checked: { en: 'Last checked', ms: 'Disemak pada', zh: '上次检查', ta: 'கடைசியாகச் சரிபார்த்தது' },
+  reply: { en: 'Response time', ms: 'Masa respons', zh: '响应时间', ta: 'பதிலளிக்கும் நேரம்' },
+  statusNote: { en: 'This page asks the server whether it is running. It does not show details about any business.', ms: 'Halaman ini bertanya kepada pelayan sama ada ia berjalan. Ia tidak menunjukkan butiran mana-mana perniagaan.', zh: '本页只询问服务器是否在运行，不显示任何企业的信息。', ta: 'இந்தப் பக்கம் சேவையகம் இயங்குகிறதா என்று மட்டும் கேட்கிறது. எந்த வணிகத்தின் விவரங்களையும் காட்டாது.' },
 }
 
 // Monthly AI allowance per plan. Keep in step with PLANS in src/license.py (ai_month, photos_month, voice_month: minutes).
 const AI_MONTH = { starter: [800, 300, 500], standard: [3000, 1200, 1500], pro: [8000, 2700, 3000] } as const
-const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别` } }
+const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别`, ta: `மாதம் ${m.toLocaleString()} AI செய்திகள், ${p.toLocaleString()} பட வாசிப்புகள்` } }
 const voice = (min: number): Text => { const n = min.toLocaleString(); return { en: `${n} minutes of customers’ voice notes a month`, ms: `${n} minit nota suara pelanggan sebulan`, zh: `每月 ${n} 分钟客户语音留言`, ta: `மாதம் ${n} நிமிட வாடிக்கையாளர் குரல் பதிவுகள்` } }
 
 // tools_month in src/license.py; Free has twice its AI messages (TOOLS_TIMES in src/ai_quota.py).
@@ -63,14 +63,14 @@ const kept = (photos: number): Text => { const n = Math.floor(photos / 2).toLoca
 // Keep in step with PLANS['free'] in src/license.py.
 const room = (n: string): Text => ({ en: `${n} of storage for your records and photos`, ms: `${n} storan untuk rekod dan foto anda`, zh: `${n} 存储空间，用于记录和照片`, ta: `பதிவுகளுக்கும் படங்களுக்கும் ${n} சேமிப்பகம்` })  // storage_mb in src/license.py
 export const FREE_PTS: Text[] = [
-  { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
-  { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别' },
+  { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价', ta: 'மாதம் 20 மேற்கோள்கள் அனுப்பலாம்' },
+  { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别', ta: 'மாதம் 100 AI செய்திகள், 10 பட வாசிப்புகள்' },
   voice(20),
   tools(200),
   kept(10),
   room('100 MB'),
   { en: 'Online shop, or your own website of one page', ms: 'Kedai dalam talian, atau laman web sendiri satu halaman', zh: '网上店面，或自己的单页网站', ta: 'ஆன்லைன் கடை, அல்லது ஒரு பக்கச் சொந்த இணையதளம்' },
-  { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
+  { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡', ta: 'அட்டை தேவையில்லை' },
 ]
 
 const NO_LIMIT: Text = { en: 'No limit on quotes sent', ms: 'Tiada had sebut harga dihantar', zh: '发送报价数量不限', ta: 'அனுப்பும் மேற்கோள்களுக்கு வரம்பு இல்லை' }
@@ -83,17 +83,17 @@ export const PLANS: { key: Key; name: string; seats: number | null; pop?: boolea
     { en: 'Priority support: we answer you first', ms: 'Sokongan keutamaan: kami menjawab anda dahulu', zh: '优先支持：我们先答复您', ta: 'முன்னுரிமை ஆதரவு: உங்களுக்கு முதலில் பதிலளிப்போம்' }] },
 ]
 const EVERY: Text[] = [
-  { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
-  { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
-  { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
-  { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' },
-  { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
-  { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
-  { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
-  { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' },
-  { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
-  { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
-  { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },
+  { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价', ta: 'Telegram உரை, குரல் செய்திகளிலிருந்து மேற்கோள்' },
+  { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率', ta: 'உங்கள் குறைந்தபட்ச லாபத்துடன் விதிகளின்படி விலை' },
+  { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进', ta: 'மேற்கோள் கண்காணிப்பும் பின்தொடர்தலும்' },
+  { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV', ta: 'PDF, XLSX, CSV ஏற்றுமதி' },
+  { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限', ta: 'ஒவ்வொரு ஊழியருக்கும் பங்குகளும் அனுமதிகளும்' },
+  { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF', ta: 'CSV, PDF பதிவிறக்கத்துடன் செயல்பாட்டுப் பதிவு' },
+  { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板', ta: 'ஏற்கப்பட்ட மேற்கோள்களிலிருந்து வேலைப் பலகை' },
+  { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入', ta: 'பட்டியல் படங்களும் விலைப்பட்டியல் இறக்குமதியும்' },
+  { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同', ta: 'சப்ளையர்கள்: அடைவு, விலை ஒப்பீடு, ஒப்பந்தங்கள்' },
+  { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API', ta: 'உங்கள் சொந்த மென்பொருள்களுக்கு API அணுகல்' },
+  { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手', ta: 'LARIS உதவியாளர்' },
 ]
 export function EveryPlan() {
   return (
@@ -158,7 +158,7 @@ function Switch<K extends string>({ label, value, set, options }: { label: strin
       {options.map(([k, name, extra]) => (
         <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => set(k)}
           className={`relative z-10 min-h-11 cursor-pointer whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5 ${value === k ? 'text-on-accent' : 'text-muted hover:text-ink'}`}>
-          {t(name)}{extra && <span className={`ml-2 text-xs ${value === k ? 'opacity-90' : 'text-accent'}`}>{t(extra)}</span>}
+          {t(name)}{extra && <span className={`ml-2 text-xs max-sm:ml-0 max-sm:block ${value === k ? 'opacity-90' : 'text-accent'}`}>{t(extra)}</span>}
         </button>))}
     </div>
   )

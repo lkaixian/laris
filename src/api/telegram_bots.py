@@ -176,9 +176,9 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
     except RuntimeError as e:  # "telegram getMe failed: HTTP 401": Telegram answered, and refused the token
         if str(e).endswith(("401", "404")):
             raise ApiError(422, "bad_token", "Telegram does not accept that token. Check it in BotFather and try again.") from None
-        raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
     except (httpx.HTTPError, OSError):
-        raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
     if _in_use(ctx, me["id"]):  # never say which business
         raise ApiError(409, "bot_in_use", "That bot is already connected to a business. Make a new bot in BotFather for this one.")
     key, secret = secrets.token_urlsafe(18), secrets.token_urlsafe(32)
@@ -189,7 +189,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
             telegram.set_webhook(f"{base}/webhooks/telegram/b/{key}", secret, client=http, token=token)
     except (RuntimeError, httpx.HTTPError, OSError) as e:
         log.warning("telegram setWebhook failed: %s", type(e).__name__)
-        raise ApiError(502, "telegram_unreachable", "Telegram did not accept the webhook address. Check the server's public address and try again.") from None
+        raise ApiError(503, "telegram_unreachable", "Telegram did not accept the webhook address. Check the server's public address and try again.") from None
     try:
         telegram.set_commands(client=http, token=token)  # the Menu button; the bot works without it
     except Exception as e:
@@ -250,7 +250,7 @@ def _server_bot(ctx: Ctx, http, off: bool) -> None:
     except (RuntimeError, httpx.HTTPError, OSError) as e:
         log.warning("telegram webhook of the server's bot failed: %s", type(e).__name__)
         if not str(e).endswith(("401", "404")):  # a token that was revoked cannot bring messages any more: nothing left to switch off
-            raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+            raise ApiError(503, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
         if not off:
             raise ApiError(422, "bad_token", "Telegram does not accept that token. Check it in BotFather and try again.") from None
     ctx.conn.execute("update tenants set server_bot_off=%s where id=%s", (off, ctx.tenant_id))
@@ -291,7 +291,7 @@ def new_token(request: Request, ctx: Ctx = Depends(write_ctx)):
         log.warning("telegram replaceManagedBotToken failed: %s", type(e).__name__)
         raise ApiError(409, "not_managed", "LARIS did not create this bot, so only you can change its token: send /revoke to BotFather, then paste the new token here.") from None
     except (httpx.HTTPError, OSError):
-        raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
     connect_bot(ctx, fresh, _http(request))
     return reply(ctx, _bot_view(ctx, request))
 

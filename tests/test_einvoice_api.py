@@ -127,7 +127,7 @@ def test_a_network_failure_leaves_nothing_behind_to_block_a_retry(env):
     e = env
     j, inv, _ = ready(e)
     e.mock.f.submit_resp = httpx.Response(500, json={})
-    err(e.c.post(f"/api/deal-docs/{inv}/einvoice/submit", headers=e.O), 502, "einvoice_submit_failed")
+    err(e.c.post(f"/api/deal-docs/{inv}/einvoice/submit", headers=e.O), 503, "einvoice_submit_failed")
     assert e.sql("select count(*) n from einvoice_submissions")[0]["n"] == 0
     e.mock.f.submit_resp = None
     assert e.c.post(f"/api/deal-docs/{inv}/einvoice/submit", headers=e.O).status_code == 201

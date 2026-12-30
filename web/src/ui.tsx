@@ -14,7 +14,7 @@ const S = {
   notSet: { en: 'Not set', ms: 'Belum ditetapkan', zh: '未设置', ta: 'அமைக்கப்படவில்லை' },
   wrong: { en: 'Something went wrong.', ms: 'Ada masalah berlaku.', zh: '出了点问题。', ta: 'ஏதோ தவறு ஏற்பட்டது.' },
   denied: { en: DENIED, ms: 'Anda tiada kebenaran untuk berbuat demikian. Tanya pemilik.', zh: '您没有权限执行此操作。请询问老板。', ta: 'இதைச் செய்ய உங்களுக்கு அனுமதி இல்லை. உரிமையாளரிடம் கேளுங்கள்.' },
-  ai: { en: 'The AI reading service is unavailable (ilmu_unavailable). Nothing was saved.', ms: 'Perkhidmatan bacaan AI tidak tersedia (ilmu_unavailable). Tiada apa yang disimpan.', zh: 'AI 读取服务暂时无法使用 (ilmu_unavailable)。没有保存任何内容。', ta: 'AI வாசிப்புச் சேவை கிடைக்கவில்லை (ilmu_unavailable). எதுவும் சேமிக்கப்படவில்லை.' },
+  ai: { en: 'The AI cannot read this right now. Nothing was saved. Try again in a minute, or type the lines in yourself.', ms: 'AI tidak dapat membacanya sekarang. Tiada apa yang disimpan. Cuba lagi sebentar lagi, atau taip barisnya sendiri.', zh: 'AI 暂时无法读取。没有保存任何内容。请稍后再试，或自行输入明细。', ta: 'AI ஆல் இப்போது இதைப் படிக்க முடியவில்லை. எதுவும் சேமிக்கப்படவில்லை. ஒரு நிமிடத்தில் மீண்டும் முயலுங்கள், அல்லது வரிகளை நீங்களே உள்ளிடுங்கள்.' },
   ref: { en: 'Reference:', ms: 'Rujukan:', zh: '参考编号：', ta: 'குறிப்பு எண்:' },
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சிக்கவும்' },
   nothing: { en: 'Nothing here yet.', ms: 'Belum ada apa-apa di sini.', zh: '这里还没有内容。', ta: 'இங்கே இன்னும் எதுவும் இல்லை.' },

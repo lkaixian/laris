@@ -75,7 +75,7 @@ def checkout(body: Checkout, ctx: Ctx = Depends(write_ctx)):
         url = resp.json()["url"]
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
         log.warning("stripe checkout failed: %s", type(e).__name__)  # never log the body: it can echo the email
-        raise ApiError(502, "payment_unavailable", "The payment page could not be opened. Try again in a minute.")
+        raise ApiError(503, "payment_unavailable", "The payment page could not be opened. Try again in a minute.")
     audit(ctx, "license_requests", rid, f"licence checkout started: {body.plan}")
     return reply(ctx, {"url": url})
 

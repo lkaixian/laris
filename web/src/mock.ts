@@ -167,7 +167,7 @@ const alerts = (): Alert[] => Object.values(docs).filter(d => d.doc.direction ==
       margin_delta: money((Number(p.cost_snapshot) - Number(p.current_unit_cost)) * Number(p.qty_consumed) * Number(line.qty)), status: d.doc.status }
   }))
 
-const down = (t: string) => { if (/ilmu down/i.test(t)) throw new ApiError(502, 'ilmu_unavailable', 'AI extraction failed (SAMPLE: simulated outage); key the lines in manually') }
+const down = (t: string) => { if (/ilmu down/i.test(t)) throw new ApiError(503, 'ilmu_unavailable', 'SAMPLE: simulated outage') }
 
 // Mock contact book: one entry per party that appears in the sample documents.
 const contacts = () => {
@@ -707,7 +707,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     need()
     if (p.endsWith('connect') && !p.endsWith('disconnect')) {
       const t = String(body?.token ?? '')
-      const bad: Record<string, [number, string]> = { bad: [422, 'bad_token'], inuse: [409, 'bot_in_use'], down: [502, 'telegram_unreachable'], nourl: [422, 'public_url_unset'], nokey: [422, 'secret_key_unset'] }
+      const bad: Record<string, [number, string]> = { bad: [422, 'bad_token'], inuse: [409, 'bot_in_use'], down: [503, 'telegram_unreachable'], nourl: [422, 'public_url_unset'], nokey: [422, 'secret_key_unset'] }
       if (bad[t]) throw new ApiError(bad[t][0], bad[t][1], bad[t][1])
       tg.on = true
     } else tg.on = false

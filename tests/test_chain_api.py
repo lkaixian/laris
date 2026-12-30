@@ -421,7 +421,7 @@ def test_slip_failures_are_plain_and_leave_nothing_behind(env):
     r = slip(e)
     assert r.status_code == 422 and r.json()["error"]["code"] == "ocr_failed" and "secret engine path" not in r.text
     e.svc.ocr, e.ai.fail = SlipOcr(), True
-    err(slip(e), 502, "ilmu_unavailable")
+    err(slip(e), 503, "ilmu_unavailable")
     assert count(e, "payments") == 0
 
 

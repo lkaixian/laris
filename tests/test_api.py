@@ -196,7 +196,7 @@ def test_price_key_injection_and_ai_failure_create_nothing(env):
     assert e.enquire([{"item_key": "plywood_shelf", "qty": 1}]).json()["error"]["code"] == "missing_cost"
     e.ai.fail = True
     r = e.enquire([PART])
-    assert r.status_code == 502 and r.json()["error"]["code"] == "ilmu_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "ilmu_unavailable"
     assert n() == before and e.sql("select count(*) n from enquiries")[0]["n"] == 0
 
 
@@ -320,7 +320,7 @@ def test_ingest_ocr_confidence_and_failures(env):
     n = e.sql("select count(*) n from documents")[0]["n"]
     assert e.c.post("/api/documents/ingest", files={"file": ("a.pdf", b"%PDF", "application/pdf")}, headers=e.S).json()["error"]["code"] == "scanned_pdf"
     e.ai.fail = True
-    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 502
+    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 503
     assert e.sql("select count(*) n from documents")[0]["n"] == n
 
 
@@ -627,7 +627,7 @@ def test_followup_skip_and_failed_send_stays_pending(env):
     scheduler.run_once()
     fid = [x for x in e.c.get("/api/followups", headers=e.O).json() if x["document_id"] == d][0]["id"]
     e.svc.send = lambda *a: (_ for _ in ()).throw(RuntimeError("down"))
-    assert e.c.post(f"/api/followups/{fid}", json={"action": "send"}, headers=e.O).status_code == 502
+    assert e.c.post(f"/api/followups/{fid}", json={"action": "send"}, headers=e.O).status_code == 503
     assert e.sql("select state from followups where id=%s", (fid,))[0]["state"] == "pending"
     assert e.c.post(f"/api/followups/{fid}", json={"action": "skip"}, headers=e.O).json()["state"] == "skipped"
 

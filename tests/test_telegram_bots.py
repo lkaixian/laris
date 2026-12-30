@@ -124,7 +124,7 @@ def test_connect_refusals(tge, monkeypatch):
     assert (r.status_code, r.json()["error"]["code"]) == (422, "bad_token")
     e.tg.down = True
     r = connect(e)
-    assert (r.status_code, r.json()["error"]["code"]) == (502, "telegram_unreachable")
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "telegram_unreachable")
     e.tg.down = False
     monkeypatch.delenv("APP_PUBLIC_URL")
     assert (connect(e).status_code, connect(e).json()["error"]["code"]) == (422, "public_url_unset")
@@ -493,7 +493,7 @@ def test_the_owner_takes_the_servers_bot_away_and_gets_it_back(tge, monkeypatch)
     assert e.c.post("/api/settings/telegram/server-bot", headers=e.O).status_code == 409
     e.tg.down = True
     telegram_bots._LIVE.clear()
-    assert e.c.post("/api/settings/telegram/disconnect", headers=e.O).status_code == 502  # still answering: never say it is off
+    assert e.c.post("/api/settings/telegram/disconnect", headers=e.O).status_code == 503  # still answering: never say it is off
     e.tg.down = False
     b = e.c.post("/api/settings/telegram/disconnect", headers=e.O).json()
     assert (b["connected"], b["server_bot"]) == (False, True) and e.tg.of("deleteWebhook")[-1][0] == env_bot

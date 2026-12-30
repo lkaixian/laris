@@ -50,7 +50,7 @@ def _ilmu(fn, *a, **kw):
     try:
         return fn(*a, **kw)
     except ilmu.IlmuError as e:
-        raise ApiError(502, "ilmu_unavailable", f"AI extraction failed ({e}); key the lines in manually") from e
+        raise ApiError(503, "ilmu_unavailable", "The AI cannot read this right now. Nothing was saved. Try again in a minute, or type the lines in yourself.") from e
 
 
 def transcribe(audio: bytes, mime: str, ilmu_client=None) -> str:

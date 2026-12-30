@@ -267,7 +267,7 @@ def say(eid: UUID, body: Say, request: Request, ctx: Ctx = Depends(write_ctx)):
         if isinstance(x, httpx.HTTPStatusError) and e["channel"] == "whatsapp" and whatsapp.is_outside_window(x):
             raise ApiError(409, "window_closed", "WhatsApp lets you answer only within 24 hours of the customer's last message. Call them instead.")
         log.warning("inbox reply not sent on %s: %s", e["channel"], type(x).__name__)
-        raise ApiError(502, "not_sent", "The message was not sent. Try again in a minute.")
+        raise ApiError(503, "not_sent", "The message was not sent. Try again in a minute.")
     pipeline._record_message(c, eid, None, "out", e["channel"], text, wid)
     c.execute("update enquiries set responded_at=coalesce(responded_at, now()), person_at=now() where id=%s", (eid,))
     audit(ctx, "enquiries", eid, "enquiry answered in chat")

@@ -56,7 +56,7 @@ def test_a_failed_model_call_is_kept_even_when_the_route_answers_502_and_rolls_b
     e = env
     docs = e.sql("select count(*) n from documents")[0]["n"]
     e.ai.fail = True
-    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 502
+    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 503
     assert e.sql("select count(*) n from documents")[0]["n"] == docs  # the request itself was rolled back
     a = e.c.get("/api/ai/activity", headers=e.O).json()
     assert a["totals"]["calls"] == 1 and a["totals"]["failed"] == 1 and a["by_kind"] == {"supplier_doc": 1}

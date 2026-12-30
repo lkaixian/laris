@@ -150,7 +150,7 @@ def test_stripe_unreachable_gives_502_and_leaves_no_orphan_request(pay, monkeypa
     e = pay
     monkeypatch.setattr(lp.httpx, "post", _raise(exc))
     r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
-    assert r.status_code == 502 and r.json()["error"]["code"] == "payment_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "payment_unavailable"
     assert e.sql("select count(*) n from license_requests")[0]["n"] == 0  # the half-made request rolled back with the failed call
 
 
@@ -160,7 +160,7 @@ def test_stripe_bad_answers_give_502(pay, monkeypatch, resp):
     e = pay
     monkeypatch.setattr(lp.httpx, "post", lambda url, **kw: (setattr(resp, "_request", httpx.Request("POST", url)), resp)[1])
     r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
-    assert r.status_code == 502 and "bad key" not in r.text and "oops" not in r.text  # nothing Stripe said is echoed to the browser
+    assert r.status_code == 503 and "bad key" not in r.text and "oops" not in r.text  # nothing Stripe said is echoed to the browser
     assert e.sql("select count(*) n from license_requests")[0]["n"] == 0
 
 

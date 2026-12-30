@@ -11,7 +11,7 @@ A reset for this address is already waiting.	Tetapan semula untuk alamat ini sud
 A role with that name already exists.	Peranan dengan nama itu sudah ada.	已有同名角色。	இந்தப் பெயரில் ஏற்கனவே ஒரு பங்கு உள்ளது
 A taxable period starts on {}, not {}.	Tempoh bercukai bermula pada {}, bukan {}.	应税期从 {} 开始，不是 {}。	வரிக் காலம் {} அன்று தொடங்குகிறது, {} அன்று அல்ல.
 A {} cannot go from {} to {}	{} tidak boleh bertukar daripada {} kepada {}	{} 不能从 {} 变为 {}	{} ஒன்றை {} நிலையிலிருந்து {} நிலைக்கு மாற்ற முடியாது
-AI extraction failed ({}); key the lines in manually	AI tidak dapat membaca dokumen ({}); isi barisnya sendiri	AI 读取失败（{}）；请手动输入明细	AI படிக்க முடியவில்லை ({}); வரிகளை நீங்களே உள்ளிடுங்கள்
+The AI cannot read this right now. Nothing was saved. Try again in a minute, or type the lines in yourself.	AI tidak dapat membacanya sekarang. Tiada apa yang disimpan. Cuba lagi sebentar lagi, atau taip barisnya sendiri.	AI 暂时无法读取。没有保存任何内容。请稍后再试，或自行输入明细。	AI ஆல் இப்போது இதைப் படிக்க முடியவில்லை. எதுவும் சேமிக்கப்படவில்லை. ஒரு நிமிடத்தில் மீண்டும் முயலுங்கள், அல்லது வரிகளை நீங்களே உள்ளிடுங்கள்.
 Add and verify an e-mail address first.	Tambah dan sahkan alamat e-mel dahulu.	请先添加并验证邮箱。	முதலில் ஒரு மின்னஞ்சல் முகவரியைச் சேர்த்து உறுதிசெய்யுங்கள்.
 Agree to AI reading your records first.	Bersetuju dahulu supaya AI boleh membaca rekod anda.	请先同意让 AI 读取您的记录。	முதலில் AI உங்கள் பதிவுகளைப் படிக்க ஒப்புக்கொள்ளுங்கள்.
 At most {} devices per person. Turn one off first.	Paling banyak {} peranti seorang. Matikan satu dahulu.	每人最多 {} 台设备。请先关闭一台。	ஒருவருக்கு அதிகபட்சம் {} சாதனங்கள். முதலில் ஒன்றை நிறுத்துங்கள்.

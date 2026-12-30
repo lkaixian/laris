@@ -79,9 +79,9 @@ def _forward(x: dict, path: str, **kw) -> Response:
     try:
         res = httpx.post(ai_services.address(x) + path, headers=ai_services.headers(x), timeout=httpx.Timeout(150, connect=15), **kw)
     except httpx.HTTPError:
-        raise ApiError(502, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
+        raise ApiError(503, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
     if res.status_code >= 400:  # their error text can name our account: not passed on
-        raise ApiError(502, "cloud_unavailable", "The AI service refused the request.")
+        raise ApiError(503, "cloud_unavailable", "The AI service refused the request.")
     return Response(res.content, media_type="application/json")
 
 

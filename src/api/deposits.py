@@ -166,12 +166,12 @@ def _stripe(conf, method: str, path: str, **kw):
         resp = httpx.request(method, STRIPE + path, auth=(conf["secret"], ""), timeout=15, **kw)
     except httpx.HTTPError as e:
         log.warning("stripe %s failed: %s", path, type(e).__name__)  # never the body: it can echo customer details
-        raise ApiError(502, "stripe_unreachable", "Stripe could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "stripe_unreachable", "Stripe could not be reached. Try again in a minute.") from None
     if resp.status_code in (401, 403):
         raise ApiError(422, "stripe_rejected", "Stripe refused the key. Check it in Settings.")
     if resp.status_code >= 400:
         log.warning("stripe %s: HTTP %s", path, resp.status_code)
-        raise ApiError(502, "stripe_error", "Stripe could not do that. Try again in a minute.")
+        raise ApiError(503, "stripe_error", "Stripe could not do that. Try again in a minute.")
     return resp.json()
 
 

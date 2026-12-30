@@ -69,9 +69,9 @@ def _ask(http, number: str, token: str, secret: str | None) -> httpx.Response:
     try:
         r = (http or httpx.Client(timeout=20)).get(f"{whatsapp.GRAPH}/{number}", params=q, headers={"Authorization": f"Bearer {token}"})
     except (httpx.HTTPError, OSError):
-        raise ApiError(502, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.") from None
     if r.status_code >= 500:
-        raise ApiError(502, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.")
+        raise ApiError(503, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.")
     return r
 
 
@@ -116,7 +116,7 @@ def _meta(http, method: str, path: str, token: str | None = None, **kw) -> tuple
         r = (http or httpx.Client(timeout=20)).request(method, f"{whatsapp.GRAPH}/{path}", headers={"Authorization": f"Bearer {token}"} if token else {}, **kw)
         got = r.json()
     except (httpx.HTTPError, OSError, ValueError):
-        raise ApiError(502, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "whatsapp_unreachable", "WhatsApp could not be reached. Try again in a minute.") from None
     got = got if isinstance(got, dict) else {}
     if r.status_code >= 400:  # Meta's code only: its text can repeat what was sent
         e = got.get("error")

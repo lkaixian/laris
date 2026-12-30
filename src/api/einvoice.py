@@ -24,12 +24,12 @@ log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")
 _ENV_CLIENTS: dict[tuple, mi.Client] = {}
 STATUS = {"Submitted": "submitted", "Valid": "valid", "Invalid": "invalid", "Cancelled": "cancelled"}
-HTTP = {"unreachable": 502, "login_refused": 422, "login_failed": 502, "rate_limited": 429, "rejected": 422, "submit_failed": 502, "status_failed": 502, "not_found": 404,
+HTTP = {"unreachable": 503, "login_refused": 422, "login_failed": 503, "rate_limited": 429, "rejected": 422, "submit_failed": 503, "status_failed": 503, "not_found": 404,
         "cancel_failed": 422, "too_big": 422, "no_original": 409, "no_lines": 409}
 
 
 def _fail(e: mi.EInvoiceError):
-    raise ApiError(HTTP.get(e.code, 502), "einvoice_" + e.code, str(e)) from None
+    raise ApiError(HTTP.get(e.code, 503), "einvoice_" + e.code, str(e)) from None
 
 
 def _client(request: Request, production: bool) -> mi.Client:

@@ -366,6 +366,9 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   }
 }
 
+// a 503 of LARIS itself carries a code (the database, Telegram, the AI service); a proxy's page has none
+const own = (e: ApiError) => e.code !== 'error' && e.code !== 'http_error'
+const QUIET = /^(ai_unavailable|.*_not_configured)$/  // not switched on here: the page that asked says so, no alarm
 let reachable = true
 function tell(up: boolean) {
   if (up === reachable) return
@@ -380,11 +383,11 @@ async function request<T>(method: string, path: string, o: Req = {}): Promise<T>
   for (let n = 0; ; n++) {
     try { const out = await once<T>(method, path, o, ms); tell(true); return out } catch (e) {
       // the service itself is not answering (no network, server off, a proxy's 502/504 or its own 503 page): the shell says so once, for every screen
-      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !e.code))) tell(false)
-      else if (e instanceof ApiError && e.status > 0 && e.status < 500) tell(true)
+      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !own(e)))) tell(false)
+      else if (e instanceof ApiError && e.status > 0) tell(true)
       if (n === 0 && safe && !o.signal?.aborted && e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) { await sleep(800, o.signal); continue }
       // A 5xx nobody put on screen (msg(), Async) within 300 ms gets the global error toast, once.
-      if (e instanceof ApiError && !o.quiet && ((e.status >= 500 && e.status !== 503) || e.code === 'db_unavailable'))
+      if (e instanceof ApiError && !o.quiet && e.status >= 500 && !QUIET.test(e.code))
         setTimeout(() => { if (!e.shown) { e.toasted = true; window.dispatchEvent(new CustomEvent('laris:error', { detail: e.message })) } }, 300)
       throw e
     }

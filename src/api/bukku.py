@@ -40,13 +40,13 @@ def call(conf: dict, method: str, path: str, **kw) -> dict:
         x = httpx.request(method, host + path, timeout=15, headers={"Authorization": f"Bearer {conf['token']}", "Company-Subdomain": conf["subdomain"], "Accept": "application/json"}, **kw)
     except httpx.HTTPError as e:
         log.warning("bukku failed: %s", type(e).__name__)
-        raise ApiError(502, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.") from None
     if x.status_code == 401:
         raise ApiError(422, "bukku_rejected", "Bukku refused the token. Check the token and the company address, and that API Access is on.")
     if x.status_code == 429:
         raise ApiError(429, "bukku_busy", "Bukku asks us to wait a minute. Then press again.")
     if x.status_code >= 500:
-        raise ApiError(502, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.")
+        raise ApiError(503, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.")
     try:
         got = x.json()
     except ValueError:

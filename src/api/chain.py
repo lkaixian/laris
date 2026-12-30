@@ -574,7 +574,7 @@ def match_layout(kind: str, request: Request, image: UploadFile = File(...)):
         found = vision.describe_layout(data, blocks=doc_layout.BLOCKS, columns=doc_layout.COLS, styles=doc_layout.STYLES,
                                        client=getattr(svc(request), "vision", None))
     except vision.VisionError as e:
-        raise ApiError(502, "vision_unavailable", str(e))
+        raise ApiError(503, "vision_unavailable", str(e))
     with open_write(request) as ctx:
         audit(ctx, "tenants", ctx.tenant_id, ai_quota.PAPER_READ, None, {"kind": kind})  # counts towards the photo allowance
         return reply(ctx, doc_layout.merge(_spec(ctx.conn, ctx.tenant_id, kind), found))

@@ -126,7 +126,7 @@ def test_a_step_cloudflare_refuses_leaves_nothing_behind(up, flare):
     c, h = up.c, {"Authorization": f"Bearer {token(plan='enterprise')}"}
     flare.fail = lambda m, p: m == "POST" and p.endswith("/dns_records")
     r = c.put("/api/cloud/address", headers=h, json={"name": "kedai-ali"})
-    assert r.status_code == 502 and "SECRET" not in r.text and not flare.tunnels and not flare.dns
+    assert r.status_code == 503 and "SECRET" not in r.text and not flare.tunnels and not flare.dns
     flare.fail = None
     assert c.get("/api/cloud/address", headers=h).json() == {"address": None}
     assert c.put("/api/cloud/address", headers=h, json={"name": "kedai-ali"}).status_code == 200

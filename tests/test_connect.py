@@ -97,7 +97,7 @@ def test_nothing_is_made_here_when_the_other_server_does_not_take_the_answer(env
     assert lid.status_code == 201, lid.text
     lid = lid.json()["id"]
     go = lambda: e.c.post(f"/api/shops/{lid}/orders/{page['orders'][0]['id']}/take", json={}, headers=e.O)
-    err(go(), 502, "no_answer")
+    err(go(), 503, "no_answer")
     assert e.sql("select count(*) n from chain_docs where ref='SPO-9'")[0]["n"] == 0
     assert go().status_code == 201 and asked[-1][0].endswith("/confirm")
     page["orders"][0].update(id="6f1c1f3e-0000-4000-8000-000000000002", doc_no="SPO-10", currency="USD")

@@ -186,7 +186,7 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """The quotation exactly as the PDF and the customer exports show it (same model), plus which channels can send it. Selling prices only."""
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p),
+    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "party_id": d["party_id"], "channels": _channels(p),
                        "whatsapp_on": bool(os.environ.get("WHATSAPP_TOKEN") or tgbots.has_number(ctx.conn, ctx.tenant_id)), "own_whatsapp": bool(_own_phone(ctx, doc_id))})
 
 
@@ -586,7 +586,7 @@ def followup_act(fid: UUID, body: FollowupAct, request: Request, ctx: Ctx = Depe
             ok = pipeline.send_followup(c, svc(request).send, f["document_id"])
         except Exception:
             log.exception("follow-up %s not delivered", fid)
-            raise ApiError(502, "delivery_failed", "could not reach the customer; follow-up stays pending")
+            raise ApiError(503, "delivery_failed", "could not reach the customer; follow-up stays pending")
         if not ok:
             raise ApiError(409, "no_contact", "no chat contact on file for this customer; skip it or call them")
     state = "sent" if body.action == "send" else "skipped"

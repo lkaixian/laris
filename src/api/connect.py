@@ -86,14 +86,14 @@ def _ask(request: Request, ctx: Ctx, link: str, confirm: tuple[UUID, portal.Conf
             raise ApiError(422, "bad_address", "their LARIS must be on the public internet with an https address") from None
         if str(e) == "refused":
             raise ApiError(409, "link_refused", "their LARIS did not accept this link; it may have ended or been replaced. Ask them for a new one") from None
-        raise ApiError(502, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
+        raise ApiError(503, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
 
 
 def _page(request: Request, ctx: Ctx, link: str) -> TheirPage:
     try:
         return TheirPage.model_validate(_ask(request, ctx, link))
     except ValidationError:
-        raise ApiError(502, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
+        raise ApiError(503, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
 
 
 def _link(ctx: Ctx, lid: UUID, lock: bool = False) -> dict:

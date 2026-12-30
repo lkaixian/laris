@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { waNumber } from './shopLogic'
 import { api, ApiError, blobUrl, can, download, MOCK, why } from './api'
-import { msg, money, useFetch } from './ui'
+import { ActionError, msg, money, useAction, useFetch } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import type { DocDetail } from './api'
@@ -65,6 +65,9 @@ const S = {
   unavailable: { en: 'Unavailable', ms: 'Tidak tersedia', zh: '不可用', ta: 'கிடைக்காது' },
   notAvailable: { en: 'Not available', ms: 'Tidak tersedia', zh: '不可用', ta: 'கிடைக்காது' },
   msgOpt: { en: 'Message (optional)', ms: 'Mesej (pilihan)', zh: '留言（可选）', ta: 'செய்தி (விருப்பம்)' },
+  reach: { en: 'How can LARIS reach {0}? One of the two is enough. It is saved in your address book.', ms: 'Bagaimana LARIS boleh menghubungi {0}? Satu daripadanya sudah cukup. Ia disimpan dalam buku alamat anda.', zh: 'LARIS 如何联系 {0}？填写其中一项即可，会保存到您的通讯录。', ta: '{0} ஐ LARIS எப்படித் தொடர்புகொள்ளலாம்? இரண்டில் ஒன்று போதும். அது உங்கள் முகவரிப் புத்தகத்தில் சேமிக்கப்படும்.' },
+  waNo: { en: 'WhatsApp number', ms: 'Nombor WhatsApp', zh: 'WhatsApp 号码', ta: 'WhatsApp எண்' },
+  reachSave: { en: 'Save and continue', ms: 'Simpan dan teruskan', zh: '保存并继续', ta: 'சேமித்துத் தொடரவும்' },
   sending: { en: 'Sending...', ms: 'Menghantar...', zh: '发送中...', ta: 'அனுப்புகிறது...' },
   send: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
 } satisfies Record<string, Text>
@@ -80,7 +83,7 @@ export interface Preview {
   issued_on: string | null; valid_until: string | null; currency: string; lines: PLine[]
   subtotal: string | null; tax_total: string | null; total: string | null; payment_terms: string | null; terms_text: string | null
   issuer: { name: string; address: string | null; ssm_no: string | null; sst_no: string | null; email: string | null; phone: string | null; logo_url: string | null; brand_color: string | null; bank_details: string | null }
-  channels: PChannel[]
+  channels: PChannel[]; party_id?: string
   whatsapp_on?: boolean; own_whatsapp?: boolean
 }
 
@@ -279,7 +282,7 @@ export function QuotePanel({ id, status, may, onChanged, send, setSend }: { id: 
             <p className="mt-2 text-sm text-warn">{t(S.internalWarn)}</p></div>}
         </div>
       )}
-      {send && p && <SendBox id={id} status={status} p={p} onClose={() => { setSend(false); sendBtn.current?.focus() }} onSent={() => { setSend(false); pv.reload(); onChanged() }} />}
+      {send && p && <SendBox key={p.channels.map(c => +c.available).join('') + p.own_whatsapp} id={id} status={status} p={p} onClose={() => { setSend(false); sendBtn.current?.focus() }} onSent={() => { setSend(false); pv.reload(); onChanged() }} onReach={pv.reload} />}
       <div id="quote-preview" className="mt-3" hidden={!open}>
         <p className="mb-2 flex items-center gap-2 text-sm text-muted"><Icon name="inbox" className="size-4" />{t(S.receives)}</p>
         {pv.error ? <div role="alert" className="card border-warn bg-warn-bg text-sm text-warn"><p>{pv.error}</p><button type="button" className="btn mt-2" onClick={pv.reload}>{tx('common.retry')}</button></div>
@@ -290,19 +293,41 @@ export function QuotePanel({ id, status, may, onChanged, send, setSend }: { id: 
   )
 }
 
-function SendBox({ id, status, p, onClose, onSent }: { id: string; status: string; p: Preview; onClose: () => void; onSent: () => void }) {
+// A customer typed in by name has no number and no email yet: ask here, where they are needed.
+function Reach({ pid, name, onDone }: { pid: string; name: string; onDone: () => void }) {
+  const a = useAction()
+  const [f, setF] = useState({ contact: '', email: '' })
+  const save = () => {
+    const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+    if (Object.keys(body).length) void a.run(async () => { await api('POST', `/contacts/${pid}`, body); onDone() })
+  }
+  return (
+    <form className="mt-3 grid gap-3" onSubmit={e => { e.preventDefault(); save() }}>
+      <p className="text-sm">{t(S.reach).replace('{0}', name)}</p>
+      <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.waNo)}
+        <input type="tel" autoComplete="off" className="input font-normal" maxLength={60} placeholder="012-345 6789" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} /></label>
+      <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.email)}
+        <input type="email" autoComplete="off" className="input font-normal" maxLength={120} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></label>
+      <div><button type="submit" className="btn btn-primary" aria-disabled={a.busy || undefined}>{t(S.reachSave)}</button></div>
+      <ActionError err={a.err} onRetry={save} label={tx('common.retry')} />
+    </form>
+  )
+}
+
+function SendBox({ id, status, p, onClose, onSent, onReach }: { id: string; status: string; p: Preview; onClose: () => void; onSent: () => void; onReach: () => void }) {
   useLang()
   const toast = useToast()
   // No WhatsApp Business line on this LARIS: the message is written here and sent from the shop's own WhatsApp.
   const ways: PChannel[] = p.channels.map(c => c.channel === 'whatsapp' && p.own_whatsapp && !p.whatsapp_on ? { ...c, channel: 'own', available: true } : c)
   const first = ways.find(c => c.available)?.channel ?? ''
+  const ask = !first && p.party_id && can('manage_contacts')
   const [opened, setOpened] = useState(false)
   const [ch, setCh] = useState(first)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { (box.current?.querySelector<HTMLElement>('input[type=radio]:not(:disabled)') ?? box.current)?.focus() }, [])
+  useEffect(() => { (box.current?.querySelector<HTMLElement>('input[type=radio]:not(:disabled)') ?? box.current)?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'start' }) }, [])
   const fail = (e: unknown) => {
     if (!(e instanceof ApiError)) return msg(e)
     const m = msg(e)
@@ -343,12 +368,13 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
     } catch (e) { setErr(fail(e)); if (e instanceof ApiError && e.status === 409) onSent() } finally { setBusy(false) }
   }
   return (
-    <div ref={box} id="send-box" role="dialog" aria-labelledby="send-h" tabIndex={-1} className="card mt-2 max-w-xl shadow-3"
+    <div ref={box} id="send-box" role="dialog" aria-labelledby="send-h" tabIndex={-1} className="card mt-2 max-w-xl scroll-mt-20 shadow-3"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <h3 id="send-h" className="text-md font-semibold">{t({ en: `Send quote ${p.doc_no}`, ms: `Hantar sebut harga ${p.doc_no}`, zh: `发送报价 ${p.doc_no}`, ta: `மேற்கோளை அனுப்பு ${p.doc_no}` })}</h3>
       {status === 'approved' && <p className="mt-1 text-sm text-muted">{t(S.marks)}</p>}
+      {ask && <Reach pid={p.party_id!} name={p.customer.name} onDone={onReach} />}
       <form className="mt-2 grid gap-3" onSubmit={e => { e.preventDefault(); go() }}>
-        <fieldset className="grid gap-2">
+        <fieldset className="grid gap-2" hidden={!!ask}>
           <legend className="mb-1 text-sm font-semibold">{t(S.sendBy)}</legend>
           {ways.length === 0 && <p className="text-sm text-muted">{t(S.noChan)}</p>}
           {ways.map(c => (
@@ -372,7 +398,7 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
       </form>
       {status === 'approved' && <div className="mt-4 grid gap-2 border-t border-soft pt-3 text-sm">
         <p role="status" className={opened ? 'font-semibold' : ''}>{t(opened ? S.waThen : S.byHand)}</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${first && !opened ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
+        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${(first || ask) && !opened ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
           {!first && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}</div>
       </div>}
     </div>

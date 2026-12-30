@@ -16,7 +16,7 @@ class ApiError implements Exception {
   /// The service, not the request, is the problem: no answer, a proxy's 502/504 or bare 503, or LARIS's own 503 (database down).
   /// Same rules as the web and desktop apps and docs/API_ERRORS.md.
   bool get serviceDown => (status == 0 && (code == 'network' || code == 'timeout')) || status == 502 || status == 504 || (status == 503 && (code == 'error' || code == 'http_error'));
-  bool get serviceUnavailable => status == 503 && !serviceDown;
+  bool get serviceUnavailable => code == 'db_unavailable'; // another 503 is one service (Telegram, the AI), not LARIS
 
   @override
   String toString() => message;

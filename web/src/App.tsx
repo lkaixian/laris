@@ -45,6 +45,7 @@ const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
+const Product = lazyNamed(() => import('./Product'), 'Product')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
@@ -786,6 +787,7 @@ function AppShell() {
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
+  if (route === 'product') return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public: the other five products
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.

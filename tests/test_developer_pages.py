@@ -239,3 +239,20 @@ def test_the_n8n_workflows_hold_no_secret_and_check_the_signature():
         assert nodes["LARIS"]["parameters"]["options"] == {"rawBody": True}
         signed, event = nodes["Really from LARIS, and the right event"]["parameters"]["conditions"]["conditions"]
         assert "x-laris-signature" in signed["rightValue"] and f"'{event['rightValue']}'" in outbound.EVENTS
+
+
+def test_the_product_pages_show_real_looks_pictures_and_links():
+    from src.shop_design import DESIGNS
+    text, page = ((WEB / n).read_text(encoding="utf-8") for n in ("productText.ts", "Product.tsx"))
+    looks = re.findall(r"\{ id: '(\w+)', name: x\('([^']+)'.*?bg: '(#\w+)', ink: '(#\w+)', go: '(#\w+)'", text)
+    want = json.dumps(DESIGNS, ensure_ascii=False)
+    assert [k[0] for k in looks] == re.findall(r'"id": "(\w+)"', want) and len(looks) == 7
+    assert all(v in want for k in looks for v in k)
+    pics = {*re.findall(r"pic: '([\w-]+)'", text), *re.findall(r'name="([a-z-]+)"', page.split("function Web", 1)[1]), "owner", "staff"} - {"pr-who", "pr-look"}
+    assert len(pics) > 15 and not [p for p in pics if not (WEB.parent / f"public/shots/product-{p}.webp").exists()]
+    guides = set(re.findall(r"\bart\('([\w-]+)'", (WEB / "help/support.ts").read_text(encoding="utf-8")))
+    links = set(re.findall(r"#/support/([\w-]+)", text + page))
+    assert links and links <= guides, links - guides
+    menu = (WEB / "SiteChrome.tsx").read_text(encoding="utf-8")
+    ids = re.findall(r"^  (\w+): \{\n    name:", text.replace("\r", "").split("PAGES", 1)[1], re.M)
+    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 5

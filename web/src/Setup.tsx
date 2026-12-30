@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from './api'
+import { useLicense } from './Licence'
 import { sandboxOn, setSandbox } from './sandbox'
 import { Async, ActionError, PageHeader, useAction, useFetch } from './ui'
 import { t, useLang } from './i18n'
@@ -28,6 +29,7 @@ type Org = Record<string, string | null>
 export function SetupWizard() {
   useLang()
   const s = useFetch<Org>('/settings')
+  const { lic } = useLicense()
   const a = useAction()
   const [step, setStep] = useState(0)
   const field = (name: string, label: ReturnType<typeof T>, extra: object = {}) => <label className="grid gap-1 text-sm">{t(label)}<input name={name} className="input" defaultValue={s.data?.[name] ?? ''} {...extra} /></label>
@@ -41,7 +43,7 @@ export function SetupWizard() {
     { title: S.customer, body: <><label className="grid gap-1 text-sm">{t(S.custName)}<input name="name" className="input" required maxLength={120} /></label><label className="grid gap-1 text-sm">{t(S.phone)}<input name="phone" className="input" maxLength={60} /></label><p className="text-sm"><a className="link" href="#/contacts">{t(S.many)}</a></p></>,
       save: v => api('POST', '/contacts', { role: 'customer', name: v.name, contact: v.phone || null }) },
     { title: S.costs, body: link('#/suppliers', S.costsHint) },
-    { title: S.team, body: link('#/team', S.teamHint) },
+    ...(lic?.enforced && lic.seats === 1 ? [] : [{ title: S.team, body: link('#/team', S.teamHint) }]),
   ]
   const x = steps[step]
   const submit = (e: FormEvent<HTMLFormElement>) => {

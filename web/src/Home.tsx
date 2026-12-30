@@ -4,6 +4,7 @@ import { api, can, canOpen } from './api'
 import type { DocSummary, Me, Settings } from './api'
 import { Async, EmptyState, Status, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
+import { useLicense } from './Licence'
 import type { Layout } from './bentoLayout'
 import { CountUp, Metric, Pipeline, Ring, StatRows, Tile, TileHead, TileIcon } from './dash'
 import { Icon } from './icons'
@@ -92,6 +93,7 @@ const wasDismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === 
 // Hidden when everything is done or when dismissed (remembered on this device).
 function GetStarted({ d, owner, hidden, hide }: { d: Dash; owner: boolean; hidden: boolean; hide: () => void }) {
   useLang()
+  const { lic } = useLicense()
   const settings = useFetch<Settings>(owner && !hidden ? '/settings' : null)
   const users = useFetch<unknown[]>(owner && !hidden ? '/users' : null)
   if (hidden || (owner && (settings.loading || users.loading))) return null
@@ -102,7 +104,7 @@ function GetStarted({ d, owner, hidden, hide }: { d: Dash; owner: boolean; hidde
     ...(can('edit_supplier_contacts') ? [{ text: t(S.addSupplier), hint: t(S.addSupplierHint), href: '#/contacts/new', done: d.contacts.suppliers > 0 }] : []),
     ...(quoteHref ? [{ text: t(S.upOrAsk), hint: t(S.upOrAskHint), href: quoteHref, done: d.recent_documents.some(x => x.direction === 'in') }] : []),
     ...(owner ? [
-      { text: t(S.invite), hint: t(S.inviteHint), href: '#/team', done: (users.data?.length ?? 0) > 1 },
+      ...(lic?.enforced && lic.seats === 1 ? [] : [{ text: t(S.invite), hint: t(S.inviteHint), href: '#/team', done: (users.data?.length ?? 0) > 1 }]),  // the Free plan has one place
     ] : []),
   ]
   const n = steps.filter(x => x.done).length

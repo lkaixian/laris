@@ -7,6 +7,7 @@ import { ConfirmDialog, DataTable, FilterBar, FilterSelect, MoreMenu, Tabs, Togg
 import type { Col } from './kit'
 import { shrinkLogo } from './App'
 import { useToast } from './Toast'
+import { useLicense } from './Licence'
 import { MyTelegram, TelegramLinkControls } from './TelegramLink'
 import { MyEmail } from './MyEmail'
 import { locale, t, useLang } from './i18n'
@@ -29,6 +30,8 @@ const S = {
   all: { en: 'All', ms: 'Semua', zh: '全部', ta: 'அனைத்தும்' },
   status: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' },
   active: { en: 'Active', ms: 'Aktif', zh: '正常', ta: 'செயலில்' },
+  full: { en: 'Your plan has room for {0} and every place is taken. A bigger plan lets more people sign in; everything you have entered stays.', ms: 'Pelan anda ada tempat untuk {0} orang dan semuanya sudah diisi. Pelan yang lebih besar membolehkan lebih ramai orang log masuk; semua yang anda masukkan kekal.', zh: '您的套餐可供 {0} 人使用，名额已满。升级套餐后可让更多人登录，已输入的资料都会保留。', ta: 'உங்கள் திட்டத்தில் {0} பேருக்கு இடம் உள்ளது; அனைத்தும் நிரம்பிவிட்டன. பெரிய திட்டத்தில் அதிகமானோர் உள்நுழையலாம்; நீங்கள் உள்ளிட்ட அனைத்தும் அப்படியே இருக்கும்.' },
+  plans: { en: 'See the plans', ms: 'Lihat pelan', zh: '查看套餐', ta: 'திட்டங்களைப் பார்' }, notNow: { en: 'Not now', ms: 'Bukan sekarang', zh: '暂时不用', ta: 'இப்போது வேண்டாம்' },
   invited: { en: 'Invited', ms: 'Dijemput', zh: '已邀请', ta: 'அழைக்கப்பட்டது' },
   expired: { en: 'Invite expired', ms: 'Jemputan tamat tempoh', zh: '邀请已过期', ta: 'அழைப்பு காலாவதியானது' },
   deactivated: { en: 'Deactivated', ms: 'Dinyahaktifkan', zh: '已停用', ta: 'செயலிழக்கப்பட்டது' },
@@ -251,6 +254,8 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
 
   const dm = dlg && dlg.k !== 'invite' ? dlg.r : undefined
   const err = <ActionError err={a.err} onRetry={() => last.current?.()} label={t(S.again)} />
+  const { lic } = useLicense()
+  const full = !!lic?.enforced && lic.seats != null && members.filter(m => m.active).length >= lic.seats  // say it before anybody types
   const soloHint = !inv.loading && members.filter(m => m.active).length === 1 && !rows.some(r => r.invite)
 
   return (
@@ -280,9 +285,11 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
 
       <FormDialog open={dlg?.k === 'invite'} title={t(S.invite)} onClose={() => close()}>
         {err}
-        <InviteBody opts={opts} busy={a.busy} onCancel={() => close()}
+        {full ? <div className="grid gap-3"><p>{t(S.full).replace('{0}', String(lic?.seats))}</p>
+          <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn" onClick={() => close()}>{t(S.notNow)}</button><a className="btn btn-primary" href="#/purchase">{t(S.plans)}</a></div></div>
+        : <InviteBody opts={opts} busy={a.busy} onCancel={() => close()}
           onEmail={(em, role) => run(async () => { await api('POST', '/invites', { email: em, role }); close() }, t({ en: `Invitation sent to ${em}`, ms: `Jemputan dihantar kepada ${em}`, zh: `邀请已发送给 ${em}`, ta: `${em} க்கு அழைப்பு அனுப்பப்பட்டது` }))}
-          onPw={f => run(async () => { await api('POST', '/users', f); close() }, t({ en: `${f.name} can now sign in.`, ms: `${f.name} kini boleh log masuk.`, zh: `${f.name} 现在可以登录了。`, ta: `${f.name} இப்போது உள்நுழையலாம்.` }))} />
+          onPw={f => run(async () => { await api('POST', '/users', f); close() }, t({ en: `${f.name} can now sign in.`, ms: `${f.name} kini boleh log masuk.`, zh: `${f.name} 现在可以登录了。`, ta: `${f.name} இப்போது உள்நுழையலாம்.` }))} />}
       </FormDialog>
       <FormDialog open={dlg?.k === 'role'} title={t({ en: 'Change role', ms: 'Tukar peranan', zh: '更改角色', ta: 'பங்கை மாற்று' })} onClose={() => close(dm?.id)}>
         {err}

@@ -1,7 +1,9 @@
 // What an order still needs. Paid in full does not mean finished: the goods still have to go out and the invoice still has to be issued.
+// An invoice made without a signature, for goods that all went out, settles the delivery too: nobody waits for that signature any more.
+const out = (c: Work) => c.delivery.complete || (!!c.invoice && c.delivery.lines.every(l => { const x = l as { issued?: string; ordered?: string }; return Number(x.issued) >= Number(x.ordered) }))
 type Work = { stage: string; job: { status: string }; invoice: unknown; delivery: { complete: boolean; lines: unknown[] } }
 export const workStage = <T extends Work>(c: T): T['stage'] =>
-  c.stage !== 'paid' || c.job.status === 'done' || !c.delivery.lines.length ? c.stage : !c.delivery.complete ? 'in_production' : c.invoice ? 'paid' : 'delivered'
+  c.stage !== 'paid' || c.job.status === 'done' || !c.delivery.lines.length ? c.stage : !out(c) ? 'in_production' : c.invoice ? 'paid' : 'delivered'
 
 // Where an order stands, in words: the order page and the job cards say the same.
 export const STAGE_NAME = {

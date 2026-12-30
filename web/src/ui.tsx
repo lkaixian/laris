@@ -300,7 +300,7 @@ export const stageLabel = (s: string) => txOr(`st.${s}`, STATUS_LABEL[s] ?? s.re
 export const STATUS_CHIP: Record<string, string> = {
   received: 'draft', draft: 'draft', parsed: 'draft', waiting: 'draft', needs_review: 'warn',
   reviewed: 'approved', approved: 'approved', ready: 'approved', confirmed: 'approved', in_cost_book: 'approved',
-  sent: 'sent', read: 'read', accepted: 'accepted', job_created: 'job_created', rejected: 'rejected',
+  sent: 'sent', read: 'read', accepted: 'accepted', job_created: 'job_created', signed: 'accepted', issued: 'approved', void: 'expired', rejected: 'rejected',
   expired: 'expired', cancelled: 'expired', superseded: 'expired', discarded: 'expired',
 }
 export function Status({ v }: { v: string }) {

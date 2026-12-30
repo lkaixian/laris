@@ -101,6 +101,7 @@ const O = {
   mkDo: { en: 'Create delivery order', ms: 'Buat pesanan penghantaran', zh: '创建送货单', ta: 'டெலிவரி ஆணையை உருவாக்கு' },
   doHint: { en: 'Delivers everything still to go. The customer signs on their own phone from a link.', ms: 'Menghantar semua yang tinggal. Pelanggan menandatangani di telefon sendiri melalui pautan.', zh: '送出所有剩余货物。客户通过链接在自己的手机上签收。', ta: 'மீதமுள்ள அனைத்தையும் வழங்கும். வாடிக்கையாளர் இணைப்பு மூலம் தம் தொலைபேசியில் கையொப்பமிடுவார்.' },
   skipDep: { en: 'Deliver before the deposit (owner)', ms: 'Hantar sebelum deposit (pemilik)', zh: '订金到账前先送货（老板）', ta: 'முன்பணத்துக்கு முன் வழங்கு (உரிமையாளர்)' },
+  skipSign: { en: 'No signature? Make the invoice', ms: 'Tiada tandatangan? Buat invois', zh: '没有签收？直接开发票', ta: 'கையொப்பம் இல்லையா? விலைப்பட்டியலை உருவாக்கு' },
   why: { en: 'Reason (kept on the document)', ms: 'Sebab (disimpan pada dokumen)', zh: '原因（记录在单据上）', ta: 'காரணம் (ஆவணத்தில் சேமிக்கப்படும்)' },
   mkInv: { en: 'Issue invoice', ms: 'Keluarkan invois', zh: '开具发票', ta: 'இன்வாய்ஸ் வழங்கு' },
   due: { en: 'Due date (optional, from the payment terms if blank)', ms: 'Tarikh tamat (pilihan, ikut terma bayaran jika kosong)', zh: '到期日（可选，留空则按付款条款）', ta: 'கடைசி தேதி (விருப்பம், காலியெனில் கட்டண விதிப்படி)' },
@@ -269,7 +270,11 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
           <label className="grid gap-1 text-sm"><span>{TT('why')}</span><input className="input" maxLength={300} value={why} onChange={e => setWhy(e.target.value)} /></label>
           <div><button className="btn" disabled={busy || why.trim().length < 3}>{TT('mkDo')}</button></div></form></details>)}
   </>
-  else if (st === 'in_production') body = !left ? <p>{TT('waitSign')}</p> : !ok('issue_delivery') ? <p>{TT('noPerm')}</p> : <>
+  else if (st === 'in_production') body = !left ? <><p>{TT('waitSign')}</p>
+    {ok('issue_invoice') && !c.invoice && <details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{TT('skipSign')}</summary>
+      <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/invoice`, { override_reason: why.trim() }); return `${TT('invoice')} ${r.doc_no}` }) }}>
+        <label className="grid gap-1 text-sm"><span>{TT('why')}</span><input className="input" maxLength={300} value={why} onChange={e => setWhy(e.target.value)} /></label>
+        <div><button className="btn" disabled={busy || why.trim().length < 3}>{TT('mkInv')}</button></div></form></details>}</> : !ok('issue_delivery') ? <p>{TT('noPerm')}</p> : <>
     <p className="text-sm text-muted">{TT('doHint')}</p><div><button className="btn btn-primary" disabled={busy} onClick={() => void mkDo()}>{TT('mkDo')}</button></div></>
   else body = !ok('issue_invoice') ? <p>{TT('noPerm')}</p> : (  // delivered: the invoice is next
     <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/invoice`, due ? { due_on: due } : {}); return `${TT('invoice')} ${r.doc_no}` }) }}>

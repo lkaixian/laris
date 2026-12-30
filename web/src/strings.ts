@@ -106,6 +106,9 @@ const D = {
   'st.needs_review': { en: 'Needs review', ms: 'Perlu disemak', zh: '需要审核', ta: 'மதிப்பாய்வு தேவை' },
   'st.ready': { en: 'Ready', ms: 'Sedia', zh: '就绪', ta: 'தயார்' },
   'st.confirmed': { en: 'Confirmed', ms: 'Disahkan', zh: '已确认', ta: 'உறுதிசெய்யப்பட்டது' },
+  'st.issued': { en: 'Issued', ms: 'Dikeluarkan', zh: '已开具', ta: 'வழங்கப்பட்டது' },
+  'st.signed': { en: 'Signed', ms: 'Ditandatangani', zh: '已签收', ta: 'கையொப்பமிடப்பட்டது' },
+  'st.void': { en: 'Void', ms: 'Terbatal', zh: '已作废', ta: 'செல்லாதது' },
   'st.discarded': { en: 'Discarded', ms: 'Dibuang', zh: '已舍弃', ta: 'கைவிடப்பட்டது' },
   // overdue reasons the server sends (src/track_rules.py)
   'why.expires soon': { en: 'expires soon', ms: 'akan tamat tempoh', zh: '即将过期', ta: 'விரைவில் காலாவதியாகும்' },

@@ -224,10 +224,10 @@ def main():
     must("without its keeper LARIS ends too", until(lambda: not ready(), 60))
     subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"])
     must("and the task brings it back", until(ready, 120))
-    for p in procs(" serve"):
+    for p in procs(" serve*"):  # the task runs it as serve --watch
         subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
     subprocess.run(["schtasks", "/delete", "/tn", "LARIS Enterprise", "/f"])  # as after an update from a version that did not have it
-    until(lambda: not ready(), 60)
+    must("ended, with nothing to bring it back", until(lambda: not ready(), 60) and not task("LARIS Enterprise"))
     subprocess.Popen(autostart())
     must("signing in starts LARIS, and that puts a missing task back", until(lambda: ready() and task("LARIS Enterprise"), 120))
     laris("startup", "boot")

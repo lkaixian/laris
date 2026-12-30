@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS usage_events (
   at timestamptz NOT NULL DEFAULT now(),
   key_id uuid REFERENCES api_keys
 );
+-- kind 'voice': the length of a customer's voice note that was turned into text (src/ai_quota.py)
+ALTER TABLE usage_events ADD COLUMN IF NOT EXISTS seconds int;
 CREATE INDEX IF NOT EXISTS usage_events_tenant ON usage_events (tenant_id, kind, at);
 
 DO $$

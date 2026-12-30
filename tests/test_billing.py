@@ -84,7 +84,7 @@ def test_the_first_payment_opens_the_account_by_itself(shop):
     assert status(e)["read_only"] and not can_write(e)
     url = buy(e, "standard").json()["url"]
     assert buy(e, "standard").json()["url"] == url and len(e.bp.bills) == 1        # pressing Pay again opens the same bill
-    assert amount(e) == 18900
+    assert amount(e) == 8900
     assert e.c.post("/webhooks/billplz", data=sign(e.bp.notice("bill1"))).status_code == 200 and not can_write(e)   # not paid yet
     e.bp.pay("bill1")
     assert e.c.post("/webhooks/billplz", data=sign(e.bp.notice("bill1"), "another-signature-key")).status_code == 400 and not can_write(e)
@@ -95,7 +95,7 @@ def test_the_first_payment_opens_the_account_by_itself(shop):
     assert (s["status"], s["plan"], s["seats"]) == ("active", "standard", 10) and 27 <= s["days_left"] <= 31 and can_write(e)
     assert [m[1].split(" (")[0] for m in e.mail] == ["Payment received, thank you"]
     b = bill(e)
-    assert b["subscription"]["next_sen"] == 18900 and b["bills"][0]["status"] == "paid" and re.fullmatch(r"LARIS-\d{4}-\d{5}", b["bills"][0]["no"])
+    assert b["subscription"]["next_sen"] == 8900 and b["bills"][0]["status"] == "paid" and re.fullmatch(r"LARIS-\d{4}-\d{5}", b["bills"][0]["no"])
 
 
 def test_unpaid_goes_overdue_then_halts_and_paying_opens_it_again(shop):
@@ -108,7 +108,7 @@ def test_unpaid_goes_overdue_then_halts_and_paying_opens_it_again(shop):
     go(e, end - 7.5)
     assert tick(e) == 0 and status(e)["status"] == "active"
     go(e, 1)                                                                         # 6.5 days left: the bill
-    assert tick(e) == 1 and tick(e) == 0 and status(e)["status"] == "expiring" and amount(e) == 5900
+    assert tick(e) == 1 and tick(e) == 0 and status(e)["status"] == "expiring" and amount(e) == 3900
     go(e, 4)
     assert tick(e) == 1
     go(e, 2)
@@ -117,7 +117,7 @@ def test_unpaid_goes_overdue_then_halts_and_paying_opens_it_again(shop):
     assert tick(e) == 1 and status(e)["status"] == "overdue" and can_write(e) and status(e)["halts_at"]
     go(e, 7)
     assert tick(e) == 1 and tick(e) == 0 and status(e)["status"] == "expired" and not can_write(e)
-    assert [m[1].split(" (")[0].split(" due")[0] for m in e.mail] == ["Your LARIS bill: RM59.00", "LARIS bill", "LARIS bill", "Your LARIS bill is overdue", "Your LARIS account is paused"]
+    assert [m[1].split(" (")[0].split(" due")[0] for m in e.mail] == ["Your LARIS bill: RM39.00", "LARIS bill", "LARIS bill", "Your LARIS bill is overdue", "Your LARIS account is paused"]
     assert e.c.get("/api/jobs", headers=e.O).status_code == 200                      # reading still works
     assert len(e.bp.bills) == 2                                                      # one bill for all the reminders
     go(e, 5)
@@ -150,12 +150,12 @@ def test_a_bigger_plan_costs_the_difference_for_the_days_left(shop):
     until = bill(e)["subscription"]["paid_until"]
     go(e, 15)
     q = post(e, "quote", plan="standard", period="month").json()
-    assert q["kind"] == "change" and 5500 < q["amount_sen"] < 7500                    # RM130 more a month, about half of it left
+    assert q["kind"] == "change" and 2000 < q["amount_sen"] < 3000                    # RM50 more a month, about half of it left
     assert buy(e, "standard").status_code == 200 and status(e)["plan"] == "starter"  # not before it is paid
     pay(e)
     assert status(e)["plan"] == "standard" and bill(e)["subscription"]["paid_until"] == until
     y = post(e, "quote", plan="standard", period="year").json()
-    assert y["kind"] == "change" and y["amount_sen"] == 189000 - y["credit_sen"] and 8500 < y["credit_sen"] < 10500
+    assert y["kind"] == "change" and y["amount_sen"] == 89000 - y["credit_sen"] and 4000 < y["credit_sen"] < 5000
     assert post(e, "quote", plan="standard", period="month").json()["kind"] == "same" and buy(e, "standard").json()["error"]["code"] == "same_plan"
 
 
@@ -167,7 +167,7 @@ def test_a_smaller_plan_starts_with_the_next_bill(shop):
     assert bill(e)["subscription"]["next"]["plan"] == "starter"
     go(e, status(e)["days_left"] - 3)
     tick(e)
-    assert amount(e) == 5900
+    assert amount(e) == 3900
     pay(e)
     assert status(e)["plan"] == "starter" and bill(e)["subscription"]["next"] is None
 
@@ -198,7 +198,7 @@ def test_add_ons_are_offered_only_with_a_price_and_raise_the_limits(shop, monkey
     assert buy(e, seats=-1).status_code == 422 and buy(e, seats=101).status_code == 422
     before = e.c.get("/api/storage", headers=e.O).json()["limit"]
     buy(e, seats=2, storage=3)
-    assert amount(e) == 5900 + 2000 + 1650
+    assert amount(e) == 3900 + 2000 + 1650
     pay(e)
     assert status(e)["seats"] == 5 and before is None and e.c.get("/api/storage", headers=e.O).json()["limit"] == 4 * 1024 ** 3
     monkeypatch.setenv("ADDON_AI_RM", "20")
@@ -311,12 +311,12 @@ def test_the_first_plan_payment_comes_back_within_seven_days(shop, monkeypatch):
     e = shop
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "desk@laris.test")
     buy(e), pay(e)
-    assert bill(e)["bills"][0]["refund"]["sen"] == 5900 and bill(e)["bills"][0]["refund"]["state"] == "can"
+    assert bill(e)["bills"][0]["refund"]["sen"] == 3900 and bill(e)["bills"][0]["refund"]["state"] == "can"
     assert back(e, sen=5899).json()["error"]["code"] == "refund_changed" and can_write(e)
-    assert e.c.post("/api/license/refund", json={"bill": bill(e)["bills"][0]["no"], "sen": 5900, "pay_to": "Maybank 514012345678"}, headers=e.S).status_code == 403
+    assert e.c.post("/api/license/refund", json={"bill": bill(e)["bills"][0]["no"], "sen": 3900, "pay_to": "Maybank 514012345678"}, headers=e.S).status_code == 403
     e.mail.clear()
     r = back(e)
-    assert r.status_code == 200 and r.json()["sen"] == 5900
+    assert r.status_code == 200 and r.json()["sen"] == 3900
     assert status(e)["status"] == "missing" and not can_write(e) and not bill(e)["subscription"]          # ends at once, no more bills
     assert back(e).status_code == 409 and bill(e)["bills"][0]["refund"]["state"] == "asked"
     assert {m[0] for m in e.mail} == {MAIL, "desk@laris.test"} and "5140" not in str(e.mail)
@@ -328,7 +328,7 @@ def test_a_monthly_plan_is_not_paid_back_after_seven_days(shop):
     e = shop
     buy(e), pay(e)
     go(e, 6.9)
-    assert bill(e)["bills"][0]["refund"]["sen"] == 5900
+    assert bill(e)["bills"][0]["refund"]["sen"] == 3900
     go(e, 0.2)
     assert bill(e)["bills"][0]["refund"] is None and back(e).json()["error"]["code"] == "not_refundable" and can_write(e)
 
@@ -336,9 +336,9 @@ def test_a_monthly_plan_is_not_paid_back_after_seven_days(shop):
 def test_a_yearly_plan_pays_back_the_months_not_begun(shop):
     e = shop
     buy(e, "starter", "year"), pay(e)
-    assert bill(e)["bills"][0]["refund"]["sen"] == 59000
-    go(e, 70)                                                                                       # the third month: RM590 - 3 x RM59, the example on /terms
-    assert bill(e)["bills"][0]["refund"]["sen"] == 41300
+    assert bill(e)["bills"][0]["refund"]["sen"] == 39000
+    go(e, 70)                                                                                       # the third month: RM390 - 3 x RM39, the example on /terms
+    assert bill(e)["bills"][0]["refund"]["sen"] == 27300
     assert back(e).status_code == 200
     s = status(e)
     assert s["status"] in ("active", "expiring") and 15 <= s["days_left"] <= 25 and can_write(e)    # to the end of that month
@@ -387,7 +387,7 @@ def test_the_team_pays_a_refund_and_the_bank_account_goes(shop, monkeypatch):
     assert post(e, f"admin/refunds/{no}/paid", reference="MBB 1").status_code == 404
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
     x = e.c.get("/api/license/admin/refunds", headers=e.O).json()
-    assert [(b["bill"], b["sen"]) for b in x] == [(no, 5900)] and "5140" in x[0]["pay_to"]
+    assert [(b["bill"], b["sen"]) for b in x] == [(no, 3900)] and "5140" in x[0]["pay_to"]
     e.mail.clear()
     assert post(e, f"admin/refunds/{no}/paid", reference="MBB 12345").status_code == 200
     assert post(e, f"admin/refunds/{no}/paid", reference="MBB 12345").status_code == 404 and e.c.get("/api/license/admin/refunds", headers=e.O).json() == []

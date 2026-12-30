@@ -292,7 +292,7 @@ if (flag === 'free') Object.assign(lic, { status: 'free', plan: 'free', seats: 1
 if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
 if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
-const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 59 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 189 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 499 / month' }]
+const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 39 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 89 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 169 / month' }]
 const NEUTRAL = 'If this email can be used, we sent a 6-digit code'
 const devCode = () => (flag === 'nodev' ? {} : { dev_code: '123456' })
 function mockPublic(method: string, p: string, body: any): unknown {
@@ -313,7 +313,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
-  if (method === 'GET' && p === '/license/billing' && flag === 'pro') return { available: true, sandbox: true, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: { unit: 500, max: 20, sen: 1500, bought: 0 }, subscription: { plan: 'pro', period: 'month', addons: {}, renew: true, next: null, paid_until: ago(-22), bills_from: ago(-15), next_sen: 49900 }, bills: [{ no: 'SAMPLE-0002', status: 'paid', kind: 'renew', plan: 'pro', period: 'month', addons: {}, amount_sen: 49900, url: '#', due_at: ago(8), covers_from: ago(8), covers_to: ago(-22), paid_at: ago(8) }] }
+  if (method === 'GET' && p === '/license/billing' && flag === 'pro') return { available: true, sandbox: true, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: { unit: 500, max: 20, sen: 1000, bought: 0 }, subscription: { plan: 'pro', period: 'month', addons: {}, renew: true, next: null, paid_until: ago(-22), bills_from: ago(-15), next_sen: 49900 }, bills: [{ no: 'SAMPLE-0002', status: 'paid', kind: 'renew', plan: 'pro', period: 'month', addons: {}, amount_sen: 49900, url: '#', due_at: ago(8), covers_from: ago(8), covers_to: ago(-22), paid_at: ago(8) }] }
   if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: [{ key: 'free', name: 'Free', seats: 1, price: 'RM 0', slots: { left: 9, of: 16 } }, ...PLANS.map((x, i) => ({ ...x, slots: { left: [5, 1, 0][i], of: [16, 4, 4][i] } })), { key: 'enterprise', name: 'Enterprise', seats: 100, price: 'Contact us' }] }
   if (method === 'GET' && p === '/license') {
@@ -407,7 +407,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   const perm = (k: string) => { if (Q.get('deny') === '1' || !permsOf(roleOf(role)!).includes(k)) throw new ApiError(403, 'permission_required', `missing permission: ${k}`) }
   if (p.startsWith('/invites')) { const r = mockInvites(method, p, owner, body); if (r !== undefined) return r }
   if (/^\/(signup|password\/(forgot|reset))/.test(p)) { const r = mockPublic(method, p, body); if (r !== undefined) return r }
-  if (p === '/ai/usage') return { plan: lic.plan, limited: !!flag, resets_at: ago(-22), ai: { used: 1240, limit: 10000 }, tools: { used: 310, limit: 20000 }, photos: { used: 60, limit: 5000 } }
+  if (p === '/ai/usage') return { plan: lic.plan, limited: !!flag, resets_at: ago(-22), ai: { used: 1240, limit: 10000 }, tools: { used: 310, limit: 20000 }, photos: { used: 60, limit: 3000 }, voice: { used: 210, limit: 3000 } }
   if (p.startsWith('/license')) { const r = mockLicense(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/storage' && method === 'GET') { const parts = { files: 61_400_000, records: 9_800_000, chats: 2_100_000, history: 5_300_000 }; return { rows: 18_240, parts, used: 78_600_000, limit: 3 * 1024 ** 3, plan: 'standard', measured_at: Date.now() / 1000, answer_ms: 1.2, backup: { level: 'warn', message: 'Backups stay on this machine only.' } } as never }
   if (method !== 'GET' && licBlocked() && !p.startsWith('/me')) throw new ApiError(402, 'license_required', 'Your licence is missing or expired, so changes are not allowed.')

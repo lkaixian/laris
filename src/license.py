@@ -31,15 +31,16 @@ LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_C
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
-# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,500 / 5,000 (2026-12-27: a photo costs about RM0.004). The Pricing page (web/src/Pricing.tsx) repeats them.
+# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,500 / 3,000 (a photo costs about RM0.004, a page full of products up to RM0.03). The Pricing page (web/src/Pricing.tsx) repeats them.
 # Unused photo reads are saved, up to half of photos_month (src/ai_quota.py).
+# voice_month: minutes of customers' voice notes turned into text per calendar month (a minute costs about RM0.013). Not in Enterprise or a custom licence: no limit here.
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
 # forms_day: answers to all Builder forms of a business in 24 hours (src/api/forms.py); an owner may set less for a form. None, and a custom licence: no limit.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
-         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 5000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 30, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "voice_month": 500, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "voice_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 3000, "voice_month": 3000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 20,000 photo reads are the owner's, the 30,000 messages are a placeholder until set.
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 20000, "quotes_month": None, "storage_mb": None, "forms_day": None}}
@@ -54,7 +55,7 @@ COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", 
 LIGHT = {"yellow", "amber"}
 BADGE = {"free": "none", "starter": "gray", "standard": "yellow", "pro": "red", "enterprise": "purple"}
 # RM per period, before SST: the owner's numbers, repeated on the Pricing page (tests/test_billing.py compares the two). A year costs ten months.
-PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starter": 590, "standard": 1890, "pro": 4990}}
+PRICE = {"month": {"starter": 39, "standard": 89, "pro": 169}, "year": {"starter": 390, "standard": 890, "pro": 1690}}
 # Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
 ADDONS = {"seats": ("ADDON_SEAT_RM", 1), "storage": ("ADDON_STORAGE_RM", 1), "ai": ("ADDON_AI_RM", 1000)}  # one user; 1 GB; 1,000 AI messages a month
 ADDON_MAX = 100

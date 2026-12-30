@@ -10,8 +10,27 @@ from .errors import ApiError
 PAPER_READ = "paper matched from a photo"  # Match my paper (src/api/chain.py) is a photo read too; its audit line is what is counted
 KL = "at time zone 'Asia/Kuala_Lumpur'"
 MONTH = f"date_trunc('month', now() {KL}) {KL}"
-LABEL = {"ai": "AI messages", "photos": "photo reads", "tools": "AI tool lookups"}
+LABEL = {"ai": "AI messages", "photos": "photo reads", "tools": "AI tool lookups", "voice": "voice note minutes"}
 TOOLS_TIMES = 2  # lookups by the AI tools people connect themselves (Claude, ChatGPT; src/api/mcp.py): that AI does the thinking, we only search. Repeated in web/src/Pricing.tsx
+
+VOICE_MAX = 300  # seconds: the longest voice note that is listened to, so one recording cannot use up a month
+
+
+def voice_seconds(data: bytes) -> int:
+    """How long a recording is, from its bytes. Voice notes of WhatsApp and Telegram are Ogg: the last page says how many samples came before it.
+    ponytail: any other sound file is taken as 64 kbit/s; read its own header if people start sending those."""
+    n, at = len(data), data.rfind(b"OggS")
+    if data[:4] != b"OggS" or n < at + 14:
+        return max(1, n // 8000)
+    head = data.find(b"\x01vorbis", 0, 200)
+    rate = int.from_bytes(data[head + 12:head + 16], "little") if head > 0 else 48000  # Opus always counts at 48 kHz
+    samples = int.from_bytes(data[at + 6:at + 14], "little")
+    said = samples // rate if rate and samples < 2 ** 63 else 0
+    return max(1, said, n // 16000)  # never less than its size allows at 128 kbit/s, whatever the file says
+
+
+def add_voice(conn, tid, seconds: int) -> None:
+    conn.execute("insert into usage_events(tenant_id, kind, seconds) values (%s,'voice',%s)", (tid, seconds))
 
 
 def close_month(cap: int, saved: int, bought: int, used: int) -> tuple[int, int]:
@@ -63,6 +82,9 @@ def _plan(conn, tid) -> tuple[dict, dict | None]:
 def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
     if meter == "photos":
         return _photos(conn, tid, plan and plan["photos_month"])
+    if meter == "voice":  # whole minutes used; a custom licence has no number for them
+        return {"used": conn.execute(f"select coalesce(sum(seconds), 0)::int n from usage_events where tenant_id=%s and kind='voice' and at >= {MONTH}", (tid,)).fetchone()["n"] // 60,
+                "limit": plan and plan.get("voice_month")}
     cap = plan and plan["ai_month"]
     cap = None if cap is None else cap + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1]
     return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and (kind='mcp')=%s and at >= {MONTH}", (tid, meter == "tools")).fetchone()["n"],
@@ -70,16 +92,20 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
 
 
 def usage(conn, tid) -> dict:
-    """{plan, limited, resets_at, ai: {used, limit}, tools: {used, limit}, photos: {used, limit, monthly, saved, bought}}; limit is None when nothing limits this business."""
+    """{plan, limited, resets_at, ai: {used, limit}, tools: {used, limit}, photos: {used, limit, monthly, saved, bought}, voice: {used, limit} in minutes}; limit is None when nothing limits this business."""
     s, plan = _plan(conn, tid)
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
     return {"plan": (s.get("custom") or {}).get("name") or s["plan"], "limited": plan is not None, "resets_at": resets.isoformat(),
-            "ai": _meter(conn, tid, s, plan, "ai"), "tools": _meter(conn, tid, s, plan, "tools"), "photos": _meter(conn, tid, s, plan, "photos")}
+            "ai": _meter(conn, tid, s, plan, "ai"), "tools": _meter(conn, tid, s, plan, "tools"), "photos": _meter(conn, tid, s, plan, "photos"),
+            "voice": _meter(conn, tid, s, plan, "voice")}
 
 
 def check(conn, tid, meter: str) -> None:
-    """429 ai_limit when this month's allowance for `meter` ("ai", "tools" or "photos") is used up."""
-    m = _meter(conn, tid, *_plan(conn, tid), meter)
+    """429 ai_limit when this month's allowance for `meter` ("ai", "tools", "photos" or "voice") is used up."""
+    s, plan = _plan(conn, tid)
+    if plan is None:
+        return
+    m = _meter(conn, tid, s, plan, meter)
     if m["limit"] == 0:
         raise ApiError(429, "ai_limit", f"Your plan does not include {LABEL[meter]}.")
     if m["limit"] is not None and m["used"] >= m["limit"]:

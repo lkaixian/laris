@@ -13,7 +13,7 @@ import { ContactUs, Promised, SALES } from './ContactUs'
 // Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
 // Yearly is the monthly price with a zero added (ten months' price for twelve). The server bills from PRICE in src/license.py: change both (tests/test_billing.py compares them).
-export const PRICE = { month: { starter: 59, standard: 189, pro: 499 }, year: { starter: 590, standard: 1890, pro: 4990 } } as const
+export const PRICE = { month: { starter: 39, standard: 89, pro: 169 }, year: { starter: 390, standard: 890, pro: 1690 } } as const
 type Key = keyof typeof PRICE.month
 export interface Slots { left: number; of: number }  // places on a plan (src/slots.py)
 
@@ -49,9 +49,10 @@ export const S = {
   statusNote: { en: 'This page asks the server whether it is running. It does not show details about any business.', ms: 'Halaman ini bertanya kepada pelayan sama ada ia berjalan. Ia tidak menunjukkan butiran mana-mana perniagaan.', zh: '本页只询问服务器是否在运行，不显示任何企业的信息。' },
 }
 
-// Monthly AI allowance per plan. Keep in step with PLANS in src/license.py (ai_month, photos_month).
-const AI_MONTH = { starter: [800, 300], standard: [3000, 1500], pro: [10000, 5000] } as const
+// Monthly AI allowance per plan. Keep in step with PLANS in src/license.py (ai_month, photos_month, voice_month: minutes).
+const AI_MONTH = { starter: [800, 300, 500], standard: [3000, 1500, 1500], pro: [10000, 3000, 3000] } as const
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别` } }
+const voice = (min: number): Text => { const n = min.toLocaleString(); return { en: `${n} minutes of customers’ voice notes a month`, ms: `${n} minit nota suara pelanggan sebulan`, zh: `每月 ${n} 分钟客户语音留言`, ta: `மாதம் ${n} நிமிட வாடிக்கையாளர் குரல் பதிவுகள்` } }
 
 // TOOLS_TIMES in src/ai_quota.py: twice the AI messages.
 const tools = (ai: number): Text => { const n = (ai * 2).toLocaleString(); return { en: `${n} lookups a month by your own AI tools (Claude, ChatGPT)`, ms: `${n} carian sebulan oleh alat AI anda sendiri (Claude, ChatGPT)`, zh: `您自己的 AI 工具（Claude、ChatGPT）每月可查询 ${n} 次`, ta: `உங்கள் சொந்த AI கருவிகளால் (Claude, ChatGPT) மாதம் ${n} தேடல்கள்` } }
@@ -63,6 +64,7 @@ const room = (n: string): Text => ({ en: `${n} of storage for your records and p
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别' },
+  voice(30),
   tools(100),
   kept(10),
   room('100 MB'),
@@ -70,7 +72,7 @@ export const FREE_PTS: Text[] = [
 ]
 
 const NO_LIMIT: Text = { en: 'No limit on quotes sent', ms: 'Tiada had sebut harga dihantar', zh: '发送报价数量不限', ta: 'அனுப்பும் மேற்கோள்களுக்கு வரம்பு இல்லை' }
-const pts = (k: Key, gb: string): Text[] => [aiLine(k), tools(AI_MONTH[k][0]), kept(AI_MONTH[k][1]), room(gb), NO_LIMIT]
+const pts = (k: Key, gb: string): Text[] => [aiLine(k), voice(AI_MONTH[k][2]), tools(AI_MONTH[k][0]), kept(AI_MONTH[k][1]), room(gb), NO_LIMIT]
 // Only what really differs. No feature is held back by plan; the desk lists Pro first (src/api/tickets.py).
 export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
   { key: 'starter', name: 'LARIS Lite', seats: 3, pts: pts('starter', '1 GB') },

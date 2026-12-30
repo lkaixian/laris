@@ -1,15 +1,18 @@
 """Monthly AI allowance per plan (src/ai_quota.py): counted from ai_calls and listings, enforced only on a licensed installation."""
+from pathlib import Path
+
 import pytest
 
 from src import ai_quota, db
 from src import license as lic
 from src.errors import ApiError
 from support.fixtures import env, pg_url  # noqa: F401
+from test_api import WA_SECRET, wa_msg, wa_post
 
 
 def licensed(monkeypatch, plan):
     monkeypatch.setattr(lic, "configured", lambda: True)
-    monkeypatch.setattr(lic, "status", lambda conn, tid: {"enforced": True, "plan": plan})
+    monkeypatch.setattr(lic, "status", lambda conn, tid: {"enforced": True, "plan": plan, "read_only": False})
 
 
 def tid(e):
@@ -23,7 +26,49 @@ def calls(e, n, kind="enquiry"):
 def test_plans_rise_with_the_tier():
     p = lic.PLANS
     assert p["starter"]["ai_month"] < p["standard"]["ai_month"] < p["pro"]["ai_month"]
-    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (300, 1500, 5000)
+    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (300, 1500, 3000)
+    assert [p[k]["voice_month"] for k in ("free", "starter", "standard", "pro")] == [30, 500, 1500, 3000]
+    page = (Path(__file__).parent.parent / "web/src/Pricing.tsx").read_text(encoding="utf-8")
+    for k in ("starter", "standard", "pro"):
+        assert f"{k}: [{p[k]['ai_month']}, {p[k]['photos_month']}, {p[k]['voice_month']}]" in page, k
+    assert f"voice({p['free']['voice_month']})," in page
+
+
+def ogg(seconds, size=400):  # the last page of an Opus recording carries the number of samples, at 48 kHz
+    return b"OggS" + bytes(24) + b"OpusHead" + bytes(size) + b"OggS\x00\x04" + (seconds * 48000).to_bytes(8, "little") + bytes(20)
+
+
+def test_a_voice_note_is_measured_from_its_own_bytes():
+    s = ai_quota.voice_seconds
+    assert s(ogg(47)) == 47 and s(ogg(0, 160_000)) == 10  # a file that lies about its length counts by its size
+    assert s(b"") == s(b"OggS") == s(b"OggS" + b"\xff" * 40) == 1 and s(b"ID3" + bytes(80_000)) == 10
+
+
+def test_voice_minutes_are_counted_and_then_the_customer_is_asked_to_type(env, monkeypatch):
+    e, told = env, []
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", WA_SECRET)
+    monkeypatch.setattr("src.pipeline.ilmu.transcribe", lambda *a, **k: told.append("heard") or "ten small parts please")
+    monkeypatch.setattr("src.push.notify", lambda t, event, **k: told.append(event))
+    e.sql("update parties set contact='+60 11-1222 333' where role='customer'")
+    licensed(monkeypatch, "starter")
+    e.svc.media["M1"] = (ogg(90), "audio/ogg")
+    n = iter(range(9))
+    note = lambda: wa_post(e, wa_msg(id=f"wamid.voice{next(n)}", type="audio", audio={"id": "M1"}))
+    use = lambda: e.c.get("/api/ai/usage", headers=e.O).json()["voice"]
+    with monkeypatch.context() as broken:  # the enquiry fails afterwards and is rolled back: the seconds were spent all the same
+        broken.setattr("src.pipeline.handle_enquiry", lambda *a, **k: 1 / 0)
+        note()
+    assert told.count("heard") == 1 and use() == {"used": 1, "limit": 500}
+    e.svc.media["M1"] = (ogg(301), "audio/ogg")
+    note()
+    assert told.count("heard") == 1 and "too long" in e.svc.sent[-1][2] and use()["used"] == 1
+    e.sql("insert into usage_events (tenant_id, kind, seconds, at) values (%s, 'voice', 90000, now() - interval '40 days'), (%s, 'voice', 29910, now())", (tid(e), tid(e)))
+    e.svc.media["M1"] = (ogg(5), "audio/ogg")
+    note(), note()
+    assert use() == {"used": 500, "limit": 500} and told.count("heard") == 1 and told.count("voice_full") == 1 and "type your request" in e.svc.sent[-1][2]
+    licensed(monkeypatch, "standard")
+    note()
+    assert told.count("heard") == 2
 
 
 def test_unlicensed_installation_is_not_limited(env):

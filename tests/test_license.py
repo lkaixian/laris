@@ -441,7 +441,7 @@ def test_request_stored_mailed_isolated_and_throttled(env, on, monkeypatch):
 def test_plans_are_public_with_their_prices(env):
     r = env.c.get("/api/license/plans")
     assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("free", 1), ("starter", 3), ("standard", 10), ("pro", 25), ("enterprise", 100)]
-    assert [p["price"] for p in r.json()["plans"]] == ["Free", "RM 59 / month", "RM 189 / month", "RM 499 / month", "Contact us"]
+    assert [p["price"] for p in r.json()["plans"]] == ["Free", "RM 39 / month", "RM 89 / month", "RM 169 / month", "Contact us"]
 
 
 def test_apply_schema_twice(env):

@@ -30,4 +30,5 @@ class InboundMessage:
     bot_id: int | None = None  # a business's own Telegram bot (its public bot id); None = the LARIS bot or WhatsApp
     reply_text: str | None = None  # Telegram: the text of the message this replies to
     lang: str | None = None  # Telegram: the language of the sender's app, such as "ms"
+    heard: tuple | None = None  # (business, seconds) of a voice note that was turned into text
     reply_to: str | None = None  # provider id of the message this replies to: WhatsApp wamid, or Telegram "chat:message_id"

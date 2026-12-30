@@ -39,13 +39,14 @@ const MASK: Record<string, Text> = {
   CARD: { en: 'card', ms: 'kad', zh: '银行卡', ta: 'அட்டை' }, ACCT: { en: 'bank account', ms: 'akaun bank', zh: '银行账户', ta: 'வங்கிக் கணக்கு' }, NAME: { en: 'name', ms: 'nama', zh: '姓名', ta: 'பெயர்' },
 }
 
-interface Usage { plan: string | null; limited: boolean; resets_at: string; ai: { used: number; limit: number | null }; tools?: { used: number; limit: number | null }; photos: { used: number; limit: number | null; monthly?: number; saved?: number; bought?: number } }
+interface Usage { plan: string | null; limited: boolean; resets_at: string; ai: { used: number; limit: number | null }; tools?: { used: number; limit: number | null }; voice?: { used: number; limit: number | null }; photos: { used: number; limit: number | null; monthly?: number; saved?: number; bought?: number } }
 const PLAN_NAME: Record<string, string> = { starter: 'LARIS Lite', standard: 'LARIS Standard', pro: 'LARIS Pro' }  // the names on the Pricing page
 const U = {
   h: { en: 'This month on your plan', ms: 'Bulan ini pada pelan anda', zh: '本月套餐用量', ta: 'இந்த மாதம் உங்கள் திட்டத்தில்' },
   ai: { en: 'AI messages', ms: 'Mesej AI', zh: 'AI 消息', ta: 'AI செய்திகள்' },
   tools: { en: 'Lookups by your own AI tools (Claude, ChatGPT)', ms: 'Carian oleh alat AI anda sendiri (Claude, ChatGPT)', zh: '您自己的 AI 工具的查询（Claude、ChatGPT）', ta: 'உங்கள் சொந்த AI கருவிகளின் தேடல்கள் (Claude, ChatGPT)' },
   photos: { en: 'Photo reads', ms: 'Bacaan foto', zh: '照片识别', ta: 'படம் வாசிப்பு' },
+  voice: { en: 'Customers’ voice notes, minutes', ms: 'Nota suara pelanggan, minit', zh: '客户语音留言（分钟）', ta: 'வாடிக்கையாளர் குரல் பதிவுகள், நிமிடங்கள்' },
   resets: { en: 'Resets on', ms: 'Ditetapkan semula pada', zh: '重置于', ta: 'மீட்டமைவு' },
   full: { en: 'Used up for this month. A higher plan has a bigger allowance.', ms: 'Telah habis untuk bulan ini. Pelan yang lebih tinggi mempunyai had lebih besar.', zh: '本月额度已用完。更高的套餐额度更大。' },
   saved: { en: 'saved', ms: 'disimpan', zh: '已保留', ta: 'சேமித்தவை' }, bought: { en: 'bought', ms: 'dibeli', zh: '已购买', ta: 'வாங்கியவை' }, left: { en: 'Left for photos after the monthly number:', ms: 'Baki untuk foto selepas had bulanan:', zh: '每月额度之外的剩余照片次数：', ta: 'மாத எண்ணிக்கைக்குப் பிறகு படங்களுக்கு மீதம்:' },
@@ -58,7 +59,7 @@ export function UsageBars() {
   const s = useFetch<Usage>('/ai/usage')
   const d = s.data
   if (!d?.limited) return null
-  const rows = [[U.ai, d.ai], ...(d.tools ? [[U.tools, d.tools] as const] : []), [U.photos, d.photos]] as const
+  const rows = [[U.ai, d.ai], ...(d.tools ? [[U.tools, d.tools] as const] : []), [U.photos, d.photos], ...(d.voice ? [[U.voice, d.voice] as const] : [])] as const
   const full = rows.some(([, m]) => m.limit !== null && m.used >= m.limit)
   return (
     <section className="grid gap-3 rounded-ui bg-tint p-3" aria-labelledby="ai-use-h">

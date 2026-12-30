@@ -5,8 +5,8 @@ from html import escape
 
 from .sitepage import shell
 
-UPDATED = "30 December 2026"
-UPDATED_MS = "30 Disember 2026"
+UPDATED = "31 December 2026"
+UPDATED_MS = "31 Disember 2026"
 
 
 def _who() -> str:
@@ -152,11 +152,12 @@ def terms(host: str, lang: str = "en") -> str:
 <p><b>Changing or cancelling.</b> A bigger plan starts at once and you pay the difference for the days left. A smaller plan starts with the next bill. You can cancel at any time under Licence; the plan then works until the paid time ends, and no further bill is made.</p>
 <p><b>Price changes.</b> We tell you at least 30 days before a new price applies. It never changes a period you have already paid for.</p>
 <p>Payments are handled by Billplz under its own terms. The Free plan has no fee.</p>"""),
-        ("AI messages and photo reads", """<p>Each plan includes a number of AI messages and photo reads a month. A month here is a calendar month in Malaysia time. When a number is used up, that feature waits until the 1st, a bigger plan or, for photos, extra reads.</p>
+        ("AI messages, photo reads and voice notes", """<p>Each plan includes a number of AI messages, photo reads and voice note minutes a month. A month here is a calendar month in Malaysia time. When a number is used up, that feature waits until the 1st, a bigger plan or, for photos, extra reads.</p>
 <p><b>Your own AI tools.</b> When you connect an AI tool of your own, such as Claude or ChatGPT, its lookups in LARIS have a monthly number of their own: twice the plan's AI messages. They do not use up your AI messages. What that AI tool costs is between you and its provider.</p>
 <ul><li><b>Order of use.</b> Photo reads are taken first from the plan's monthly number, then from the reads you saved, and last from the reads you bought.</li>
 <li><b>Saved reads.</b> Monthly photo reads you do not use are saved, up to half of the monthly number. If you move to a smaller plan, only half of its number is kept. AI messages are not saved.</li>
 <li><b>Bought reads.</b> They are bought once, at the price shown, and do not expire while your business has a LARIS account.</li>
+<li><b>Voice notes.</b> The minutes are the length of the voice notes customers send, added up by the second. A voice note longer than 5 minutes is not read. Minutes are not saved.</li>
 <li>One photo sent for reading counts as one read. Reads have no cash value, and cannot be sold or moved to another business.</li></ul>"""),
         ("Refunds", """<p id="refunds">All times count from the moment the payment was confirmed, by our server's clock.</p>
 <table><tr><th>What happened</th><th>What you get back</th></tr>
@@ -166,9 +167,9 @@ def terms(host: str, lang: str = "en") -> str:
 <tr><td>You cancel a yearly plan later</td><td>The price of the year, less the monthly price for each month that has begun. The plan ends when the current month ends.</td></tr>
 <tr><td>Bought photo reads, none of them used, and you ask within 7 days</td><td>All of it. The reads are taken back at once.</td></tr>
 <tr><td>Bought photo reads after 7 days, or when some of them are used</td><td>Nothing. The rest stay yours to use.</td></tr>
-<tr><td>AI messages and monthly or saved photo reads you did not use</td><td>Nothing. They are part of the plan and have no cash value.</td></tr>
+<tr><td>AI messages, voice note minutes and monthly or saved photo reads you did not use</td><td>Nothing. They are part of the plan and have no cash value.</td></tr>
 <tr><td>We close LARIS, or end your account although you kept to these terms</td><td>The unused part of the time you paid for, and the bought photo reads you did not use</td></tr></table>
-<p><b>Example for a yearly plan.</b> A year costs ten months. You paid RM590 for a year of Lite, where a month is RM59, and you cancel in the third month. Three months have begun: 3 x RM59 = RM177. You get RM590 - RM177 = RM413 back. From the tenth month on nothing is left to pay back.</p>
+<p><b>Example for a yearly plan.</b> A year costs ten months. You paid RM390 for a year of Lite, where a month is RM39, and you cancel in the third month. Three months have begun: 3 x RM39 = RM117. You get RM390 - RM117 = RM273 back. From the tenth month on nothing is left to pay back.</p>
 <p><b>How to ask.</b> The owner opens Licence, then Bills, and presses Get a refund, or writes to us. We pay by bank transfer within 14 days, to an account in the name of the business or its owner. We use the bank details only for this and delete them once it is paid.</p>
 <p>These rules do not take away any right to a refund that the law gives you.</p>"""),
         ("Your content and data", """<p>You own the records you put into LARIS ("Content"). You let us host, copy, process, send and show Content only as far as needed to run and protect the Service, and as the privacy policy says. You confirm that you may put it there, including your customers' and suppliers' personal data, and that you may message them. You will follow the Personal Data Protection Act 2010, give your own privacy notice, respect people who refuse marketing, and follow the other laws that apply to you.</p>
@@ -291,11 +292,12 @@ def _terms_ms(host: str) -> str:
 <p><b>Menukar atau membatalkan.</b> Pelan yang lebih besar bermula serta-merta dan anda membayar beza bagi hari yang tinggal. Pelan yang lebih kecil bermula dengan bil seterusnya. Anda boleh membatalkan pada bila-bila masa di bawah Lesen; pelan itu berfungsi sehingga tempoh berbayar tamat, dan tiada bil lagi dibuat.</p>
 <p><b>Perubahan harga.</b> Kami memaklumkan anda sekurang-kurangnya 30 hari sebelum harga baharu terpakai. Ia tidak mengubah tempoh yang telah anda bayar.</p>
 <p>Bayaran dikendalikan oleh Billplz di bawah termanya sendiri. Pelan Percuma tiada bayaran.</p>"""),
-        ("Mesej AI dan bacaan foto", """<p>Setiap pelan termasuk sejumlah mesej AI dan bacaan foto sebulan. Sebulan di sini ialah bulan kalendar mengikut waktu Malaysia. Apabila jumlah itu habis, ciri itu menunggu sehingga 1 hari bulan, pelan yang lebih besar atau, untuk foto, bacaan tambahan.</p>
+        ("Mesej AI, bacaan foto dan nota suara", """<p>Setiap pelan termasuk sejumlah mesej AI, bacaan foto dan minit nota suara sebulan. Sebulan di sini ialah bulan kalendar mengikut waktu Malaysia. Apabila jumlah itu habis, ciri itu menunggu sehingga 1 hari bulan, pelan yang lebih besar atau, untuk foto, bacaan tambahan.</p>
 <p><b>Alat AI anda sendiri.</b> Apabila anda menyambungkan alat AI anda sendiri, seperti Claude atau ChatGPT, carian alat itu dalam LARIS mempunyai jumlah bulanan tersendiri: dua kali ganda mesej AI pelan anda. Ia tidak menggunakan mesej AI anda. Kos alat AI itu adalah antara anda dengan penyedianya.</p>
 <ul><li><b>Urutan penggunaan.</b> Bacaan foto diambil dahulu daripada jumlah bulanan pelan, kemudian daripada bacaan yang anda simpan, dan akhir sekali daripada bacaan yang anda beli.</li>
 <li><b>Bacaan disimpan.</b> Bacaan foto bulanan yang tidak digunakan disimpan, sehingga separuh jumlah bulanan. Jika anda bertukar ke pelan yang lebih kecil, hanya separuh jumlah pelan itu dikekalkan. Mesej AI tidak disimpan.</li>
 <li><b>Bacaan dibeli.</b> Ia dibeli sekali, pada harga yang ditunjukkan, dan tidak tamat tempoh selagi perniagaan anda mempunyai akaun LARIS.</li>
+<li><b>Nota suara.</b> Minit ialah panjang nota suara yang dihantar pelanggan, dijumlahkan mengikut saat. Nota suara melebihi 5 minit tidak dibaca. Minit tidak disimpan.</li>
 <li>Satu foto yang dihantar untuk dibaca dikira satu bacaan. Bacaan tiada nilai tunai, dan tidak boleh dijual atau dipindahkan kepada perniagaan lain.</li></ul>"""),
         ("Bayaran balik", """<p id="refunds">Semua tempoh dikira dari saat bayaran disahkan, mengikut jam pelayan kami.</p>
 <table><tr><th>Apa yang berlaku</th><th>Apa yang anda dapat balik</th></tr>
@@ -305,9 +307,9 @@ def _terms_ms(host: str) -> str:
 <tr><td>Anda membatalkan pelan tahunan selepas itu</td><td>Harga setahun, ditolak harga bulanan bagi setiap bulan yang telah bermula. Pelan tamat apabila bulan semasa tamat.</td></tr>
 <tr><td>Bacaan foto dibeli, belum digunakan langsung, dan anda memohon dalam 7 hari</td><td>Semuanya. Bacaan itu diambil balik serta-merta.</td></tr>
 <tr><td>Bacaan foto dibeli selepas 7 hari, atau apabila sebahagiannya telah digunakan</td><td>Tiada. Bakinya kekal untuk anda gunakan.</td></tr>
-<tr><td>Mesej AI dan bacaan foto bulanan atau disimpan yang tidak anda gunakan</td><td>Tiada. Ia sebahagian daripada pelan dan tiada nilai tunai.</td></tr>
+<tr><td>Mesej AI, minit nota suara dan bacaan foto bulanan atau disimpan yang tidak anda gunakan</td><td>Tiada. Ia sebahagian daripada pelan dan tiada nilai tunai.</td></tr>
 <tr><td>Kami menutup LARIS, atau menamatkan akaun anda walaupun anda mematuhi terma ini</td><td>Bahagian tempoh berbayar yang belum digunakan, dan bacaan foto dibeli yang belum digunakan</td></tr></table>
-<p><b>Contoh bagi pelan tahunan.</b> Harga setahun ialah sepuluh bulan. Anda membayar RM590 untuk setahun Lite, dengan harga sebulan RM59, dan anda membatalkan pada bulan ketiga. Tiga bulan telah bermula: 3 x RM59 = RM177. Anda mendapat balik RM590 - RM177 = RM413. Mulai bulan kesepuluh tiada lagi baki untuk dibayar balik.</p>
+<p><b>Contoh bagi pelan tahunan.</b> Harga setahun ialah sepuluh bulan. Anda membayar RM390 untuk setahun Lite, dengan harga sebulan RM39, dan anda membatalkan pada bulan ketiga. Tiga bulan telah bermula: 3 x RM39 = RM117. Anda mendapat balik RM390 - RM117 = RM273. Mulai bulan kesepuluh tiada lagi baki untuk dibayar balik.</p>
 <p><b>Cara memohon.</b> Pemilik membuka Lesen, kemudian Bil, dan menekan Dapatkan bayaran balik, atau menulis kepada kami. Kami membayar melalui pindahan bank dalam 14 hari, ke akaun atas nama perniagaan atau pemiliknya. Kami menggunakan butiran bank hanya untuk tujuan ini dan memadamnya selepas dibayar.</p>
 <p>Peraturan ini tidak menghapuskan apa-apa hak mendapat bayaran balik yang diberikan undang-undang kepada anda.</p>"""),
         ("Kandungan dan data anda", """<p>Rekod yang anda masukkan ke dalam LARIS ("Kandungan") adalah milik anda. Anda membenarkan kami menyimpan, menyalin, memproses, menghantar dan memaparkan Kandungan hanya setakat yang perlu untuk menjalankan dan melindungi Perkhidmatan, dan seperti dinyatakan dalam notis privasi. Anda mengesahkan bahawa anda berhak memasukkannya, termasuk data peribadi pelanggan dan pembekal anda, dan berhak menghantar mesej kepada mereka. Anda akan mematuhi Akta Perlindungan Data Peribadi 2010, memberi notis privasi anda sendiri, menghormati orang yang menolak pemasaran, dan mematuhi undang-undang lain yang terpakai kepada anda.</p>

@@ -414,8 +414,17 @@ def _handle(conn, s, m):
     text = m.text if not m.media_kind else None
     if m.media_kind == "audio":
         try:
+            ai_quota.check(conn, tid, "voice")
+        except ApiError:
+            if hit(f"voice:{tid}", 1, 86400, _HITS):
+                push.notify(tid, "voice_full")
+            return T[_lang(cfg, None)]["voice_full"]
+        try:
             data, mime = _dl(s, m)
+            if (secs := ai_quota.voice_seconds(data)) > ai_quota.VOICE_MAX:
+                return T[_lang(cfg, None)]["voice_long"]
             text = pipeline.transcribe(data, mime or "audio/ogg", s.ilmu)
+            m.heard = (tid, secs)  # counted in _process, so that it stays when the rest of this message fails
         except Exception as e:  # a voice note we cannot hear is the customer's to resend, not a silent failure
             log.warning("inbound %s voice note failed: %s", _h(m.external_id), type(e).__name__)
         if not text:
@@ -442,8 +451,8 @@ def _handle(conn, s, m):
         text, ext, thanks = kept
     elif not from_file and (r := availability.answer(conn, tid, p["id"], text, s.ilmu, channel=m.channel, external_id=m.external_id)) is not None:
         return r
-    if not from_file and pipeline.classify_reply(text) and (hit := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
-        return T[lang]["noted"].format(doc=hit["doc_no"]) + _closed(cfg, lang)  # the owner records accept or decline
+    if not from_file and pipeline.classify_reply(text) and (hit_ := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
+        return T[lang]["noted"].format(doc=hit_["doc_no"]) + _closed(cfg, lang)  # the owner records accept or decline
     if _profile_on(m) and not held:  # a new Telegram customer: name and number first, then the quote
         who = conn.execute("select phone, profile_tries n from parties where id=%s", (p["id"],)).fetchone()
         if not who["phone"] and who["n"] < PROFILE_TRIES:
@@ -545,6 +554,8 @@ def _process(s, msgs, statuses=(), only=None):
                 log.exception("inbound %s failed", _h(m.external_id))
                 text, failed = None, True
                 _trace(conn, m, type(e).__name__)
+            if m.heard:
+                ai_quota.add_voice(conn, *m.heard)
             if note:
                 replies.append((m.channel, m.sender, note, m.to))
             if isinstance(text, Catalog):

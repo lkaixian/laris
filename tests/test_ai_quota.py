@@ -58,17 +58,22 @@ def test_voice_minutes_are_counted_and_then_the_customer_is_asked_to_type(env, m
     with monkeypatch.context() as broken:  # the enquiry fails afterwards and is rolled back: the seconds were spent all the same
         broken.setattr("src.pipeline.handle_enquiry", lambda *a, **k: 1 / 0)
         note()
-    assert told.count("heard") == 1 and use() == {"used": 1, "limit": 500}
+    assert told.count("heard") == 1 and use() == {"used": 1, "limit": 500, "seconds": 90, "notes": 1}
     e.svc.media["M1"] = (ogg(301), "audio/ogg")
     note()
-    assert told.count("heard") == 1 and "too long" in e.svc.sent[-1][2] and use()["used"] == 1
-    e.sql("insert into usage_events (tenant_id, kind, seconds, at) values (%s, 'voice', 90000, now() - interval '40 days'), (%s, 'voice', 29910, now())", (tid(e), tid(e)))
+    assert told.count("heard") == 1 and "too long" in e.svc.sent[-1][2] and use()["notes"] == 1
+    for n_s in (5, 15, 60):  # every second counts, nothing is rounded up
+        e.svc.media["M1"] = (ogg(n_s), "audio/ogg")
+        note()
+    assert use() == {"used": 2, "limit": 500, "seconds": 170, "notes": 4}
+    told.clear()
+    e.sql("insert into usage_events (tenant_id, kind, seconds, at) values (%s, 'voice', 90000, now() - interval '40 days'), (%s, 'voice', 29830, now())", (tid(e), tid(e)))
     e.svc.media["M1"] = (ogg(5), "audio/ogg")
     note(), note()
-    assert use() == {"used": 500, "limit": 500} and told.count("heard") == 1 and told.count("voice_full") == 1 and "type your request" in e.svc.sent[-1][2]
+    assert use()["seconds"] == 30000 and told.count("heard") == 0 and told.count("voice_full") == 1 and "type your request" in e.svc.sent[-1][2]
     licensed(monkeypatch, "standard")
     note()
-    assert told.count("heard") == 2
+    assert told.count("heard") == 1
 
 
 def test_unlicensed_installation_is_not_limited(env):

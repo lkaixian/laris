@@ -39,19 +39,25 @@ const MASK: Record<string, Text> = {
   CARD: { en: 'card', ms: 'kad', zh: '银行卡', ta: 'அட்டை' }, ACCT: { en: 'bank account', ms: 'akaun bank', zh: '银行账户', ta: 'வங்கிக் கணக்கு' }, NAME: { en: 'name', ms: 'nama', zh: '姓名', ta: 'பெயர்' },
 }
 
-interface Usage { plan: string | null; limited: boolean; resets_at: string; ai: { used: number; limit: number | null }; tools?: { used: number; limit: number | null }; voice?: { used: number; limit: number | null }; photos: { used: number; limit: number | null; monthly?: number; saved?: number; bought?: number } }
+interface Usage { plan: string | null; limited: boolean; resets_at: string; ai: { used: number; limit: number | null }; tools?: { used: number; limit: number | null }; voice?: { used: number; limit: number | null; seconds: number; notes: number }; photos: { used: number; limit: number | null; monthly?: number; saved?: number; bought?: number } }
 const PLAN_NAME: Record<string, string> = { starter: 'LARIS Lite', standard: 'LARIS Standard', pro: 'LARIS Pro' }  // the names on the Pricing page
 const U = {
   h: { en: 'This month on your plan', ms: 'Bulan ini pada pelan anda', zh: '本月套餐用量', ta: 'இந்த மாதம் உங்கள் திட்டத்தில்' },
   ai: { en: 'AI messages', ms: 'Mesej AI', zh: 'AI 消息', ta: 'AI செய்திகள்' },
   tools: { en: 'Lookups by your own AI tools (Claude, ChatGPT)', ms: 'Carian oleh alat AI anda sendiri (Claude, ChatGPT)', zh: '您自己的 AI 工具的查询（Claude、ChatGPT）', ta: 'உங்கள் சொந்த AI கருவிகளின் தேடல்கள் (Claude, ChatGPT)' },
   photos: { en: 'Photo reads', ms: 'Bacaan foto', zh: '照片识别', ta: 'படம் வாசிப்பு' },
-  voice: { en: 'Customers’ voice notes, minutes', ms: 'Nota suara pelanggan, minit', zh: '客户语音留言（分钟）', ta: 'வாடிக்கையாளர் குரல் பதிவுகள், நிமிடங்கள்' },
+  voice: { en: 'Customers’ voice notes', ms: 'Nota suara pelanggan', zh: '客户语音留言', ta: 'வாடிக்கையாளர் குரல் பதிவுகள்' },
   resets: { en: 'Resets on', ms: 'Ditetapkan semula pada', zh: '重置于', ta: 'மீட்டமைவு' },
   full: { en: 'Used up for this month. A higher plan has a bigger allowance.', ms: 'Telah habis untuk bulan ini. Pelan yang lebih tinggi mempunyai had lebih besar.', zh: '本月额度已用完。更高的套餐额度更大。' },
   saved: { en: 'saved', ms: 'disimpan', zh: '已保留', ta: 'சேமித்தவை' }, bought: { en: 'bought', ms: 'dibeli', zh: '已购买', ta: 'வாங்கியவை' }, left: { en: 'Left for photos after the monthly number:', ms: 'Baki untuk foto selepas had bulanan:', zh: '每月额度之外的剩余照片次数：', ta: 'மாத எண்ணிக்கைக்குப் பிறகு படங்களுக்கு மீதம்:' },
   more: { en: 'See plans', ms: 'Lihat pelan', zh: '查看套餐' },
 } satisfies Record<string, Text>
+
+// "1 min 20 s of 500 min, 3 voice notes": to the second, because one short note would still read 0 minutes
+const heard = (v: { limit: number | null; seconds: number; notes: number }): Text => {
+  const m = Math.floor(v.seconds / 60).toLocaleString(), s = v.seconds % 60, of = (v.limit ?? 0).toLocaleString(), n = v.notes.toLocaleString()
+  return { en: `${m} min ${s} s of ${of} min, ${n} voice ${v.notes === 1 ? 'note' : 'notes'}`, ms: `${m} minit ${s} saat daripada ${of} minit, ${n} nota suara`, zh: `${m} 分 ${s} 秒，共 ${of} 分钟，${n} 条语音`, ta: `${of} நிமிடத்தில் ${m} நிமி ${s} வி, ${n} குரல் பதிவுகள்` }
+}
 
 // Weekly allowance bars (src/ai_quota.py). Nothing shows when no licence is enforced, because then nothing is limited.
 export function UsageBars() {
@@ -66,7 +72,7 @@ export function UsageBars() {
       <h3 id="ai-use-h" className="flex flex-wrap items-center gap-2 font-semibold">{t(U.h, lang)}{d.plan && <span className="badge">{PLAN_NAME[d.plan] ?? d.plan}</span>}</h3>
       {rows.map(([label, m]) => m.limit === null ? null : (
         <div key={label.en}>
-          <div className="flex justify-between gap-3 text-sm"><span>{t(label, lang)}</span><span className="whitespace-nowrap tabular-nums">{m.used.toLocaleString()} / {m.limit.toLocaleString()}</span></div>
+          <div className="flex flex-wrap justify-between gap-x-3 text-sm"><span>{t(label, lang)}</span><span className="tabular-nums">{m === d.voice ? t(heard(d.voice), lang) : `${m.used.toLocaleString()} / ${m.limit.toLocaleString()}`}</span></div>
           <progress className="mt-1 h-2 w-full" value={Math.min(m.used, m.limit)} max={m.limit} aria-label={t(label, lang)} />
         </div>))}
       {(d.photos.saved || d.photos.bought) ? <p className="text-sm text-muted">{t(U.left, lang)} {([['saved', d.photos.saved], ['bought', d.photos.bought]] as const).filter(([, n]) => n).map(([k, n]) => `${n!.toLocaleString()} ${t(U[k], lang)}`).join(', ')}.</p> : null}

@@ -83,8 +83,8 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
     if meter == "photos":
         return _photos(conn, tid, plan and plan["photos_month"])
     if meter == "voice":  # whole minutes used; a custom licence has no number for them
-        return {"used": conn.execute(f"select coalesce(sum(seconds), 0)::int n from usage_events where tenant_id=%s and kind='voice' and at >= {MONTH}", (tid,)).fetchone()["n"] // 60,
-                "limit": plan and plan.get("voice_month")}
+        x = conn.execute(f"select coalesce(sum(seconds), 0)::int s, count(*) n from usage_events where tenant_id=%s and kind='voice' and at >= {MONTH}", (tid,)).fetchone()
+        return {"used": x["s"] // 60, "limit": plan and plan.get("voice_month"), "seconds": x["s"], "notes": x["n"]}
     cap = plan and plan["ai_month"]
     cap = None if cap is None else cap + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1]
     return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and (kind='mcp')=%s and at >= {MONTH}", (tid, meter == "tools")).fetchone()["n"],
@@ -92,7 +92,7 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
 
 
 def usage(conn, tid) -> dict:
-    """{plan, limited, resets_at, ai: {used, limit}, tools: {used, limit}, photos: {used, limit, monthly, saved, bought}, voice: {used, limit} in minutes}; limit is None when nothing limits this business."""
+    """{plan, limited, resets_at, ai: {used, limit}, tools: {used, limit}, photos: {used, limit, monthly, saved, bought}, voice: {used, limit, seconds, notes}, the first two in minutes}; limit is None when nothing limits this business."""
     s, plan = _plan(conn, tid)
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
     return {"plan": (s.get("custom") or {}).get("name") or s["plan"], "limited": plan is not None, "resets_at": resets.isoformat(),

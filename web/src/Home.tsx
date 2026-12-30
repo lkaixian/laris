@@ -13,7 +13,7 @@ import type { BentoPreset, BentoTile } from './Bento'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx } from './strings'
-import { Greeting, STANDARD, oceanTiles } from './HomeOcean'
+import { Greeting, ROLE, STANDARD, oceanTiles } from './HomeOcean'
 
 const S = {
   addSupplier: { en: 'Add a supplier', ms: 'Tambah pembekal', zh: '添加供应商', ta: 'சப்ளையரைச் சேர்' },
@@ -70,11 +70,6 @@ const S = {
   noContacts: { en: 'Names appear here once you exchange messages or add them.', ms: 'Nama muncul di sini selepas anda bertukar mesej atau menambahnya.', zh: '互相发过消息或手动添加后，联系人会显示在这里。', ta: 'செய்திகள் பரிமாறியதும் அல்லது சேர்த்ததும் பெயர்கள் இங்கே தெரியும்.' },
 } satisfies Record<string, Text>
 // Contact role from the server, shown in the current language when it is a known one.
-const ROLE: Record<string, Text> = {
-  customer: { en: 'customer', ms: 'pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்' },
-  supplier: { en: 'supplier', ms: 'pembekal', zh: '供应商', ta: 'சப்ளையர்' },
-  contractor: { en: 'contractor', ms: 'kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்' },
-}
 
 interface Dash {
   contacts: { customers: number; suppliers: number; contractors: number }

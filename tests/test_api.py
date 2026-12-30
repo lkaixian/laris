@@ -651,6 +651,10 @@ def test_job_board_flow(env):
     assert tr(e, d, "read").status_code == 200
     assert tr(e, d, "accepted").status_code == 200
     assert tr(e, d, "job_created").status_code == 200
+    new = lambda: e.c.get("/api/dashboard", headers=e.O).json()["new_orders"]
+    assert new() == 1  # first in "Needs you" until somebody starts it, for three days
+    e.sql("update jobs set created_at = now() - interval '4 days' where quote_id=%s", (d,))
+    assert new() == 0
     jobs = e.c.get("/api/jobs", headers=e.S).json()
     j = [x for x in jobs if x["quote_id"] == d][0]
     assert j["status"] == "todo" and j["customer"] and j["summary"] and "cost" not in json.dumps(j).lower()

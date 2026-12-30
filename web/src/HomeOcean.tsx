@@ -13,7 +13,7 @@ export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
   needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_documents: { id: string; doc_no: string | null; total: string | null; party: { name: string } }[]
-  customer_replies: unknown[]; payments_to_check?: number; bills_due?: number
+  customer_replies: unknown[]; new_orders?: number; payments_to_check?: number; bills_due?: number
   waiting_for_info?: { party_id: string; customer: string; text: string }[]
   followups_pending?: number; jobs_overdue?: number | null
   quote_speed?: { median_minutes: number | null; quotes: number; days: number }
@@ -89,8 +89,14 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
   return <a href={href} className="oc-q"><span className="oc-chip" aria-hidden="true"><Icon name={icon} className="size-4" /></span><span><strong>{title}</strong><small>{sub}</small></span></a>
 }
 
+export const ROLE: Record<string, Text> = {
+  customer: { en: 'customer', ms: 'pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்' },
+  supplier: { en: 'supplier', ms: 'pembekal', zh: '供应商', ta: 'சப்ளையர்' },
+  contractor: { en: 'contractor', ms: 'kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்' },
+}
+
 export function Greeting({ d, me }: { d: OceanData; me: Me }) {
-  const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
+  const need = (d.new_orders ?? 0) + d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
   const first = (me.name || '').split(' ')[0]
   const today = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })
   return (
@@ -138,12 +144,13 @@ export function oceanTiles(d: OceanData): BentoTile[] {
   const speedText = speed == null ? '-' : speed < 60 ? `${Math.round(speed)}m` : `${Math.round(speed / 6) / 10}h`
   const contactsTotal = d.contacts.customers + d.contacts.suppliers + d.contacts.contractors
   const checks = [
+    ...(d.new_orders ? [{ n: d.new_orders, label: t({ en: 'New orders', ms: 'Pesanan baharu', zh: '新订单', ta: 'புதிய ஆர்டர்கள்' }), href: '#/jobs' }] : []),
     { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
     { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
     ...(d.payments_to_check ? [{ n: d.payments_to_check, label: t(X.pays), href: '#/receivables' }] : []),
     ...(d.bills_due ? [{ n: d.bills_due, label: t(X.bills), href: '#/bills' }] : []),
     ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
-    ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
+    ...(d.readiness_open == null || !d.jobs.done ? []  /* nothing to measure before the first finished job */  : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
   ]
   return [
     { id: 'today', size: 'XL', title: t(X.needsT), node: (
@@ -205,7 +212,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
         {asked.length === 0 ? <p className="oc-empty">{t(X.none)}</p>
           : <ul className="oc-list">{asked.slice(0, 4).map(a => <li key={a.party_id}><a href={`#/contacts/${a.party_id}`}><strong>{a.customer}</strong><span className="truncate" style={{ maxWidth: '55%' }}>{a.text}</span></a></li>)}</ul>}
         <h2 style={{ marginTop: 14 }}>{t(X.recentC)}</h2>
-        <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{c.role}</span></a></li>)}</ul>
+        <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{t(ROLE[c.role] ?? { en: c.role, ms: c.role })}</span></a></li>)}</ul>
       </section>
     ) },
   ]

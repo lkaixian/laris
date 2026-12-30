@@ -5,8 +5,8 @@ from html import escape
 
 from .sitepage import shell
 
-UPDATED = "28 December 2026"
-UPDATED_MS = "28 Disember 2026"
+UPDATED = "30 December 2026"
+UPDATED_MS = "30 Disember 2026"
 
 
 def _who() -> str:
@@ -75,7 +75,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Billplz (Malaysia)</td><td>Online payments: LARIS plans, and deposits to a business that connects its own Billplz account</td><td>Name, email or phone number, the amount and what the bill is for; payment details you enter with Billplz or your bank</td></tr>
 <tr><td>Stripe</td><td>Payment links made before we moved to Billplz</td><td>Payment details you enter with Stripe</td></tr>
 <tr><td>Google (LARIS Mobile on Android)</td><td>Deliver alerts to the phone, and open the QR code scanner</td><td>An identifier of the app on that phone and the short text of the alert, which names no customer and no amount. The phone itself reads the QR code; Google gets technical details about the phone and how the scanner worked</td></tr>
-<tr><td>Cloudflare</td><td>Secure network access to this service</td><td>Traffic passing to LARIS, including IP addresses</td></tr>
+<tr><td>Cloudflare</td><td>Secure network access to this service. For larisniaga.com also a second copy of the backups</td><td>Traffic passing to LARIS, including IP addresses. The backup copies are encrypted before they leave our server, and Cloudflare does not have the key</td></tr>
 <tr><td>The server that runs this service (for larisniaga.com, a server we run in Malaysia)</td><td>Store the database and its backups</td><td>Stored records</td></tr>
 <tr><td>Self-hosted copies of LARIS that use LARIS Cloud AI</td><td>Their AI requests pass through our service to the AI providers above; we count them and do not store the content</td><td>The content being read</td></tr></table>
 <p>We may also disclose data where the law, a court or a competent authority requires it, to protect rights, safety or property, or in a sale or restructuring of the business, in which case this policy continues to apply to it. We do not sell personal data or share it for advertising.</p>"""),
@@ -255,7 +255,7 @@ def _privacy_ms(host: str) -> str:
         ("Kepada siapa data didedahkan", """<ul><li>Meta (WhatsApp) dan Telegram: menerima dan menghantar mesej.</li>
 <li>ILMU (Malaysia): menukar nota suara kepada teks, membaca mesej, gambar produk dan senarai harga, dan menyediakan draf balasan.</li>
 <li>Penyedia AI yang dipilih perniagaan untuk pembantu terbina dalam (e-mel, telefon dan nombor pengenalan disembunyikan).</li>
-<li>Mailtrap (Amerika Syarikat): menghantar e-mel. Billplz (Malaysia): bayaran dalam talian untuk pelan LARIS dan deposit perniagaan yang menyambung akaunnya sendiri. Stripe: pautan bayaran yang dibuat sebelum kami beralih ke Billplz. Cloudflare: capaian rangkaian selamat.</li>
+<li>Mailtrap (Amerika Syarikat): menghantar e-mel. Billplz (Malaysia): bayaran dalam talian untuk pelan LARIS dan deposit perniagaan yang menyambung akaunnya sendiri. Stripe: pautan bayaran yang dibuat sebelum kami beralih ke Billplz. Cloudflare: capaian rangkaian selamat, dan untuk larisniaga.com juga salinan kedua sandaran, yang disulitkan sebelum meninggalkan pelayan kami; Cloudflare tidak memegang kuncinya.</li>
 <li>Pelayan yang menjalankan perkhidmatan ini (bagi larisniaga.com, pelayan kami di Malaysia).</li>
 <li>Pihak berkuasa atau mahkamah apabila dikehendaki undang-undang.</li></ul>"""),
         ("Pemindahan ke luar Malaysia", """<p>Sesetengah penyedia memproses data di luar Malaysia, termasuk Singapura, Amerika Syarikat dan Eropah. Di bawah seksyen 129 APDP, data boleh dipindahkan dengan persetujuan anda, apabila perlu untuk melaksanakan kontrak atau permintaan anda, atau apabila tempat atau penerima memberi perlindungan yang setara.</p>"""),

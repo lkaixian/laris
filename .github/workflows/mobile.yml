@@ -34,6 +34,30 @@ jobs:
       - run: flutter build apk --debug --target-platform android-arm64
         working-directory: mobile
 
+  # There is no iPhone release yet. This builds the app without a signing key, runs the Swift tests and keeps a picture of the first screen.
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 -b 3.44.1 https://github.com/flutter/flutter "$HOME/flutter" && echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile && flutter build ios --simulator --debug
+        working-directory: mobile
+      - name: tests and first screen
+        working-directory: mobile/ios
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" ../build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$id" my.laris.app && sleep 25
+          xcrun simctl io "$id" screenshot first.png
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$id" -quiet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-first-screen
+          path: mobile/ios/*.png
+
   known-holes:
     runs-on: ubuntu-latest
     timeout-minutes: 5

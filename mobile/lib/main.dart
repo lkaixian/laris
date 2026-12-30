@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -42,7 +43,7 @@ void main() async {
     final p = await PhoneKeys.phone();
     phoneName = p.name;
     Api.phone = p.id;
-    if (p.model.isNotEmpty) Api.agent = 'LARIS-Android (${p.model})';
+    if (p.model.isNotEmpty) Api.agent = '${Platform.isIOS ? 'LARIS-iOS' : 'LARIS-Android'} (${p.model})';
   } on PlatformException catch (_) {} // only a label
   final prefs = await SharedPreferences.getInstance();
   accountLanguage = prefs.getString('language') ?? '';

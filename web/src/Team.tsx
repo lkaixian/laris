@@ -312,7 +312,7 @@ const MIN_PASSWORD = 10 // server rule (docs/api-contract.md, POST /api/me/passw
 export function deviceLabel(ua: string | null): string {
   const u = ua ?? ''
   if (u.startsWith('laris-desktop/')) return t({ en: 'LARIS Desktop app', ms: 'Aplikasi LARIS Desktop', zh: 'LARIS Desktop 应用', ta: 'LARIS Desktop செயலி' })
-  if (u.startsWith('LARIS-Android')) return `LARIS (${/\(([^,)]+)/.exec(u)?.[1] ?? 'Android'})`
+  if (/^LARIS-(Android|iOS)/.test(u)) return `LARIS (${/\(([^,)]+)/.exec(u)?.[1].replace(/^iPhone.*/, 'iPhone') ?? (u.startsWith('LARIS-iOS') ? 'iPhone' : 'Android')})`
   const browser = /Edg(e|A|iOS)?\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox\/|FxiOS/.test(u) ? 'Firefox'
     : /Chrome\/|CriOS/.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : ''
   const os = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iPod/.test(u) ? 'iOS' : /Mac OS X|Macintosh/.test(u) ? 'macOS'

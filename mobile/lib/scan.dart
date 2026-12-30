@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -27,6 +29,7 @@ Future<String?> scanCode() async {
   } on PlatformException catch (e) {
     if (e.code != 'none') return tr('The scanner could not open. Check your connection and try again.', 'Pengimbas tidak dapat dibuka. Semak sambungan anda dan cuba lagi.');
     await PhoneKeys.camera().catchError((_) {});
+    if (Platform.isIOS) return tr('LARIS may not use the camera. Allow it in Settings, then scan again.', 'LARIS tidak dibenarkan menggunakan kamera. Benarkannya dalam Tetapan, kemudian imbas semula.');
     return tr('This phone has no scanner for apps. Point its camera app at the QR code and tap the link that shows.', 'Telefon ini tiada pengimbas untuk aplikasi. Halakan aplikasi kamera pada kod QR dan tekan pautan yang muncul.');
   }
 }

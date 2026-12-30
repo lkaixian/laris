@@ -289,6 +289,8 @@ def test_the_list_says_which_phone_it_is(env):
     code = lambda: e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]  # noqa: E731
     old = Phone(e)
     assert old.pair(code()).status_code == 200 and model() is None, "an app of before this"
+    old.waiting(agent="LARIS-iOS (iPhone17,1, iOS 26.2)")
+    assert model() == "iPhone17,1, iOS 26.2"
     old.waiting(agent="LARIS-Android (Samsung SM-S911B, Android 16)")
     assert model() == "Samsung SM-S911B, Android 16", "an updated app says so without pairing again"
     for odd in ("LARIS-Android (a) (b)", "LARIS-Android (" + "x" * 101 + ")", "LARIS-Android ()", "curl/8"):

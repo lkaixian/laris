@@ -71,8 +71,8 @@ def _fresh(ts: int):
 
 
 def _model(request: Request) -> str | None:
-    """'Samsung SM-S911B, Android 16' from the app's User-Agent. There and not in the body, because servers of before this refuse unknown fields."""
-    m = re.fullmatch(r"LARIS-Android \(([ -'*-~]{1,100})\)", request.headers.get("user-agent", ""))
+    """'Samsung SM-S911B, Android 16' or 'iPhone17,1, iOS 26.2' from the app's User-Agent. There and not in the body, because servers of before this refuse unknown fields."""
+    m = re.fullmatch(r"LARIS-(?:Android|iOS) \(([ -'*-~]{1,100})\)", request.headers.get("user-agent", ""))
     return m and m[1].strip() or None
 
 

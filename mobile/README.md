@@ -55,9 +55,23 @@ A new enquiry, an accepted quote and a payment send a quieter alert to phones th
 
 - Without the Firebase setup above there is no push: keep the app open when signing in.
 - Only English and Malay.
-- Android only, no iPhone version.
+- iPhone: a first version builds, see below. It is not released.
 - Editing quotes, contacts, reports and settings opens in the browser.
 - It needs the internet: nothing is kept on the phone.
+
+## iPhone (first attempt, not released)
+
+The same app. What Android does in `MainActivity.kt`, `ios/Runner/Keys.swift` does with Apple's parts: keys in the Secure Enclave, Face ID, Touch ID or the passcode, a QR scanner of its own (this one does ask for the camera), Apple's photo picker, the app covered in the list of recent apps. GitHub builds it on a Mac and runs `ios/RunnerTests` (`.github/workflows/mobile.yml`, job `iphone`).
+
+What differs: on Android the key itself allows 20 seconds after a fingerprint; here the app keeps Apple's answer for 20 seconds and drops it when it leaves the screen. A jailbreak shows the red warning; there is no developer-options warning.
+
+Still to do before anybody can install it:
+
+1. An Apple Developer account (99 US dollars a year) and its signing certificate. Without it an app only runs in the simulator.
+2. A try on a real iPhone: Face ID, the scanner, signing in through the website and back.
+3. Push: an iOS app in the Firebase project, `GoogleService-Info.plist`, an APNs key, and the iPhone part of `src/fcm.py`. Until then it looks every 3 seconds while it is open.
+4. App Store: privacy labels, a test account for Apple's reviewer, and deleting an account from the app.
+5. The website's `#/scan` page (phone camera to app) knows only Android; the scanner inside the app works.
 
 ## Build
 

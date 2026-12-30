@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +31,9 @@ Future<String?> startConnect(SharedPreferences prefs, String server) async {
   }
 }
 
-String needsLock() => tr('This phone needs a screen lock (PIN, pattern or fingerprint) before it can be used with LARIS.', 'Telefon ini perlu kunci skrin (PIN, corak atau cap jari) sebelum boleh digunakan dengan LARIS.');
+String needsLock() => Platform.isIOS
+    ? tr('This iPhone needs a passcode before it can be used with LARIS.', 'iPhone ini perlu kod laluan sebelum boleh digunakan dengan LARIS.')
+    : tr('This phone needs a screen lock (PIN, pattern or fingerprint) before it can be used with LARIS.', 'Telefon ini perlu kunci skrin (PIN, corak atau cap jari) sebelum boleh digunakan dengan LARIS.');
 
 /// The first screen: which LARIS, then sign in on its website.
 class StartPage extends StatefulWidget {

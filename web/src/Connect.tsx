@@ -32,7 +32,7 @@ export function Connect({ name, org }: { name: string; org: string }) {
   const asked = useFetch<{ enabled: boolean }>('/me/app').data?.enabled !== false  // unknown: say nothing
   const [older, setOlder] = useState(false)  // signed in more than five minutes ago: the password is asked for
   const key = /[?&]key=([0-9a-f]{64})(&|$)/.exec(location.hash)?.[1]
-  if (!key || !/Android/.test(navigator.userAgent)) return (
+  if (!key || !/Android|iPhone/.test(navigator.userAgent)) return (
     <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p>{t(S.start)}</p><p><a className="btn" href="/download/android">{t(S.get)}</a></p></section>)
   if (link) return (
     <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p role="status">{t(S.done)}</p><p><a className="btn btn-primary" href={link}>{t(S.back)}</a></p><p className="text-sm text-muted">{t(S.soon)}</p>
@@ -44,7 +44,7 @@ export function Connect({ name, org }: { name: string; org: string }) {
       <p className="text-sm text-muted">{deviceLabel(navigator.userAgent)} · {location.host}</p>
       <p className="font-semibold">{t(S.only)}</p>
       <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const done = (r: { code: string }) => {
-        const to = `intent://connected?code=${r.code}#Intent;scheme=my.laris.app;package=my.laris.app;end`
+        const to = /iPhone/.test(navigator.userAgent) ? `my.laris.app://connected?code=${r.code}` : `intent://connected?code=${r.code}#Intent;scheme=my.laris.app;package=my.laris.app;end`  // the code is only good for the phone that asked
         setLink(to); location.href = to
       }
         if (older) void proof.run('/me/app/connect', done, { key })

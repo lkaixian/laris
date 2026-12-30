@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from './api'
-import { EndsAfter, FRESH, LimitsFields, READS, ReadsFields, SOURCES, TOOLS } from './aiLimits'
+import { clawAdd, CLAW, CODEX, codexAdd, EndsAfter, FRESH, LimitsFields, READS, ReadsFields, SOURCES, TOOLS } from './aiLimits'
 import type { Limits } from './aiLimits'
 import { useToast } from './Toast'
 import { Async, msg } from './ui'
@@ -121,6 +121,8 @@ export function AiTools({ s }: { s: Keys }) {
     ['Claude', t(S.addr), url, S.claude],
     ['Claude Code', t(S.cmd), `claude mcp add --transport http --scope user laris ${url}`, S.code],
     ['Antigravity', t(S.file), `{ "mcpServers": { "laris": { "serverUrl": "${url}" } } }`, S.anti],
+    ['Codex', t(S.cmd), codexAdd(url), CODEX],
+    ['OpenClaw', t(S.cmd), clawAdd(url), CLAW],
     [t(S.other), t(S.addr), url, S.any]]
   const [, label, text, then] = how[at]
   return (

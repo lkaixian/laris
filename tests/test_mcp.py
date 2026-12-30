@@ -1,7 +1,9 @@
 """The MCP server: a key bound to one staff role, only while the owner's records-reading consent is on, read-only, masked, counted."""
 from support.fixtures import env, pg_url  # noqa: F401
+from src.api import mcp
 from test_roles import role
 
+HINTS = {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
 RPC = {"jsonrpc": "2.0", "id": 1}
 
 
@@ -52,6 +54,9 @@ def test_protocol_basics_and_a_plain_key_is_refused(env):
     assert call(e, k, "ping").json()["result"] == {}
     tools = [t for t in call(e, k, "tools/list").json()["result"]["tools"] if not t["description"].startswith("NOT SWITCHED ON")]
     assert [t["name"] for t in tools] == ["search", "list_products", "price_items"] and all(t["annotations"]["readOnlyHint"] is True for t in tools)
+    for t in mcp.TOOLS + [mcp.LIST]:
+        a = t["annotations"]
+        assert set(a) == HINTS and all(type(v) is bool for v in a.values()) and a["readOnlyHint"] is (t["name"] != "save_document_template"), t["name"]
     assert e.c.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers={"Authorization": f"Bearer {k}"}).status_code == 202
     assert call(e, k, "tools/call", {"name": "drop_everything", "arguments": {}}).json()["error"]["code"] == -32602
     assert call(e, k, "tools/call", {"name": "search", "arguments": {"query": ""}}).json()["error"]["code"] == -32602

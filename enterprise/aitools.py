@@ -286,7 +286,7 @@ class Server:
             lvl = level(conn, t)
             if lvl != OFF:
                 out.append({"name": t, "description": about + (" Needs a yes from the owner each time." if lvl == ASK else ""), "inputSchema": {"type": "object", "properties": spec, "additionalProperties": False, **({} if t in OPTIONAL or not spec else {"required": list(spec)})},
-                            "annotations": {"readOnlyHint": t in LOOK, "destructiveHint": t in ALWAYS_ASK, "openWorldHint": False}})
+                            "annotations": {"readOnlyHint": t in LOOK, "destructiveHint": t in ALWAYS_ASK, "idempotentHint": t in LOOK, "openWorldHint": False}})
         return out
 
     def call(self, tool, given) -> str:

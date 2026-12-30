@@ -67,7 +67,7 @@ const LEGAL: Go[] = ([
   ['/terms', { en: 'Terms of service', ms: 'Terma perkhidmatan', zh: '服务条款', ta: 'சேவை விதிமுறைகள்' }, { en: 'What you agree to when you use LARIS.', ms: 'Apa yang anda persetujui apabila menggunakan LARIS.', zh: '使用 LARIS 时您同意的内容。', ta: 'LARIS ஐப் பயன்படுத்தும்போது நீங்கள் ஏற்பவை.' }],
   ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }, { en: 'How to ask, and what happens after.', ms: 'Cara memintanya, dan apa yang berlaku selepas itu.', zh: '如何提出请求，以及之后会怎样。', ta: 'எப்படிக் கேட்பது, அதன் பிறகு என்ன நடக்கும்.' }],
 ] as Go[]).filter(([h]) => kept(h))
-const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
+const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|codex|openclaw|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
 const LEGAL_WORDS = /privacy|pdpa|terms|personal data|delet|erase|privasi|terma|padam|隐私|条款|删除|个人数据|தனியுரிமை|விதிமுறை|நீக்கு/i
 const FIRST = ['create-an-account', 'first-things-to-set-up', 'approve-send-export-quote', 'get-paid-by-qr']  // the order a new shop does them in
 const APPS = ['desktop', 'android', 'enterprise']

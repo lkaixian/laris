@@ -11,6 +11,7 @@ import { S } from './developers/text'
 import { APIS, errorBody, RECIPES, request } from './developers/api'
 import type { Api, Field } from './developers/api'
 import { FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, PRICE_SERVER, PY, RECEIVER, SEARCH } from './developers/code'
+import { CLAW, clawAdd, CODEX, codexAdd } from './aiLimits'
 import { WORDS } from './templateWords'
 import { SHOP_WORDS } from './shopWords'
 import { OWN } from './own'
@@ -121,12 +122,14 @@ const Overview = () => (<>
 </>)
 
 function Connect({ host }: { host: string }) {
-  const [tool, setTool] = useState<'cc' | 'ag' | 'other'>('cc')
+  const [tool, setTool] = useState<'cc' | 'ag' | 'cx' | 'oc' | 'other'>('cc')
   return (<>
-    <Segments label={t(S.pick)} name="dev-tool" of={[['cc', 'Claude Code'], ['ag', 'Antigravity'], ['other', t(S.other)]]} value={tool} set={setTool} />
+    <Segments label={t(S.pick)} name="dev-tool" of={[['cc', 'Claude Code'], ['ag', 'Antigravity'], ['cx', 'Codex'], ['oc', 'OpenClaw'], ['other', t(S.other)]]} value={tool} set={setTool} />
     {tool === 'cc' ? <><Code name="Claude Code">{`claude mcp add --transport http --scope user \\
   laris ${host}/api/mcp`}</Code><p>{t(S.cc)}</p></>
       : tool === 'ag' ? <><p>{t(S.ag)}</p><Code name="mcp_config.json">{`{ "mcpServers": { "laris": {\n  "serverUrl": "${host}/api/mcp"\n} } }`}</Code></>
+      : tool === 'cx' ? <><Code name="Codex">{codexAdd(`${host}/api/mcp`)}</Code><p>{t(CODEX)}</p></>
+      : tool === 'oc' ? <><Code name="OpenClaw">{clawAdd(`${host}/api/mcp`)}</Code><p>{t(CLAW)}</p></>
         : <><p>{t(S.other1)}</p><Code name="MCP">{`${host}/api/mcp\n\n# without a browser:\nAuthorization: Bearer YOUR_API_KEY`}</Code></>}
   </>)
 }
@@ -268,7 +271,7 @@ const MORE: Page[] = [
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>
   </>) },
   { id: 'plugin', name: S.plugin, lead: S.pluginP, body: ({ host }) => (<>
-    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add larisniaga/laris-plugin\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/larisniaga/laris-plugin\nagy plugin install laris-plugin'}</Code><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
+    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add larisniaga/laris-plugin\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/larisniaga/laris-plugin\nagy plugin install laris-plugin'}</Code><Code name="Codex">{'codex plugin marketplace add larisniaga/laris-plugin\ncodex plugin add laris@laris\ncodex mcp login laris'}</Code><Code name="OpenClaw">{`openclaw plugins install laris --marketplace larisniaga/laris-plugin\n${clawAdd(`${host}/api/mcp`)}`}</Code><p>{t(CLAW)}</p><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
       <p>{t(S.pl1)}</p><p>{t(S.ai1)}</p>
       <h3>{t(S.asks)}</h3><List of={[S.s1, S.s2, S.s3]} />
       <p><a className="btn min-h-11" href="https://github.com/larisniaga/laris-plugin" target="_blank" rel="noreferrer">{t(S.src)}</a></p>

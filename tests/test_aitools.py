@@ -140,4 +140,4 @@ def test_it_speaks_the_protocol(shop):
     assert r[0]["result"]["serverInfo"]["name"] == "laris-server" and r[0]["result"]["protocolVersion"] == "2025-06-18"
     assert [x.get("error", {}).get("code") for x in r[1:]] == [-32700, -32601, None]
     for t in srv.tools():
-        assert t["inputSchema"]["additionalProperties"] is False and t["annotations"]["readOnlyHint"]
+        assert t["inputSchema"]["additionalProperties"] is False and t["annotations"]["readOnlyHint"] and all(type(t["annotations"][h]) is bool for h in ("destructiveHint", "idempotentHint", "openWorldHint"))

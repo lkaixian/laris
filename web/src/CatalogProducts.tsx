@@ -17,14 +17,14 @@ type Pick = { kind: 'all' } | { kind: 'none' } | { kind: 'cat'; name: string }
 
 const S = {
   search: { en: 'Search products', ms: 'Cari produk', zh: '搜索商品', ta: 'தயாரிப்புகளைத் தேடு' },
-  searchHint: { en: 'Name, SKU, label or category', ms: 'Nama, SKU, label atau kategori', zh: '名称、SKU、标签或分类' },
+  searchHint: { en: 'Name, SKU, label or category', ms: 'Nama, SKU, label atau kategori', zh: '名称、SKU、标签或分类', ta: 'பெயர், SKU, லேபிள் அல்லது வகை' },
   all: { en: 'All', ms: 'Semua', zh: '全部', ta: 'அனைத்தும்' },
   none: { en: 'No category', ms: 'Tiada kategori', zh: '未分类', ta: 'வகை இல்லை' },
   newCat: { en: 'New category', ms: 'Kategori baharu', zh: '新分类', ta: 'புதிய வகை' },
   add: { en: 'Add', ms: 'Tambah', zh: '添加', ta: 'சேர்' },
   rename: { en: 'Rename', ms: 'Namakan semula', zh: '重命名', ta: 'மறுபெயரிடு' },
   del: { en: 'Delete category', ms: 'Padam kategori', zh: '删除分类', ta: 'வகையை நீக்கு' },
-  delNote: { en: 'Its products stay in the catalog, without a category.', ms: 'Produknya kekal dalam katalog, tanpa kategori.', zh: '其中的商品会保留在目录中，但不再有分类。' },
+  delNote: { en: 'Its products stay in the catalog, without a category.', ms: 'Produknya kekal dalam katalog, tanpa kategori.', zh: '其中的商品会保留在目录中，但不再有分类。', ta: 'அதன் பொருட்கள் வகை இல்லாமல் பட்டியலிலேயே இருக்கும்.' },
   save: { en: 'Save', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
   cancel: { en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' },
   category: { en: 'Category', ms: 'Kategori', zh: '分类', ta: 'வகை' },
@@ -33,14 +33,14 @@ const S = {
   clear: { en: 'Clear selection', ms: 'Kosongkan pilihan', zh: '取消选择', ta: 'தேர்வை அழி' },
   confirm: { en: 'Confirm', ms: 'Sahkan', zh: '确认', ta: 'உறுதிப்படுத்து' },
   confirmAll: { en: 'Confirm all suggestions', ms: 'Sahkan semua cadangan', zh: '确认全部建议', ta: 'அனைத்து பரிந்துரைகளையும் உறுதிப்படுத்து' },
-  dragHint: { en: 'Tip: drag a product onto a category above to move it.', ms: 'Petua: seret produk ke kategori di atas untuk mengalihkannya.', zh: '提示：把商品拖到上方的分类即可移动。' },
+  dragHint: { en: 'Tip: drag a product onto a category above to move it.', ms: 'Petua: seret produk ke kategori di atas untuk mengalihkannya.', zh: '提示：把商品拖到上方的分类即可移动。', ta: 'குறிப்பு: ஒரு பொருளை நகர்த்த, மேலே உள்ள வகையின் மீது இழுத்து விடவும்.' },
   open: { en: 'Open photo', ms: 'Buka foto', zh: '打开照片', ta: 'படத்தைத் திற' },
   empty: { en: 'No products match.', ms: 'Tiada produk sepadan.', zh: '没有匹配的商品。', ta: 'பொருந்தும் தயாரிப்புகள் இல்லை.' },
-  emptyHint: { en: 'Read a catalog photo and its products appear here.', ms: 'Baca foto katalog dan produknya muncul di sini.', zh: '识别目录照片后，商品会显示在这里。' },
+  emptyHint: { en: 'Read a catalog photo and its products appear here.', ms: 'Baca foto katalog dan produknya muncul di sini.', zh: '识别目录照片后，商品会显示在这里。', ta: 'ஒரு பட்டியல் படத்தைப் படித்தால், அதன் பொருட்கள் இங்கே தோன்றும்.' },
 } satisfies Record<string, Text>
 const sugLine = (s: string, exists: boolean): Text => exists
-  ? { en: `Looks like “${s}”. Put it there?`, ms: `Nampak seperti “${s}”. Letakkan di sana?`, zh: `看起来属于“${s}”。放进去吗？` }
-  : { en: `New category “${s}”? It will be created.`, ms: `Kategori baharu “${s}”? Ia akan dicipta.`, zh: `新分类“${s}”？将会创建。` }
+  ? { en: `Looks like “${s}”. Put it there?`, ms: `Nampak seperti “${s}”. Letakkan di sana?`, zh: `看起来属于“${s}”。放进去吗？`, ta: `“${s}” போல் தெரிகிறது. அங்கே வைக்கவா?` }
+  : { en: `New category “${s}”? It will be created.`, ms: `Kategori baharu “${s}”? Ia akan dicipta.`, zh: `新分类“${s}”？将会创建。`, ta: `புதிய வகை “${s}”? அது உருவாக்கப்படும்.` }
 
 export function CatalogProducts({ canEdit }: { canEdit: boolean }) {
   useLang()

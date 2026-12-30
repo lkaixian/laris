@@ -106,7 +106,7 @@ function AskForm({ onSent }: { onSent: () => void }) {
         <fieldset data-guide="ask-suppliers" className="min-w-0">
           <legend className="mb-1 text-sm font-semibold">{t({ en: 'Which suppliers to ask? (choose at least one)', ms: 'Pembekal mana untuk ditanya? (pilih sekurang-kurangnya satu)', zh: '要询问哪些供应商？（至少选择一位）', ta: 'எந்த சப்ளையர்களிடம் கேட்பது? (குறைந்தது ஒன்றைத் தேர்ந்தெடுக்கவும்)' })}</legend>
           <input type="search" className="input w-full font-normal" value={typed} onChange={e => setTyped(e.target.value)} aria-label={t(S.findSup)} placeholder={t(S.findSup)} />
-          <p className="mt-1 text-sm text-muted" role="status">{t({ en: `${picked.length} selected`, ms: `${picked.length} dipilih`, zh: `已选 ${picked.length} 位` })}
+          <p className="mt-1 text-sm text-muted" role="status">{t({ en: `${picked.length} selected`, ms: `${picked.length} dipilih`, zh: `已选 ${picked.length} 位`, ta: `${picked.length} தேர்ந்தெடுக்கப்பட்டன` })}
             {picked.length > 0 && <> · <button type="button" className="link" onClick={() => setPicked([])}>{t(S.clearSel)}</button></>}</p>
           {picked.length > 0 && <ul className="mt-1 flex flex-wrap gap-1" aria-label={t(S.selected)}>{picked.map(id => <li key={id} className="badge">{nameOf(id)}</li>)}</ul>}
           <Async s={sup} rows={3} empty={!sup.data?.length} emptyText={q ? t(S.noMatch) : t({ en: 'No suppliers yet.', ms: 'Belum ada pembekal.', zh: '还没有供应商。', ta: 'இன்னும் சப்ளையர்கள் இல்லை.' })}>

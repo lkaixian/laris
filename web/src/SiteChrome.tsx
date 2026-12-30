@@ -15,7 +15,7 @@ const C = {
   signIn: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   signOut: { en: 'Sign out', ms: 'Log keluar', zh: '退出登录', ta: 'வெளியேறு' },
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS', ta: 'LARIS ஐத் திற' },
-  account: { en: 'Account menu', ms: 'Menu akaun', zh: '账户菜单' },
+  account: { en: 'Account menu', ms: 'Menu akaun', zh: '账户菜单', ta: 'கணக்கு மெனு' },
   pricing: { en: 'Pricing', ms: 'Harga', zh: '价格', ta: 'விலை' },
   homeL: { en: 'LARIS, home page', ms: 'LARIS, laman utama', zh: 'LARIS，主页', ta: 'LARIS, முகப்புப் பக்கம்' },
   products: { en: 'Our products', ms: 'Produk kami', zh: '我们的产品', ta: 'எங்கள் தயாரிப்புகள்' },

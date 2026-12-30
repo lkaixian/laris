@@ -48,9 +48,9 @@ const U = {
   photos: { en: 'Photo reads', ms: 'Bacaan foto', zh: '照片识别', ta: 'படம் வாசிப்பு' },
   voice: { en: 'Customers’ voice notes', ms: 'Nota suara pelanggan', zh: '客户语音留言', ta: 'வாடிக்கையாளர் குரல் பதிவுகள்' },
   resets: { en: 'Resets on', ms: 'Ditetapkan semula pada', zh: '重置于', ta: 'மீட்டமைவு' },
-  full: { en: 'Used up for this month. A higher plan has a bigger allowance.', ms: 'Telah habis untuk bulan ini. Pelan yang lebih tinggi mempunyai had lebih besar.', zh: '本月额度已用完。更高的套餐额度更大。' },
+  full: { en: 'Used up for this month. A higher plan has a bigger allowance.', ms: 'Telah habis untuk bulan ini. Pelan yang lebih tinggi mempunyai had lebih besar.', zh: '本月额度已用完。更高的套餐额度更大。', ta: 'இந்த மாத அளவு முடிந்துவிட்டது. உயர்ந்த திட்டத்தில் அதிக அளவு உண்டு.' },
   saved: { en: 'saved', ms: 'disimpan', zh: '已保留', ta: 'சேமித்தவை' }, bought: { en: 'bought', ms: 'dibeli', zh: '已购买', ta: 'வாங்கியவை' }, left: { en: 'Left for photos after the monthly number:', ms: 'Baki untuk foto selepas had bulanan:', zh: '每月额度之外的剩余照片次数：', ta: 'மாத எண்ணிக்கைக்குப் பிறகு படங்களுக்கு மீதம்:' },
-  more: { en: 'See plans', ms: 'Lihat pelan', zh: '查看套餐' },
+  more: { en: 'See plans', ms: 'Lihat pelan', zh: '查看套餐', ta: 'திட்டங்களைப் பார்' },
 } satisfies Record<string, Text>
 
 // "1 min 20 s of 500 min, 3 voice notes": to the second, because one short note would still read 0 minutes

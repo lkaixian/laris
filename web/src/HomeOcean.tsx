@@ -152,7 +152,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
     ...(d.payments_to_check ? [{ n: d.payments_to_check, label: t(X.pays), href: '#/receivables' }] : []),
     ...(d.bills_due ? [{ n: d.bills_due, label: t(X.bills), href: '#/bills' }] : []),
     ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
-    ...(d.readiness_open == null || !d.jobs.done ? []  /* nothing to measure before the first finished job */  : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
+    ...(d.readiness_open == null || !d.jobs.done ? []  /* nothing to measure before the first finished job */  : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查', ta: 'JS-SEZ சோதனைகள்' }), href: '#/readiness' }]),
   ]
   return [
     { id: 'today', size: 'XL', title: t(X.needsT), node: (
@@ -161,7 +161,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
         <progress className="h-2 w-full" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
         <ul className="oc-today mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {checks.map(c => <li key={c.href}><a href={c.href} className="flex min-h-11 items-center gap-2 rounded-ui border border-hairline px-3 py-2 text-sm no-underline">
-            <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成' })}</span></a></li>)}
+            <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成', ta: 'முடியவில்லை' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成', ta: 'முடிந்தது' })}</span></a></li>)}
         </ul>
       </section>
     ) },

@@ -40,7 +40,7 @@ export function Promised({ className = 'text-base' }: { className?: string }) {
 export function ContactUs({ subject = 'LARIS', body = '', label, className = 'btn btn-primary min-h-11', wrap = 'inline-grid justify-items-start gap-1' }: { subject?: string; body?: string; label?: Text; className?: string; wrap?: string }) {
   useLang()
   const toast = useToast(), d = useDesk(), wa = d?.whatsapp, bot = d?.telegram && `https://t.me/${d.telegram}?start=support`, first = bot && !body
-  const copy = () => void navigator.clipboard?.writeText(SALES).then(() => toast(t({ en: 'Email address copied', ms: 'Alamat e-mel disalin', zh: '邮箱地址已复制' })))
+  const copy = () => void navigator.clipboard?.writeText(SALES).then(() => toast(t({ en: 'Email address copied', ms: 'Alamat e-mel disalin', zh: '邮箱地址已复制', ta: 'மின்னஞ்சல் முகவரி நகலெடுக்கப்பட்டது' })))
   const mail = `mailto:${SALES}?subject=${encodeURIComponent(subject)}${body && `&body=${encodeURIComponent(body)}`}`, small = 'inline-flex min-h-11 items-center underline'
   return (
     <span className={wrap}>

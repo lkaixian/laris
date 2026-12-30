@@ -64,7 +64,7 @@ Making forms is for the owner. Answers need `manage_contacts`.
 | `DELETE /api/forms/{id}/versions/{number}` | the same list; 409 `live_version` for the one customers see |
 | `DELETE /api/forms/{id}` | the form with its answers and pictures |
 | `POST /api/forms/preview` `{draft}` | `{html}`: the public page drawn from a draft by the same code, for a sandboxed `srcdoc` frame. Product pictures are left as `data-src` for the editor to fill in as the signed-in owner. The parts carry `data-part="top"`, `data-part="contact"` or `data-part="<question id>"`. An unfinished draft is allowed. |
-| `GET /api/forms/{id}/answers?before=<iso>` | `{answers: [{id, at, enquiry_id, name, version, items: [{id, label, type, value, files}]}], more, questions: [{id, label}]}`, newest first, 50 at a time; `value` is text, `files` a list of picture ids |
+| `GET /api/forms/{id}/answers?before=<iso>` | `{answers: [{id, at, enquiry_id, name, version, party_id, customer, ask_same, items: [{id, label, type, value, files}]}], more, questions: [{id, label}]}`, newest first, 50 at a time; `value` is text, `files` a list of picture ids |
 | `GET /api/forms/{id}/export?format=csv\|xlsx\|pdf` | all answers; csv and xlsx one row each, safe to open in a spreadsheet; pdf to read, the newest 4,000 lines |
 | `DELETE /api/forms/answers/{id}` | one answer with its pictures |
 | `GET /api/forms/files/{id}` | a picture (WebP) |
@@ -78,6 +78,18 @@ An answer keeps the words of the questions as they were when it was sent, so a l
 Every change saves itself into the draft within a second, in the business that is signed in. A save point is a copy of the draft to come back to: made by hand with a name, and by itself at every publishing (the same one is used again when nothing changed). At most 50 in a form; the oldest one without a name makes room, one with a name never does. Going back changes the draft only, never what customers see and never an answer.
 
 An answer knows the version it was given in and has an item for every question of that version, empty or not. So a question that is missing among its items **was not asked** (it was added later), which is not the same as **left empty**: the answers page lists it under "Not asked in that version", the spreadsheets write "(not asked)" against an empty cell. Columns go by the id of a question, so a question that got new words stays one column.
+
+## Is this the same person?
+
+A form believes what a visitor types, so it only attaches an answer to a customer who has the same name, phone and email. Anybody else becomes a customer of their own, and when the phone (however it is written, `laris_phone`) or the email is the same, LARIS asks: beside the answer and on the customer's page (`src/api/same_person.py`, `web/src/SamePerson.tsx`). It never joins by itself.
+
+| Call (`manage_contacts`) | Answer |
+|---|---|
+| `GET /api/contacts/{id}/same` | `{id, name, maybe: [{id, name, phone, email, same_phone}], done: [{id, joined, name, at}]}` |
+| `POST /api/contacts/{id}/same` `{other, same}` | `same: true` joins; the answer is about the customer that is left. `false`: never ask about these two again. 409 `no_match` / `both_in_use` |
+| `DELETE /api/contacts/same/{id}` | takes back a join (two customers again, each with what it had; what came in later stays with the kept one) or a "different people" |
+
+Joining moves web enquiries (with their answers) and quotes nobody approved yet, and fills empty fields of the kept customer. A customer with a chat, an approved quote, an order, an invoice or anything else that points at it is always the one that stays; two such customers cannot be joined, so nothing that was issued to a name changes hands. Erasing the kept customer erases what is held for undoing.
 
 ## Against misuse
 

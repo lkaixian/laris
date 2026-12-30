@@ -77,4 +77,4 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
             f'<details class="sc-menu"><summary>Menu</summary><nav class="sc-sheet" aria-label="Pages">{rows}<a class="sc-row sign" href="/#/login">Sign in</a></nav></details></div></header>'
             f'<main id="main">{body}</main>'
             f'<footer><div class="foot"><a href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo-dark.png" alt="LARIS" width="131" height="28"></a>'
-            f'<nav aria-label="Footer">{foot}</nav><p class="small">LARIS by SPARK SURGE · Johor, Malaysia</p></div></footer></html>')
+            f'<nav aria-label="Footer">{foot}</nav><p class="small">LARIS by Solventure Technologies · Johor, Malaysia</p></div></footer></html>')

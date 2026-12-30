@@ -193,6 +193,7 @@ def export_data(c, t, pid: UUID) -> dict:
     forms = c.execute("""select a.at, a.name, a.answers from form_answers a join enquiries e on e.id = a.enquiry_id
                          where e.party_id=%s and a.tenant_id=%s order by a.at limit %s""", (pid, t, CAP)).fetchall()
     return {"party": p, "enquiries": enq, "messages": msgs, "quotes": docs, "replies": replies, "form_answers": forms,
+            "joined_from": [x["other"] for x in c.execute("select other from same_person where keep_id=%s and tenant_id=%s and joined", (pid, t))],
             "truncated": any(len(x) >= CAP for x in (enq, msgs, docs, replies, forms))}
 
 

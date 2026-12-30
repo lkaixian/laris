@@ -1,6 +1,6 @@
 {
   "name": "laris",
-  "owner": { "name": "SPARK SURGE" },
+  "owner": { "name": "Solventure Technologies" },
   "description": "Connect AI coding tools to LARIS",
   "plugins": [
     { "name": "laris", "source": { "source": "github", "repo": "larisniaga/laris-plugin" }, "description": "Search your LARIS records and work out prices with your own price rules" }

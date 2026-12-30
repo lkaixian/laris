@@ -318,7 +318,7 @@ async function mockFetch(method: string, path: string, r: Role, body: unknown, s
   await sleep((contacts ? Number(mockQ('slow')) || 0 : 0) + 120, signal)
   const err = (status: number, error: object) => new Response(JSON.stringify({ error: { request_id: `mock-${status}-7f3a`, ...error } }), { status, headers: { 'X-Request-Id': `mock-${status}-7f3a` } })
   if (method === 'GET' && p === (mockQ('failpath') ?? '/contacts') && mockQ('fail') === '500') return err(500, { code: 'internal', message: 'Internal error' })
-  try { const out = /^\/(forms|inbox\/form-)/.test(p) ? (await import('./builder/mock')).mockForms(method, path, body) : p.startsWith('/license') ? (await import('./mockLicence')).mockLicence(method, p, body, (m, q) => mock(m, q, r, body)) : mock(method, path, r, body); return new Response(out instanceof Blob ? out : JSON.stringify(out), { status: 200 }) }
+  try { const out = /^\/(forms|inbox\/form-|contacts\/([^/]+\/same|same\/[^/]+)$)/.test(p) ? (await import('./builder/mock')).mockForms(method, path, body) : p.startsWith('/license') ? (await import('./mockLicence')).mockLicence(method, p, body, (m, q) => mock(m, q, r, body)) : mock(method, path, r, body); return new Response(out instanceof Blob ? out : JSON.stringify(out), { status: 200 }) }
   catch (e) {
     if (e instanceof ApiError) return err(e.status, { code: e.code, message: e.message, fields: e.fields, details: e.details })
     return err(500, { code: 'internal', message: String(e) })

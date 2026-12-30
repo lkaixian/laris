@@ -211,6 +211,7 @@ export const S = {
   pdf: { en: 'PDF (.pdf)', ms: 'PDF (.pdf)', zh: 'PDF (.pdf)', ta: 'PDF (.pdf)' },
   pdfP: { en: 'To read or print, one answer under the other', ms: 'Untuk dibaca atau dicetak, satu jawapan selepas satu', zh: '便于阅读或打印，逐份排列', ta: 'படிக்க அல்லது அச்சிட, ஒன்றன் கீழ் ஒன்றாக' },
   // answers
+  customer: { en: 'Customer:', ms: 'Pelanggan:', zh: '客户：', ta: 'வாடிக்கையாளர்:' },
   csv: { en: 'CSV (.csv)', ms: 'CSV (.csv)', zh: 'CSV (.csv)', ta: 'CSV (.csv)' },
   noAnswers: { en: 'No answers yet.', ms: 'Belum ada jawapan.', zh: '还没有回复。', ta: 'இன்னும் பதில்கள் இல்லை.' },
   noName: { en: 'No name', ms: 'Tiada nama', zh: '无姓名', ta: 'பெயர் இல்லை' },

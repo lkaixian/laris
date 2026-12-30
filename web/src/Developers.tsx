@@ -260,12 +260,17 @@ const MORE: Page[] = [
   { id: 'ai', name: S.ai, lead: S.p3, body: ({ host }) => (<>
     <Part id="connect" h={S.conn} side={<Connect host={host} />}>
       <p>{t(S.ai1)}</p><p>{t(S.ai2)}</p>
+      <p><a className="btn min-h-11 h-auto" href="#/support/ai-tools">{t(S.aiHelp)}</a></p>
       <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.safe)}</span></p>
     </Part>
     <Part id="tools" h={S.toolsH} side={<><Code name="search">{SEARCH}</Code><Code name={t(S.answer)}>{FOUND}</Code></>}>
       <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)],
         [<C>get_document_template</C>, <C>kind, start_from</C>, t(S.tGet)], [<C>save_document_template</C>, <C>kind, edits | xml</C>, t(S.tSave)]]} />
       <p>{t(S.tTick)}</p>
+    </Part>
+    <Part id="hints" h={S.hintH}>
+      <p>{t(S.hint1)}</p>
+      <DocTable head={[t(S.tool), t(S.hintR), t(S.hintD), t(S.hintI), t(S.hintO)]} rows={[[<C>save_document_template</C>, t(S.hintS), t(S.no), t(S.yes), t(S.no)], [t(S.hintA), t(S.yes), t(S.no), t(S.yes), t(S.no)]]} />
     </Part>
     <Part id="owner" h={S.decide}><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.o1, S.o1p], [S.o2, S.o2p], [S.o3, S.o3p], [S.o4, S.o4p]].map(r => r.map(x => t(x)))} /></Part>
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>

@@ -11,7 +11,7 @@ export interface Draft { title: string; intro: string; thanks: string; button: s
 export interface Summary { id: string; title: string; slug: string; url: string; open: boolean; published: boolean; changed: boolean; answers: number; updated_at: string }
 export interface Design { id: string; name: Text; colors: { background: string; text: string; accent: string } }
 export interface Form extends Omit<Summary, 'title'> { designs: Design[]; version: number | null; updated_at: string; embed: string; qr_svg: string; draft: Draft; keep_days: number | null; day_max: number | null; plan_max: number | null }
-export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; version: number | null; items: { id: string; label: string; type: QType; value: string; files?: string[] }[] }
+export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; version: number | null; party_id?: string | null; customer?: string | null; ask_same?: boolean; items: { id: string; label: string; type: QType; value: string; files?: string[] }[] }
 export const MOST = 40
 
 export const hasOptions = (t: QType) => t === 'choice' || t === 'choices'
@@ -61,6 +61,13 @@ export function change<T>(h: History<T>, now: T, key = '', time = Date.now()): H
 }
 export const undo = <T,>(h: History<T>): History<T> => h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future], key: '', at: 0 } : h
 export const redo = <T,>(h: History<T>): History<T> => h.future.length ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1), key: '', at: 0 } : h
+
+/** Answers of one customer together, where the newest of them stands: one person is one card, also after two customers were joined. */
+export function byCustomer(answers: Answer[]): Answer[][] {
+  const people = new Map<string, Answer[]>()
+  for (const a of answers) { const k = a.party_id || a.id, g = people.get(k); if (g) g.push(a); else people.set(k, [a]) }
+  return [...people.values()]
+}
 
 // ---- autosave: a moment after the last change, one request at a time. What could not be sent is kept until it can be.
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed'

@@ -23,7 +23,7 @@ def test_the_sign_in_page_gets_the_name_of_the_one_business(mine, monkeypatch):
     monkeypatch.setattr(own, "business", lambda: {"name": "Kedai <Ali>", "logo_url": None})
     assert mine.c.get("/api/auth/config").json()["business"]["name"] == "Kedai <Ali>"
     page = mine.c.get("/privacy").text
-    assert "Kedai &lt;Ali&gt;" in page and "SPARK SURGE, a project team" not in page
+    assert "Kedai &lt;Ali&gt;" in page and "a project team in Johor" not in page
     assert "Kedai &lt;Ali&gt;" in mine.c.get("/privacy?lang=ms").text
 
 

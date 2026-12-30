@@ -202,7 +202,7 @@ pub fn install(p: &Places, from: &Path, desktop: bool, say: &Say) -> Result<(), 
     for (name, data) in [
         ("DisplayName", "LARIS desktop".to_string()),
         ("DisplayVersion", crate::VERSION.to_string()),
-        ("Publisher", "SPARK SURGE".to_string()),
+        ("Publisher", "Solventure Technologies".to_string()),
         ("InstallLocation", p.dir.display().to_string()),
         ("DisplayIcon", path.clone()),
         ("UninstallString", format!("\"{path}\" --uninstall")),

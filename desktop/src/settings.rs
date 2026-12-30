@@ -793,7 +793,7 @@ impl App {
                     open(ui.ctx(), feedback_url());
                 }
             });
-            ui.weak(t(("Apache License 2.0. Made by SPARK SURGE.", "Lesen Apache 2.0. Dibuat oleh SPARK SURGE.")));
+            ui.weak(t(("Apache License 2.0. Made by Solventure Technologies.", "Lesen Apache 2.0. Dibuat oleh Solventure Technologies.")));
         }
     }
 }

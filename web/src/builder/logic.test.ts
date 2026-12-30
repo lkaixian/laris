@@ -1,8 +1,8 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { crossed, autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion, dropAt } from './logic.ts'
-import type { Draft } from './logic.ts'
+import { byCustomer, crossed, autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion, dropAt } from './logic.ts'
+import type { Answer, Draft } from './logic.ts'
 
 test('typing in one box is one undo step; redo brings it back', () => {
   let h = start('')
@@ -80,6 +80,11 @@ test('a smallest number above the largest is not ready to publish', () => {
   assert.equal(crossed({ ...q, min: 5, max: 1 }), true)
   assert.equal(crossed({ ...q, min: 0, max: 0 }), false)
   assert.equal(crossed({ ...q, min: 5 }), false)
+})
+
+test('answers of one customer stand together, where the newest of them was', () => {
+  const a = (id: string, party_id: string | null) => ({ id, party_id }) as Answer
+  assert.deepEqual(byCustomer([a('1', 'p'), a('2', null), a('3', 'q'), a('4', 'p'), a('5', null)]).map(g => g.map(x => x.id)), [['1', '4'], ['2'], ['3'], ['5']])
 })
 
 test('a dragged question lands where its middle is', () => {

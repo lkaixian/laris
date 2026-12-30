@@ -17,9 +17,17 @@ add('f2', { ...base, title: 'SAMPLE Feedback', to_enquiry: false, questions: [qu
 
 const PICTURE = '../../../brand/laris-mark.png'  // /api/forms/files/<this> is a picture that the mock dev server does have
 let answers: (Answer & { form: string })[] = [
-  { form: 'f1', id: 'a1', at: stamp(2), enquiry_id: 'form-1', version: 1, name: 'SAMPLE Aina', items: [{ id: '', label: 'What size?', type: 'size', value: '3 x 1 m' }, { id: '', label: 'Material?', type: 'choice', value: 'Vinyl' }, { id: '', label: 'A picture of what you want', type: 'photo', value: '', files: [PICTURE] }] },
+  { form: 'f1', id: 'a1', at: stamp(2), enquiry_id: 'form-1', version: 1, name: 'SAMPLE Aina', party_id: 'w1', customer: 'SAMPLE Aina', ask_same: true, items: [{ id: '', label: 'What size?', type: 'size', value: '3 x 1 m' }, { id: '', label: 'Material?', type: 'choice', value: 'Vinyl' }, { id: '', label: 'A picture of what you want', type: 'photo', value: '', files: [PICTURE] }] },
   { form: 'f1', id: 'a2', at: stamp(30), enquiry_id: 'form-2', version: 1, name: 'SAMPLE Kumar', items: [{ id: '', label: 'What size?', type: 'size', value: '6 x 4 ft' }, { id: '', label: 'Material?', type: 'choice', value: '' }] },
+  { form: 'f1', id: 'a3', at: stamp(31), enquiry_id: 'form-3', version: 1, name: 'SAMPLE AINA', party_id: 'w2', customer: 'SAMPLE AINA', ask_same: true, items: [{ id: '', label: 'What size?', type: 'size', value: '2 x 1 m' }] },
 ]
+/** /contacts/<id>/same for the two SAMPLE Ainas: joined, they are one customer. */
+function same(method: string, p: string): unknown {
+  const ours = p.includes('/w1/') || p.includes('/w2/') || p.endsWith('/same/s1'), b = answers.find(a => a.id === 'a3')
+  if (b && ours && method !== 'GET') Object.assign(b, method === 'POST' ? { party_id: 'w1', customer: 'SAMPLE Aina' } : { party_id: 'w2', customer: 'SAMPLE AINA' })
+  const joined = b?.party_id === 'w1', me = p.includes('/w2/') && !joined ? 'w2' : 'w1', other = me === 'w1' ? { id: 'w2', name: 'SAMPLE AINA' } : { id: 'w1', name: 'SAMPLE Aina' }
+  return { id: ours ? me : p.split('/')[2], name: '', maybe: !ours || joined || !b ? [] : [{ ...other, phone: '012-345 6789', email: null, same_phone: true }], done: ours && joined ? [{ id: 's1', joined: true, name: 'SAMPLE AINA' }] : [] }
+}
 
 const changed = (h: Held) => h.published !== JSON.stringify(h.draft)
 const summary = (id: string) => {
@@ -42,6 +50,7 @@ function page(d: Draft) {
 
 let seq = 2
 export function mockForms(method: string, path: string, body: unknown): unknown {
+  if (path.startsWith('/contacts/')) return same(method, path)
   const [p, q = ''] = path.split('?')
   const b = body as { draft: Draft; open: boolean }
   if (p.startsWith('/inbox/')) return { doc_id: 'd1' }

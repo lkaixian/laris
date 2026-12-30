@@ -11,7 +11,7 @@ UPDATED_MS = "31 Disember 2026"
 
 def _who() -> str:
     """Who runs this installation (env OPERATOR_NAME, for self-hosted copies)."""
-    return escape(os.environ.get("OPERATOR_NAME", "").strip() or "SPARK SURGE, a project team in Johor, Malaysia")
+    return escape(os.environ.get("OPERATOR_NAME", "").strip() or "Solventure Technologies (formerly SPARK SURGE), a project team in Johor, Malaysia")
 
 
 def _mail() -> str:

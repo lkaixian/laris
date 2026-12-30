@@ -20,7 +20,7 @@ const C = {
   homeL: { en: 'LARIS, home page', ms: 'LARIS, laman utama', zh: 'LARIS，主页', ta: 'LARIS, முகப்புப் பக்கம்' },
   products: { en: 'Our products', ms: 'Produk kami', zh: '我们的产品', ta: 'எங்கள் தயாரிப்புகள்' },
   langL: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
-  foot: { en: 'LARIS by SPARK SURGE', ms: 'LARIS oleh SPARK SURGE', zh: 'LARIS · SPARK SURGE 团队' },
+  foot: { en: 'LARIS by Solventure Technologies', ms: 'LARIS oleh Solventure Technologies', zh: 'LARIS · Solventure Technologies' },
   status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
 }
 

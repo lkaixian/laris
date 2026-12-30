@@ -155,7 +155,7 @@ jobs:
           $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
           sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
           sudo cat "$U"/*.sql.gz.enc | head -c 8 | grep -q Salted__
-          docker run -d --name s3 --network laris_default rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
+          docker run -d --name s3 --network laris_edge rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
           docker exec s3 mkdir -p /data/shop; sleep 2
           OFFSITE_ENDPOINT=http://s3:9000 OFFSITE_BUCKET=shop OFFSITE_KEY_ID=ciid OFFSITE_SECRET=cisecretcisecret $L places add s3 "My bucket" --what records
           $L places change "My bucket" --move first
@@ -170,7 +170,7 @@ jobs:
           $L places remove "My bucket"; ! grep -q s31 backup-config/rclone.conf; docker rm -f s3
           test "$(stat -c %U backup-config/places.json)" = "$(id -un)"
           # LARIS Cloud: this LARIS plays our server, a Versity S3 gateway the storage behind it, which checks every signed link itself
-          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_default -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
+          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_edge -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
           sleep 4; [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7070/cloud)" = 403 ] || { docker logs gw; exit 1; }  # it refuses who has no signature
           cp .env "$RUNNER_TEMP/env"
           sed -i '/^LARIS_CLOUD/d' .env

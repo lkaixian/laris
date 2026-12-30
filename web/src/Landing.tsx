@@ -177,7 +177,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
               </div>
               <ul className="lp-rise mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/80" style={{ '--d': 4 } as CSSProperties}>
                 {S.chips.map(c => <li key={c.en} className="flex items-center gap-1.5"><Icon name="check" className="size-4 text-[#3ee08f]" />{t(c)}</li>)}
-                <li><a href="/status" role="status" className="flex items-center gap-1.5 text-white/80 underline-offset-4 hover:underline">
+                <li role="status"><a href="/status" className="flex items-center gap-1.5 text-white/80 underline-offset-4 hover:underline">
                   <span aria-hidden className={`size-2 rounded-full ${up ? 'bg-[#3ee08f]' : up === false ? 'bg-[#f5a524]' : 'bg-white/40'}`} />
                   {up === undefined ? t(S.statusWait) : up ? t(S.statusUp) : t(S.statusDown)}
                 </a></li>

@@ -78,6 +78,7 @@
 }
 
 @layer base {
+  .grid:not(.grid-flow-col) { grid-template-columns: minmax(0, 1fr); }  /* one column is as wide as its place, never as its longest word (long Tamil words pushed pages wider than a phone); any grid-cols-* wins over this */
   body { @apply bg-bg text-ink font-sans text-base;
     background-image: radial-gradient(55% 45% at 8% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
                       radial-gradient(45% 40% at 100% 30%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),

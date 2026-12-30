@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
+from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, page_words, pipeline, scheduler, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -507,18 +507,24 @@ def status_stop(request: Request, tasks: BackgroundTasks, email: str = Form(""))
     return RedirectResponse("/status/notify/stop?done=1", status_code=303)
 
 
+def _said(request: Request, html: str, os_: str = "", code: int = 200) -> HTMLResponse:
+    """A download page in the visitor's language (src/page_words.py)."""
+    return HTMLResponse(page_words.say(html, page_words.pick(request), chosen=request.query_params.get("lang") in page_words.LANGS, os_=os_), status_code=code,
+                        headers={"Cache-Control": "no-cache", "Vary": "User-Agent, Accept-Language"})
+
+
 @app.get("/download", response_class=HTMLResponse)
 def public_download(request: Request, os: str = "", sent: str = ""):
     """The one button is for the visitor's own system (from the browser's User-Agent); ?os= shows another one."""
     mine = os if os in downloadpage.NAMES else downloadpage.os_of(request.headers.get("user-agent", ""))
     note = "Almost done: open the email we just sent and press the button in it. Nothing there after a few minutes? Look in spam." if sent else ""
-    return HTMLResponse(downloadpage.render(os_=mine, note=note), headers={"Cache-Control": "no-cache", "Vary": "User-Agent"})
+    return _said(request, downloadpage.render(os_=mine, note=note), os if os in downloadpage.NAMES else "")
 
 
 @app.post("/download/notify", response_class=HTMLResponse)
 def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
     """Join the Mac waiting list. The answer is the same for a new and a known address."""
-    again = lambda why, code: HTMLResponse(downloadpage.render(os_="mac", bad=why, email=email[:254]), status_code=code)  # noqa: E731
+    again = lambda why, code: _said(request, downloadpage.render(os_="mac", bad=why, email=email[:254]), "mac", code)  # noqa: E731
     if not download_notify.on():
         raise StarletteHTTPException(404, "Not Found")
     to = download_notify.clean(email)
@@ -529,7 +535,8 @@ def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")
         return again("Too many tries. Wait an hour, then try again.", 429)
     if hit(f"dl-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to)):
         tasks.add_task(request.app.state.svc.mail, to, *mailer.mac_confirm_mail(url), category="download")
-    return RedirectResponse("/download?os=mac&sent=1", status_code=303)
+    lang = request.query_params.get("lang", "")  # only when it was chosen by hand
+    return RedirectResponse("/download?os=mac&sent=1" + (f"&lang={lang}" if lang in page_words.LANGS else ""), status_code=303)
 
 
 @app.get("/download/notify/{token}", response_class=HTMLResponse)
@@ -578,8 +585,7 @@ def two_step_stop(token: str):
 @app.get("/download/android", response_class=HTMLResponse)
 def android_download(request: Request):
     url = f"{mailer.base_url() or str(request.base_url).rstrip('/')}/download/android"
-    return HTMLResponse(downloadpage.android_page(downloadpage.os_of(request.headers.get("user-agent", "")), url, bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())),
-                        headers={"Cache-Control": "no-cache", "Vary": "User-Agent"})
+    return _said(request, downloadpage.android_page(downloadpage.os_of(request.headers.get("user-agent", "")), url, bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())))
 
 
 @app.get("/download/android/{name}")

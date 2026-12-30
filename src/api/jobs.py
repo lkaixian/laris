@@ -70,7 +70,7 @@ def fetch(ctx: Ctx, where: str = "", params: dict | None = None, order: str = "j
 
 @r.get("/jobs")
 def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_length=36), overdue: bool = False,
-         due_before: date | None = None, limit: int = Query(200, ge=1, le=500), ctx: Ctx = Depends(read_ctx)):
+         due_before: date | None = None, limit: int | None = Query(None, ge=1, le=500), ctx: Ctx = Depends(read_ctx)):
     """Job board. Filters: status, assignee (a user id or 'me'), overdue=1, due_before=YYYY-MM-DD (jobs with a due date only)."""
     who = None
     if assignee:
@@ -81,8 +81,8 @@ def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_le
     where = ["(%(s)s::text is null or j.status = %(s)s)", "(%(a)s::uuid is null or j.assignee_id = %(a)s)",
              "(%(b)s::date is null or j.due_on < %(b)s)", "(not %(o)s or (j.due_on < %(today)s and j.status <> 'done'))"]
     rows = fetch(ctx, "and " + " and ".join(where), {"s": status, "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()},
-                            order="(j.status = 'done'), j.created_at desc, j.id", limit=limit)  # unfinished ones first: an old open job must not fall off the end
-    if status is None and len(rows) == limit and rows[-1]["status"] != "done":  # open work fills the list: still show what was finished lately
+                            order="(j.status = 'done'), j.created_at desc, j.id", limit=limit or 200)  # unfinished ones first: an old open job must not fall off the end
+    if limit is None and status is None and len(rows) == 200 and rows[-1]["status"] != "done":  # open work fills the board: still show what was finished lately
         rows += fetch(ctx, "and " + " and ".join(where), {"s": "done", "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()}, limit=50)
     return reply(ctx, rows)
 

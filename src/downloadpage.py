@@ -187,7 +187,7 @@ def _files(rels) -> tuple[dict | None, list]:
              if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/")])
 
 
-CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
+CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:.6rem 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
 main p a.get{text-align:center;color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
 button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
 .hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}

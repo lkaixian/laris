@@ -170,7 +170,7 @@ export function ReportsView() {
 
           <section className="rep-sec" aria-labelledby="rep-k">
             <h2 className="rep-h2" id="rep-k">{t(S.kpis)}</h2>
-            <div className="rep-tw"><table className="rep-table">
+            <div className="rep-tw" role="region" tabIndex={0} aria-labelledby="rep-k"><table className="rep-table">
               <thead><tr><th scope="col">{t(S.metric)}</th><th scope="col" className="num">{t(S.target)}</th><th scope="col" className="num">{t(S.actual)}</th><th scope="col" className="num">{t(S.variance)}</th><th scope="col">{t(S.status)}</th></tr></thead>
               <tbody>{d.kpis.map(k => <tr key={k.key}>
                 <th scope="row">{tk(k.key)}</th><td className="num">{fmt(k.key, k.target)}</td><td className="num"><b>{fmt(k.key, k.actual)}</b></td>
@@ -181,7 +181,7 @@ export function ReportsView() {
 
           <section className="rep-sec" aria-labelledby="rep-o">
             <h2 className="rep-h2" id="rep-o">{t(S.ops)}</h2>
-            <div className="rep-tw"><table className="rep-table">
+            <div className="rep-tw" role="region" tabIndex={0} aria-labelledby="rep-o"><table className="rep-table">
               <thead><tr><th scope="col">{t(S.measure)}</th><th scope="col" className="num">{t(S.now)}</th><th scope="col" className="num">{t(S.before)}</th><th scope="col" className="num">{t(S.chg)}</th></tr></thead>
               <tbody>
                 <tr><th scope="row">{t(S.sales)}</th><td className="num">{rm(o.sales)}</td><td className="num">{rm(o.sales_prev)}</td><td className="num">{chg(o.sales, o.sales_prev)}</td></tr>

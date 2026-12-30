@@ -61,6 +61,8 @@ def _req(ctx: Ctx, rid: UUID) -> dict:
 @r.post("/chain/{doc_id}/shipping-requests", status_code=201)
 def create(doc_id: UUID, body: RequestIn, ctx: Ctx = Depends(write_ctx)):
     ig._po(ctx, doc_id)  # an overseas PO of this business, and manage_contacts + view_costs
+    if not mailer.base_url():  # the email to each company is only a link
+        raise ApiError(409, "public_url_missing", "The server has no public address configured (APP_PUBLIC_URL), so it cannot build the link.")
     throttle(f"shipreq:{ctx.tenant_id}", 20, 86400, "Too many quote requests today.")
     ids = list(dict.fromkeys(body.company_ids))
     comps = {c["id"]: c for c in ctx.conn.execute("select shipping_directory() as d").fetchone()["d"]}

@@ -54,7 +54,7 @@ A new enquiry, an accepted quote and a payment send a quieter alert to phones th
 ## What it does not do yet
 
 - Without the Firebase setup above there is no push: keep the app open when signing in.
-- Only English and Malay.
+- English, Malay, Chinese and Tamil; the Chinese and Tamil texts are not reviewed by native speakers. The date picker is in English.
 - iPhone: a first version builds, see below. It is not released.
 - Editing quotes, contacts, reports and settings opens in the browser.
 - It needs the internet: nothing is kept on the phone.

@@ -544,6 +544,7 @@ the customer has not paid more than they owe, so no money goes back; leave out h
 {} passkeys is the most. Remove one first.	{} kunci laluan ialah paling banyak. Buang satu dahulu.	最多 {} 个通行密钥。请先移除一个。	அதிகபட்சம் {} பாஸ்கீகள். முதலில் ஒன்றை நீக்குங்கள்.
 {}: the same row is listed twice	{}: baris yang sama disenaraikan dua kali	{}：同一行重复列出	{}: ஒரே வரி இருமுறை பட்டியலிடப்பட்டுள்ளது
 {}; try again, or key the products in by hand	{}; cuba lagi, atau masukkan produk sendiri	{}；请再试，或手动输入产品	{}; மீண்டும் முயலுங்கள், அல்லது பொருட்களை நீங்களே உள்ளிடுங்கள்
+Something you typed cannot be saved. Take out unusual characters or very large numbers and try again.	Sesuatu yang anda taip tidak dapat disimpan. Buang aksara luar biasa atau nombor yang terlalu besar dan cuba lagi.	您输入的某些内容无法保存。请删除特殊字符或过大的数字后重试。	நீங்கள் தட்டச்சு செய்த ஒன்றைச் சேமிக்க முடியவில்லை. வழக்கத்திற்கு மாறான எழுத்துகளையோ மிகப் பெரிய எண்களையோ நீக்கிவிட்டு மீண்டும் முயலுங்கள்.
 That conflicts with something that already exists.	Ia bercanggah dengan sesuatu yang sudah ada.	与已有内容冲突。	அது ஏற்கனவே உள்ள ஒன்றுடன் முரண்படுகிறது.
 the change conflicts with existing data	perubahan itu bercanggah dengan data sedia ada	更改与现有数据冲突	மாற்றம் ஏற்கனவே உள்ள தரவுடன் முரண்படுகிறது
 The database is not reachable. Try again in a moment.	Pangkalan data tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接数据库。请稍后再试。	தரவுத்தளத்தை அடைய முடியவில்லை. சிறிது நேரத்தில் மீண்டும் முயலுங்கள்.

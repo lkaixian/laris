@@ -772,7 +772,8 @@ fn not_sent(v: &Value) -> Option<String> {
 /// The chat to open when the server answers with a message for the shop's own WhatsApp: {phone, text}. Same number rule as web/src/shopLogic.ts.
 fn whatsapp(v: &Value) -> Option<String> {
     let digits: String = v["phone"].as_str()?.chars().filter(char::is_ascii_digit).collect();
-    let number = digits.strip_prefix('0').map_or(digits.clone(), |rest| format!("60{rest}"));
+    let digits = digits.strip_prefix("00").unwrap_or(&digits);
+    let number = digits.strip_prefix("600").or(digits.strip_prefix('0')).map_or(digits.to_string(), |rest| format!("60{rest}"));
     Some(format!("https://wa.me/{number}?text={}", api::encode(v["text"].as_str()?)))
 }
 
@@ -3029,6 +3030,7 @@ mod tests {
         assert!(not_sent(&json!({"status": "sent", "detail": null, "channel": "email"})).is_none());
         assert!(not_sent(&json!({"id": "1", "status": "failed"})).is_none(), "a record with a status is not a sending");
         assert_eq!(whatsapp(&json!({"phone": "012-345 6789", "text": "Hi & bye"})).unwrap(), "https://wa.me/60123456789?text=Hi%20%26%20bye");
+        for n in ["+60 12-345 6789", "+60 (0)12-345 6789", "0060 12-345 6789"] { assert!(whatsapp(&json!({"phone": n, "text": "x"})).unwrap().contains("/60123456789?")) }
         assert!(whatsapp(&json!({"phone": "012"})).is_none());
     }
 

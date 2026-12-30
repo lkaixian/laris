@@ -78,7 +78,7 @@ def put_outcome(rid: UUID, body: Outcome, ctx: Ctx = Depends(write_ctx)):
         tok = secrets.token_urlsafe(24)
         ctx.conn.execute("""insert into shipment_reviews(tenant_id, shipment_id, company_id, rating, body, reply_token_hash, reply_expires_at) values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 day')""",
                          (ctx.tenant_id, s["id"], s["company_id"], body.rating, body.review, auth.token_hash(tok), REPLY_DAYS))
-        if not excluded and d.get("contact_email"):
+        if not excluded and d.get("contact_email") and mailer.base_url():
             link = (d["contact_email"], f"{mailer.base_url()}/#/shipping/reply/{tok}")
     audit(ctx, "shipments", s["id"], "shipment outcome recorded" + (" (excluded: same email domain)" if excluded else ""))
     if link:

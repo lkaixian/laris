@@ -87,6 +87,8 @@ def test_unknown_routes_json_404_and_405(tmp_path):
     r = c.post("/api/only-get")
     assert r.status_code == 405 and r.json()["error"]["code"] == "http_error"
     assert c.get("/some/page").text == "<html>app</html>"
+    for u in ("/.env", "/.git/config", "/backup.sql", "/old/chunk.js"):
+        assert c.get(u).status_code == 404, u
     assert TestClient(app).post("/api/nope", content=b"{}").json()["error"]["code"] == "not_found"  # the real app
 
 
@@ -155,3 +157,21 @@ def test_access_log_masks_the_public_quote_token():
                             ("1.2.3.4:5", "POST", "/api/public/quote/AbC123secretToken/accept", "1.1", 200), None)
     logsetup.MaskQuery().filter(rec)
     assert "secretToken" not in rec.getMessage() and "/api/public/quote/***/accept" in rec.getMessage()
+
+
+def test_robots_and_security_txt(monkeypatch):
+    c = TestClient(app)
+    monkeypatch.delenv("PRIVACY_EMAIL", raising=False)
+    assert c.get("/robots.txt").text.endswith("Disallow: /api/\n") and c.get("/.well-known/security.txt").status_code == 404
+    monkeypatch.setenv("PRIVACY_EMAIL", "team@laris.test")
+    assert c.get("/.well-known/security.txt").text.startswith("Contact: mailto:team@laris.test\nExpires: 20")
+
+
+def test_an_own_server_does_not_share_our_card(monkeypatch, tmp_path):
+    (tmp_path / "index.html").write_text('<html lang="en"><head><title>LARIS</title>\n<meta name="description" content="x" />\n<meta property="og:image" content="https://larisniaga.com/a.jpg" />\n<meta name="viewport" content="w" /></head></html>')
+    monkeypatch.setattr("src.app.DIST", tmp_path)
+    c = TestClient(SPA(directory=tmp_path, html=True))
+    assert "og:image" in c.get("/").text
+    monkeypatch.setattr("src.own.own", lambda: True)
+    t = c.get("/").text
+    assert "data-own" in t and "viewport" in t and "og:" not in t and "description" not in t

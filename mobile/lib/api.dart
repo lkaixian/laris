@@ -62,7 +62,7 @@ class Api {
   /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
   Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
     q.followRedirects = false;
-    q.headers.addAll({'User-Agent': agent, 'Accept-Language': tr('en', 'ms'), if (token != null) 'Authorization': 'Bearer $token'});
+    q.headers.addAll({'User-Agent': agent, 'Accept-Language': tr('en', 'ms', 'zh', 'ta'), if (token != null) 'Authorization': 'Bearer $token'});
     return http.Response.fromStream(await _line.send(q));
   }
 
@@ -135,7 +135,7 @@ class Api {
   Future<Map<String, dynamic>> _signed(String what, String title, String subtitle) async {
     final ts = _ts;
     final sig = await PhoneKeys.signApproval(server, '$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true);
-    if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.')); // the server would blame the phone's clock
+    if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.', '用时太久了，请再试一次。', 'அதிக நேரம் ஆனது. மீண்டும் முயலவும்.')); // the server would blame the phone's clock
     return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': sig});
   }
 

@@ -111,14 +111,14 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
         const isOpen = !!open[g], pid = `pg-${g.replace(/\W+/g, '-')}`
         return (
         <section key={g} className="border-t border-hairline" aria-label={permGroup(g)} data-guide={g === POWERS ? 'rl-powers' : undefined}>
-          <div className="flex items-center justify-between gap-2 bg-surface-2 px-3 py-1">
-            <button type="button" className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={isOpen} aria-controls={pid} onClick={() => setOpen({ ...open, [g]: !isOpen })}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 bg-surface-2 px-3 py-1">
+            <button type="button" className="flex min-h-11 min-w-0 flex-auto items-center gap-2 text-left" aria-expanded={isOpen} aria-controls={pid} onClick={() => setOpen({ ...open, [g]: !isOpen })}>
               <Icon name={isOpen ? 'down' : 'right'} className="size-4 shrink-0 text-muted" />
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">{g === POWERS && <Icon name="key" className="size-4" />}{permGroup(g)}</h3>
               <span className="whitespace-nowrap text-xs text-muted tabular-nums">{on} / {items.length}</span>
               {edited && <span className="badge">{t(S.changed)}</span>}
             </button>
-            {!readOnly && <span className="flex gap-1">
+            {!readOnly && <span className="ml-auto flex gap-1">
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => setGroup(g, true)}>{t(S.allow)}<span className="sr-only"> {permGroup(g)}</span></button>
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => setGroup(g, false)}>{t(S.clear)}<span className="sr-only"> {permGroup(g)}</span></button>
             </span>}
@@ -143,7 +143,7 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
           <p className="p-3 text-sm">{t(S.ownerHow)} <a className="link" href="#/team">{t({ en: 'Open Team', ms: 'Buka Pasukan', zh: '打开团队', ta: 'குழுவைத் திற' })}</a></p>
         </div>}
       </section>
-      <div className="sticky bottom-0 z-10 grid gap-2 rounded-b-card border-t border-line bg-surface p-3 max-sm:pr-28">
+      <div className="sticky bottom-0 z-10 grid gap-2 rounded-b-card border-t border-line bg-[var(--surface-solid)] p-3 max-sm:pr-28">
         {formErr && <p role="alert" className="text-sm text-warn">{formErr}</p>}
         <ActionError err={a.err} onRetry={save} label={t({ en: 'Try saving again', ms: 'Cuba simpan lagi', zh: '重新保存', ta: 'மீண்டும் சேமிக்க முயற்சிக்கவும்' })} />
         <div className="flex flex-wrap items-center gap-2">

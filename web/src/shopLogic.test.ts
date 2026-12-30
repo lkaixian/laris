@@ -41,6 +41,7 @@ test('moving, addresses, phone numbers and starter texts', () => {
   assert.equal(cleanSlug('Ali Printing@gmail.com'), 'ali-printing')
   assert.deepEqual(['', 'ali-printing', 'ab', 'a--'].map(slugOk), [true, true, false, false])
   assert.equal(waNumber('012-345 6789'), '60123456789')
-  assert.equal(waNumber('+60 12-345 6789'), '60123456789')
+  for (const n of ['+60 12-345 6789', '+60 (0)12-345 6789', '0060 12-345 6789', '60123456789']) assert.equal(waNumber(n), '60123456789')
+  assert.equal(waNumber('+65 8123 4567'), '6581234567')
   assert.deepEqual(inLanguage([{ type: 'heading', text: { en: 'About us', ms: 'Tentang kami' } }, { items: [{ q: '' }] }], x => x.ms), [{ type: 'heading', text: 'Tentang kami' }, { items: [{ q: '' }] }])
 })

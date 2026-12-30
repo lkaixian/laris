@@ -797,7 +797,7 @@ function AppShell() {
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
   // Public homepage: #/welcome, and the bare address for a visitor who is not signed in.
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
-  if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
+  if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} onDone={() => { location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
     const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }
     if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />

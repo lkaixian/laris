@@ -265,7 +265,7 @@ function homeTiles(d: Dash, owner: boolean): BentoTile[] {
         <TileHead title={t(S.latest)} link={{ href: '#/tracker', label: t(S.openTracker) }} />
         {d.recent_documents.length === 0 ? <EmptyState title={t(S.noDocs)} hint={t(S.noDocsHint)} action={can('upload_documents') ? { label: t(S.uploadAQuote), href: '#/tracker/upload' } : undefined} /> : (
           <ul className="divide-y divide-hairline">
-            {d.recent_documents.map(x => (
+            {d.recent_documents.slice(0, 5).map(x => (
               <li key={x.id}><a className="doc-row group" href={`#/doc/${x.id}`}>
                 <span className="min-w-0">
                   <span className={`block truncate ${rowLink}`}>{x.doc_no ?? t(S.noDocNo)}</span>

@@ -170,7 +170,7 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
            "recent_contacts": c.execute(
                """select p.id, p.name, p.role::text as role, max(d.created_at) as last_activity from parties p
                   join documents d on d.party_id = p.id where p.tenant_id=%s group by p.id order by last_activity desc limit 5""", (t,)).fetchall(),
-           "recent_documents": [summary(ctx, d) for d in c.execute(SUMMARY + " where d.tenant_id=%s order by d.created_at desc limit 5", (t,)).fetchall()]}
+           "recent_documents": [summary(ctx, d) for d in c.execute(SUMMARY + " where d.tenant_id=%s order by d.created_at desc limit 8", (t,)).fetchall()]}
     # customers who answered a sent quote: the owner still records accept or decline
     out["customer_replies"] = [{**x, "kind": pipeline.classify_reply(x["text"])} for x in c.execute(
         """select m.document_id, d.doc_no, p.name as customer, left(m.body, 200) as text, m.created_at as at

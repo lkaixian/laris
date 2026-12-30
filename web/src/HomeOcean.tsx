@@ -112,14 +112,15 @@ export function Greeting({ d, me }: { d: OceanData; me: Me }) {
 
 function Recent({ d }: { d: OceanData }) {
   const [range, setRange] = useState(6)
-  const docs = d.recent_documents.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
+  const seen = d.recent_documents.filter(x => x.total != null)  // a price this person may not see is left out, not shown as 0
+  const docs = seen.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
   const top = Math.max(1, ...docs.map(x => x.v))
   const nice = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v)))
   return (
     <section className="oc-card" aria-label={t(X.recentQuotes)}>
       <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
         <div className="oc-tools">
-          <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
+          {seen.length > 3 && <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].filter(n => seen.length > (n === 8 ? 6 : 3)).map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>}
           <a href="#/tracker" className="oc-pill oc-pill-soft">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
         </div></div>
       {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (

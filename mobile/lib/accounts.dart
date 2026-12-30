@@ -14,10 +14,10 @@ class Account {
   final bool signsIn;
   String name, org;
 
-  late final api = Api(server, device);
+  late Api api = Api(server, device); // tests put their own here
   String get host => Uri.parse(server).host;
   String get title => org.isNotEmpty ? org : host;
-  String get subtitle => [if (name.isNotEmpty) name, if (org.isNotEmpty) host, if (!signsIn) tr('approves sign-ins only', 'meluluskan log masuk sahaja')].join(', ');
+  String get subtitle => [if (name.isNotEmpty) name, if (org.isNotEmpty) host, if (!signsIn) tr('approves sign-ins only', 'meluluskan log masuk sahaja', '仅用于批准登录', 'உள்நுழைவுகளை மட்டும் அனுமதிக்கும்')].join(', ');
   Map<String, dynamic> toJson() => {'server': server, 'device': device, 'signs_in': signsIn, 'name': name, 'org': org};
 }
 

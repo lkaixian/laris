@@ -93,7 +93,7 @@ void main() {
 void workTests() {
   test('phone numbers become WhatsApp numbers', () {
     expect(waNumber('012-345 6789'), '60123456789');
-    expect(waNumber('+60 12 345 6789'), '60123456789');
+    for (final n in ['+60 12 345 6789', '+60 (0)12 345 6789', '0060 12 345 6789']) { expect(waNumber(n), '60123456789'); }
     expect(waNumber('+65 8123 4567'), '6581234567');
     expect(waNumber('ask Ali'), isNull);
     expect(waNumber(null), isNull);

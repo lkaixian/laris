@@ -15,7 +15,6 @@ const S = {
   ask: { en: 'Questions, or something to change?', ms: 'Ada soalan atau perubahan?', zh: '有疑问或需要修改？', ta: 'கேள்வி அல்லது மாற்றம் உள்ளதா?' },
   call: { en: 'Call', ms: 'Telefon', zh: '致电', ta: 'அழைக்க' }, mail: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' },
 } satisfies Record<string, Text>
-const digits = (p: string) => p.replace(/\D/g, '')
 
 export function CustomerFrame({ shop, about = '', children }: { shop?: Shop; about?: string; children: ReactNode }) {
   const [lang] = useLang(), [bad, setBad] = useState(false)
@@ -31,7 +30,7 @@ export function CustomerFrame({ shop, about = '', children }: { shop?: Shop; abo
       {(phone || email) && <footer className="cu-foot"><div className="cu-in">
         <p>{t(S.ask)}</p>
         <div>{phone && <a className="btn" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{t(S.call)} {phone}</a>}
-          {phone && /^(60|0)1/.test(digits(phone)) && <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/${waNumber(phone)}${about ? `?text=${encodeURIComponent(about)}` : ''}`}>WhatsApp</a>}
+          {phone && /^601/.test(waNumber(phone)) && <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/${waNumber(phone)}${about ? `?text=${encodeURIComponent(about)}` : ''}`}>WhatsApp</a>}
           {email && <a className="btn" href={`mailto:${email}${about ? `?subject=${encodeURIComponent(about)}` : ''}`}>{t(S.mail)}</a>}</div>
       </div></footer>}
     </div>

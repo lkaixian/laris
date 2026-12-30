@@ -106,7 +106,7 @@ def _values(c, t: dict, base: str) -> tuple[dict, list[dict]]:
     phone = phone if re.fullmatch(SHOP_PHONE, phone) else ""
     ask = f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else ""
     shop = {"name": t["business"], "tagline": page.get("tagline"), "notice": page.get("notice"), "phone": phone, "email": said.get("email"), "address": said.get("address"),
-            "whatsapp": phone and "https://wa.me/" + re.sub(r"^0", "60", re.sub(r"\D", "", phone)), "hours": said.get("hours"), "logo": s["logo_data_url"] or NOTHING, "enquiry": ask}
+            "whatsapp": phone and "https://wa.me/" + re.sub(r"^(60)?0", "60", re.sub(r"^00", "", re.sub(r"\D", "", phone))), "hours": said.get("hours"), "logo": s["logo_data_url"] or NOTHING, "enquiry": ask}
     items = [{"id": str(x["id"]), "name": x["description"], "category": x["category"] or "", "sizes": x["sizes"] or [], "image": f"{base}laris/{x['id']}" if x["picture"] else "",
               "enquiry": ask and f"{ask}?about={quote(x['description'][:200], safe='')}"} for x in c.execute(SHOP_ITEMS, (t["id"],))]
     return {k: v or "" for k, v in shop.items()}, items

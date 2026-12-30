@@ -14,7 +14,7 @@ export interface ShopItem { id: string; description: string; sizes: string[]; ca
 export const DEFAULT_COLORS: ShopColors = { background: '#ffffff', text: '#14211b', accent: '#0b6b4a' }
 
 /** A Malaysian number written any usual way, as WhatsApp wants it. */
-export const waNumber = (phone: string) => phone.replace(/\D/g, '').replace(/^0/, '60')
+export const waNumber = (phone: string) => phone.replace(/\D/g, '').replace(/^00/, '').replace(/^(60)?0/, '60')  // also 0060 12..., and +60 012... (the 0 is only for calls inside Malaysia)
 
 /** The products a block shows: hand-picked ones in their own order, else one category, else all. */
 export const blockItems = <T extends { id: string; category: string | null }>(items: T[], b: { category: string | null; items?: string[] }): T[] =>

@@ -130,7 +130,7 @@ REQ = {
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
     ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
-    ("POST", "/api/forms/{fid}/versions"): {"json": {"name": "x"}}, ("DELETE", "/api/forms/{fid}/versions/{number}"): {}, ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
+    ("POST", "/api/contacts/{pid}/same"): {"json": {"other": ID, "same": True}}, ("DELETE", "/api/contacts/same/{sid}"): {}, ("POST", "/api/forms/{fid}/versions"): {"json": {"name": "x"}}, ("DELETE", "/api/forms/{fid}/versions/{number}"): {}, ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
     ("POST", "/api/inbox/{eid}/reply"): {"json": {"text": "Hi"}},

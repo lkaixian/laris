@@ -30,7 +30,7 @@ from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
 from ..safe import safe
-from . import inbox, storage
+from . import inbox, same_person, storage
 from .customer import SHOP_ITEMS, SHOWN, Colour
 from .deps import Ctx, Depends, audit, hit, read_ctx, reply, require_owner, require_perm, write_ctx
 
@@ -855,10 +855,12 @@ def answers(fid: UUID, before: datetime | None = None, ctx: Ctx = Depends(read_c
     require_perm(ctx, "manage_contacts")
     _mine(ctx, fid)
     now = ctx.conn.execute("select coalesce(published, draft) as form from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id)).fetchone()["form"]
-    rows = ctx.conn.execute("""select id, at, enquiry_id, coalesce(name, '') as name, version, answers from form_answers
-                               where form_id=%(f)s and tenant_id=%(t)s and (%(b)s::timestamptz is null or at < %(b)s) order by at desc, id limit 51""",
+    rows = ctx.conn.execute("""select a.id, a.at, a.enquiry_id, coalesce(a.name, '') as name, a.version, a.answers, p.id as party_id, p.name as customer from form_answers a
+                               left join enquiries e on e.id = a.enquiry_id left join parties p on p.id = e.party_id
+                               where a.form_id=%(f)s and a.tenant_id=%(t)s and (%(b)s::timestamptz is null or a.at < %(b)s) order by a.at desc, a.id limit 51""",
                             {"f": fid, "t": ctx.tenant_id, "b": before}).fetchall()
-    return reply(ctx, {"answers": [{**{k: x[k] for k in ("id", "at", "enquiry_id", "name", "version")}, "items": [{k: i[k] for k in ("id", "label", "type", "value", "files")} for i in x["answers"]]}
+    ask = same_person.asked(ctx.conn, ctx.tenant_id, list({x["party_id"] for x in rows if x["party_id"]}))
+    return reply(ctx, {"answers": [{**{k: x[k] for k in ("id", "at", "enquiry_id", "name", "version", "party_id", "customer")}, "ask_same": x["party_id"] in ask, "items": [{k: i[k] for k in ("id", "label", "type", "value", "files")} for i in x["answers"]]}
                                    for x in rows[:50]], "more": len(rows) > 50,
                        # a question that is not among an answer's items was not in the form yet: "not asked", which is something else than left empty
                        "questions": [{k: q[k] for k in ("id", "label")} for q in now["questions"]]})

@@ -43,6 +43,7 @@ from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import shop_site
 from .api import forms as form_routes
+from .api import same_person
 from .api import tickets as ticket_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
@@ -649,6 +650,7 @@ def public_data_deletion(lang: str = "en"):
 app.include_router(homepage.r)
 app.include_router(shop_site.r)
 app.include_router(form_routes.r)
+app.include_router(same_person.r)
 
 
 class SPA(StaticFiles):

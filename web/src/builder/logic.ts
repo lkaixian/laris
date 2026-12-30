@@ -11,7 +11,7 @@ export interface Draft { title: string; intro: string; thanks: string; button: s
 export interface Summary { id: string; title: string; slug: string; url: string; open: boolean; published: boolean; changed: boolean; answers: number; updated_at: string }
 export interface Design { id: string; name: Text; colors: { background: string; text: string; accent: string } }
 export interface Form extends Omit<Summary, 'title'> { designs: Design[]; version: number | null; updated_at: string; embed: string; qr_svg: string; draft: Draft; keep_days: number | null; day_max: number | null; plan_max: number | null }
-export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; version: number | null; items: { id: string; label: string; type: QType; value: string; files?: string[] }[] }
+export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; version: number | null; party_id?: string | null; customer?: string | null; ask_same?: boolean; items: { id: string; label: string; type: QType; value: string; files?: string[] }[] }
 export const MOST = 40
 
 export const hasOptions = (t: QType) => t === 'choice' || t === 'choices'

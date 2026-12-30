@@ -5,6 +5,7 @@ import { Async, EmptyState, msg, useFetch } from '../ui'
 import { Icon } from '../icons'
 import { ConfirmDialog } from '../kit'
 import { useToast } from '../Toast'
+import { SamePerson } from '../SamePerson'
 import { t, useLang } from '../i18n'
 import type { Answer, Summary } from './logic'
 import { when } from './Forms'
@@ -25,11 +26,13 @@ export function Answers({ id }: { id: string }) {
   const [doomed, setDoomed] = useState<Answer>()
   const [quotes, setQuotes] = useState<Record<string, string>>({})  // answer id -> document id
   const [big, setBig] = useState<{ src: string; alt: string }>()
+  const [round, setRound] = useState(0)  // the list was read again: so is the question whether two customers are one, which stands at a customer's newest answer
   const [exporting, setExporting] = useState(false)
   const load = async (before?: string) => {
     setBusy(true); setFail(undefined)
     try {
       const next = await api<Page>('GET', `/forms/${id}/answers${before ? `?before=${encodeURIComponent(before)}` : ''}`)
+      if (!before) setRound(n => n + 1)
       setPage(p => before && p ? { ...next, answers: [...p.answers, ...next.answers] } : next)
     } catch (e) { if (before) toast.error(msg(e)); else setFail(e) } finally { setBusy(false) }
   }
@@ -62,6 +65,8 @@ export function Answers({ id }: { id: string }) {
               </div>
             ))}</dl>
             {(missing => missing.length > 0 && <p className="text-sm text-muted">{t(S.notAsked).replace('{0}', missing.map(q => q.label).join(', '))}</p>)(page.questions.filter(q => !a.items.some(i => i.id === q.id)))}
+            {a.customer && a.party_id && <p className="text-sm"><span className="text-muted">{t(S.customer)}</span> <a className="link break-words" href={`/#/contact/${a.party_id}`} target="_blank" rel="noopener">{a.customer}</a></p>}
+            {a.ask_same && a.party_id && page.answers.find(x => x.party_id === a.party_id) === a && <SamePerson key={`${a.party_id}.${round}`} pid={a.party_id} changed={() => void load()} />}
             <div className="flex flex-wrap items-center gap-2">
               {a.enquiry_id && (quotes[a.id] ? <a className="btn btn-primary" href={`/#/doc/${quotes[a.id]}`} target="_blank" rel="noopener">{t(S.openQuote)}</a>
                 : <button type="button" className="btn" onClick={() => void quote(a)}>{t(S.quote)}</button>)}

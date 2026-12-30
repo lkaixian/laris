@@ -10,6 +10,7 @@ import type { Col } from './kit'
 import { useToast } from './Toast'
 import { PersonData } from './Privacy'
 import { BuyerEinvoice } from './Einvoice'
+import { SamePerson } from './SamePerson'
 import { CustomerProfile } from './CustomerProfile'
 import { CreditTerms } from './Finance'
 import { t, useLang } from './i18n'
@@ -210,6 +211,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
               {!c.contact && !c.email && !c.attention && !c.address && !c.notes && <p className="text-muted">{t({ en: 'No details saved yet.', ms: 'Belum ada butiran disimpan.', zh: '尚未保存任何详细信息。', ta: 'இன்னும் விவரங்கள் சேமிக்கப்படவில்லை.' })}</p>}
             </section>
           )}
+          {c.role === 'customer' && can('manage_contacts') && <div className="mt-3"><SamePerson key={c.id} pid={c.id} changed={keep => { if (keep === c.id) s.reload(); else location.hash = `#/contact/${keep}` }} /></div>}
           {c.role === 'customer' && <CustomerProfile id={c.id} />}
           {c.role === 'customer' && <CreditTerms pid={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <AccountLink pid={c.id} />}

@@ -114,8 +114,8 @@ def submit(token: str, request: Request, name: str = Form(""), phone: str = Form
 def _store(c, tid, name, phone, email, message):
     """A visitor is only matched to an existing customer when name AND phone/email agree: a typed name alone must never change
     or attach to someone else's record. -> the new enquiry's id"""
-    p = c.execute("""select id from parties where tenant_id=%s and role='customer' and name=%s
-                       and regexp_replace(regexp_replace(coalesce(contact,''), '[ ()+-]', '', 'g'), '^0', '60') = regexp_replace(regexp_replace(%s, '[ ()+-]', '', 'g'), '^0', '60') and coalesce(lower(email),'')=%s""", (tid, name, phone, email)).fetchone()
+    p = c.execute("""select id from parties where tenant_id=%(t)s and role='customer' and name=%(n)s
+                       and coalesce(laris_phone(contact), contact, '') = coalesce(laris_phone(%(c)s), %(c)s) and coalesce(lower(email),'')=%(e)s""", {"t": tid, "n": name, "c": phone, "e": email}).fetchone()
     if p:
         pid = p["id"]
     else:

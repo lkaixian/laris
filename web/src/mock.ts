@@ -617,6 +617,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (!c) throw new ApiError(404, 'not_found', 'contact not found')
     return { ...c, sst_no: null, recent_documents: Object.values(docs).map(d => d.doc).filter(d => d.party.name === c.name) }
   }
+  if (/^\/contacts\/[^/]+\/same$/.test(p) && method === 'GET') return { id: p.split('/')[2], name: '', maybe: [], done: [] }
   if (p.startsWith('/contacts')) {
     perm('manage_contacts')
     if (body?.role === 'supplier' || (p !== '/contacts' && (body?.name !== undefined || body?.contact !== undefined) && contacts().find(c => c.id === p.split('/')[2])?.role === 'supplier')) perm('edit_supplier_contacts')

@@ -557,3 +557,13 @@ def test_reports_and_unlinking_from_telegram(tge, monkeypatch):
     assert app("/unlink", chat=9901).json()["linked"] is False and handle(e, e.owner) == "tg:5551"  # only the chat that Telegram signed
     assert app("/unlink").json()["linked"] is False and handle(e, e.owner) is None
     assert e.c.post("/api/telegram/app/unlink", json={"init": "hash=1"}).status_code == 401
+
+
+def test_telegrams_own_notices_get_no_answer(tge):
+    e = tge
+    helper(e, f"/start link_{newcode(e)['code']}")
+    n = len(e.svc.sent), len(e.tg.calls)
+    for i, notice in enumerate(({"managed_bot_created": {"bot": {"id": 222222}}}, {"write_access_allowed": {}}, {"pinned_message": {"message_id": 1}}, {"something_new": True})):
+        upd = {"message": {"message_id": 50 + i, "chat": {"id": 5551}, "from": {"id": 5551}, "date": 1700000000, **notice}}
+        assert e.c.post("/webhooks/telegram/helper", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": HSECRET}).status_code == 200
+    assert (len(e.svc.sent), len(e.tg.calls)) == n

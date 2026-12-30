@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from './api'
-import { Hint, msg, useFetch } from './ui'
+import { Hint, msg, useFetch, useLookAgain } from './ui'
 import { ConfirmDialog } from './kit'
 import { Icon } from './icons'
 import { useToast } from './Toast'
@@ -129,12 +129,13 @@ function TelegramCards() {
   const toast = useToast()
   const connected = s.data?.bot.connected
   const linking = !!bindUrl && s.data?.bot.create_blocked === 'link_first'
-  // After "Link my Telegram": look again until this owner is linked; the one-time link lives for 15 minutes.
+  // The bot may also be made from Telegram, without a press here: look again while there is none, and when the person comes back to this tab.
+  useLookAgain(s.reload, connected !== false ? 0 : waiting || linking ? 4000 : 10_000)
   useEffect(() => {
     if (!linking) return
-    const i = setInterval(s.reload, 4000), to = setTimeout(() => setBindUrl(''), 15 * 60_000)
-    return () => { clearInterval(i); clearTimeout(to) }
-  }, [linking]) // eslint-disable-line react-hooks/exhaustive-deps
+    const to = setTimeout(() => setBindUrl(''), 15 * 60_000)  // the one-time link lives for 15 minutes
+    return () => clearTimeout(to)
+  }, [linking])
   const bind = async () => {
     if (busy) return
     const w = window.open('', '_blank')  // opened by the press itself, or the browser blocks it
@@ -144,12 +145,11 @@ function TelegramCards() {
     catch (e) { w?.close(); setErr(linkError(e)) }
     finally { setBusy(false) }
   }
-  // After the owner taps Create in Telegram: look again every 4 s for up to 2 minutes.
   useEffect(() => {
     if (!waiting) return
     if (connected) { setWaiting(false); toast(t(BOT_ON)); return }
-    const i = setInterval(s.reload, 4000), to = setTimeout(() => { setWaiting(false); setGaveUp(true) }, 120_000)
-    return () => { clearInterval(i); clearTimeout(to) }
+    const to = setTimeout(() => { setWaiting(false); setGaveUp(true) }, 120_000)
+    return () => clearTimeout(to)
   }, [waiting, connected]) // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (path: string, body: unknown, done: Text) => {
     if (busy) return

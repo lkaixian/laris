@@ -398,8 +398,8 @@ def test_telegram_send_photo_and_parse_reply_to():
     assert seen[0].url.path == "/botT/sendPhoto" and JPEG in seen[0].content and b'name="chat_id"' in seen[0].content
     assert seen[0].content.count(b"x") == 1024  # caption cap
     base = {"message_id": 5, "chat": {"id": 99}, "date": 1700000000, "text": "RM5"}
-    assert telegram.parse_update({"message": {**base, "reply_to_message": {"message_id": 3}}}).reply_to == "99:3"
-    assert telegram.parse_update({"message": base}).reply_to is None
+    assert telegram.parse_update({"message": {**base, "text": "x", "reply_to_message": {"message_id": 3}}}).reply_to == "99:3"
+    assert telegram.parse_update({"message": {**base, "text": "x"}}).reply_to is None
 
 
 def test_telegram_403_says_press_start_without_leaking(env, monkeypatch):

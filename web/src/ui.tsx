@@ -60,6 +60,16 @@ export function useFetch<T>(path: string | null) {
   return { ...s, reload: () => setN(x => x + 1) }
 }
 
+// For something that also changes elsewhere (in Telegram, on a phone): load again when the person comes back to this window, and every `ms` while it is in view (0: only then).
+export function useLookAgain(reload: () => void, ms: number) {
+  useEffect(() => {
+    const look = () => { if (!document.hidden) reload() }
+    const i = ms ? setInterval(look, ms) : undefined
+    addEventListener('focus', look); document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(i); removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
+  }, [ms]) // eslint-disable-line react-hooks/exhaustive-deps -- reload of useFetch does the same on every render
+}
+
 // One in-flight action with a shared error shape. Retry is offered when the failure is the AI service or the network.
 export function useAction() {
   const [busy, setBusy] = useState(false)

@@ -27,9 +27,15 @@ def _api(method, token=None):
     return f"https://api.telegram.org/bot{token or os.environ['TELEGRAM_BOT_TOKEN']}/{method}"
 
 
+# What a person can send. Anything else in a "message" is a notice of Telegram itself ("bot created", "write access allowed", "pinned"), which nobody
+# wrote and nobody expects an answer to. A list of what counts, because Telegram keeps adding notices.
+WRITTEN = {"text", "caption", "voice", "audio", "photo", "document", "video", "video_note", "animation", "sticker", "location", "venue", "contact", "poll",
+           "dice", "game", "story", "paid_media", "checklist"}
+
+
 def parse_update(update: dict) -> InboundMessage | None:
     m = update.get("message")
-    if not m:
+    if not m or not WRITTEN & m.keys():
         return None
     msg = InboundMessage(
         "telegram", f"{m['chat']['id']}:{m['message_id']}", str(m["chat"]["id"]),

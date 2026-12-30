@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import { msg, useFetch } from './ui'
+import { msg, useFetch, useLookAgain } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -116,12 +116,13 @@ export function MyTelegram({ onChange }: { onChange?: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const toast = useToast()
   const linked = s.data?.linked
+  useLookAgain(s.reload, link ? 4000 : 0)  // also when it was linked or unlinked in Telegram meanwhile
   useEffect(() => { if (s.data && location.hash.startsWith('#/account/telegram')) box.current?.scrollIntoView({ block: 'center' }) }, [!s.data]) // eslint-disable-line react-hooks/exhaustive-deps -- the button of the LARIS bot leads here
   useEffect(() => {
     if (!link) return
     if (linked) { setLink(undefined); setShow(false); toast(t(MINE.done)); onChange?.(); return }
-    const i = setInterval(s.reload, 4000), to = setTimeout(() => setLink(undefined), 15 * 60_000)  // the one-time link lives for 15 minutes
-    return () => { clearInterval(i); clearTimeout(to) }
+    const to = setTimeout(() => setLink(undefined), 15 * 60_000)  // the one-time link lives for 15 minutes
+    return () => clearTimeout(to)
   }, [link, linked]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = async () => {
     if (busy) return

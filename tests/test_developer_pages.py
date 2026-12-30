@@ -55,7 +55,7 @@ def test_the_numbers_and_names_are_the_real_ones():
     assert ", ".join(mcp.SUPPORTED) in PAGE and all(f"<C>{x['name']}</C>" in PAGE for x in [*mcp.TOOLS, mcp.LIST])
     assert ai_connect.ACCESS_SECONDS == 3600 and f"{ai_connect.REFRESH_DAYS} days" in TEXT
     assert outbound.MAX_FAILURES == 20 and "[t(S.l6), '20']" in PAGE and "After 20 failures" in TEXT
-    for event in ("job.created", "job.done", "payment.recorded", "delivery.signed"):
+    for event in ("enquiry.created", "job.created", "job.done", "payment.recorded", "delivery.signed"):
         assert f"'{event}'" in outbound.EVENTS and f"<C>{event}</C>" in PAGE
     assert f"Up to {ai_commands.MOST} ready-made jobs" in TEXT and "50 records, or up to 200 with limit" in TEXT
 
@@ -222,3 +222,20 @@ def test_the_samples_walk_through_every_page_of_a_list(tmp_path):
             assert len(asked) == 2 and all("status=todo" in p and k == "lar_test" for p, k in asked)
     finally:
         fake.shutdown()
+
+
+def test_the_n8n_workflows_hold_no_secret_and_check_the_signature():
+    files = sorted((WEB.parent / "public/n8n").glob("*.json"))
+    assert {f.stem for f in files} == set(re.findall(r"'(laris-[a-z-]+)'\]", PAGE)) and len(files) == 3
+    for f in files:
+        flow = json.loads(f.read_text(encoding="utf-8"))
+        nodes = {n["name"]: n for n in flow["nodes"]}
+        assert not any("credentials" in n for n in nodes.values()) and "pinData" not in flow
+        ends = {to["node"] for kinds in flow["connections"].values() for outs in kinds.values() for out in outs for to in out}
+        assert ends | set(flow["connections"]) == set(nodes) - {"Read me first"}  # every node is joined to another
+        if "LARIS records" in nodes:
+            assert nodes["LARIS records"]["parameters"]["endpointUrl"].endswith("/api/mcp")
+            continue
+        assert nodes["LARIS"]["parameters"]["options"] == {"rawBody": True}
+        signed, event = nodes["Really from LARIS, and the right event"]["parameters"]["conditions"]["conditions"]
+        assert "x-laris-signature" in signed["rightValue"] and f"'{event['rightValue']}'" in outbound.EVENTS

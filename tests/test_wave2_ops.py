@@ -1,4 +1,5 @@
 """LARIS 2.0 wave 2 operations records over the API, against a real (PGlite) database."""
+import json
 from datetime import timedelta
 
 from src import db, pipeline, scheduler
@@ -199,6 +200,11 @@ def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
     body, headers = got[0]
     assert b"job.created" in body and headers["X-Laris-Signature"] == "sha256=" + hmac.new(r["secret"].encode(), body, hashlib.sha256).hexdigest()
     assert run(lambda *a: got.append(a)) == 0
+    pid = e.sql("select id from parties where role='customer' limit 1")[0]["id"]
+    e.sql("insert into enquiries(tenant_id, party_id, channel) values (%s,%s,'telegram')", (tid, pid))
+    got.clear()
+    assert run(lambda url, body, headers: got.append(json.loads(body))) == 1
+    assert (got[0]["event"], got[0]["ref"], set(got[0])) == ("enquiry.created", "telegram", {"event", "id", "ref", "at"})
 
 
 def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):

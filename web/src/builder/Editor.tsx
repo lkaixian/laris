@@ -120,7 +120,7 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
       <Top start={<><a className="btn gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
         <div className="b-name">
           <h1 tabIndex={-1} className="truncate text-md font-semibold">{d.title || t(S.untitled)}</h1>
-          <p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{state === 'saved' && <Icon name="check" className="mr-1 inline size-3.5" />}{status}</p>
+          <p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{status}</p>
         </div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(S.retry)}</button>}
         <div className="b-actions">

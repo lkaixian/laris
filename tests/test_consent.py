@@ -77,9 +77,18 @@ def test_privacy_command_answers_with_the_notice_and_sends_it_only_once_on_a_fir
     assert len(notices(e)) == 2 and e.sql("select count(*) n from enquiries")[0]["n"] == 0  # a command is no enquiry
 
 
-def test_staff_and_suppliers_get_no_notice(tge):
+def test_an_owner_who_tries_the_shops_bot_sees_what_a_customer_sees(tge):
+    e = tge  # with the LARIS bot for staff work, the shop's bot is for customers only
+    key, sec = setup(e)
+    e.sql("update users set channel_handle='tg:888' where id=%s", (e.staff,))
+    tg_b(e, key, "hello", sec, chat=888, mid=1)
+    assert len(notices(e)) == 1
+
+
+def test_staff_and_suppliers_get_no_notice(tge, monkeypatch):
     e = tge
     key, sec = setup(e)
+    monkeypatch.delenv("LARIS_HELPER_BOT_TOKEN", raising=False)  # one bot for everybody: staff send supplier papers to it
     e.sql("update users set channel_handle='tg:888' where id=%s", (e.staff,))
     e.sql("insert into parties(tenant_id, role, name, contact) values (%s, 'supplier', 'Sup Co', 'tg:999')", (e.seed_t,))
     e.ai.fail = True

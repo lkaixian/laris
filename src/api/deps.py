@@ -227,11 +227,13 @@ HITS = defaultdict(deque)
 
 def hit(key: str, limit: int, window: int, hits=HITS) -> bool:
     """Sliding window: True and counted if `key` has fewer than `limit` calls in the last `window` seconds, else False.
-    Keys made from attacker-chosen text would pile up, so past 5000 keys the idle ones (nothing in a day) are dropped."""
+    Keys made from attacker-chosen text would pile up, so past 5000 keys the idle ones (nothing in a day) are dropped: looked for once
+    per 1000 new keys, because going through all of them on every request would be slow exactly when there are many."""
     now = time.monotonic()
-    if len(hits) > 5000:
-        for k in [k for k, v in hits.items() if not v or now - v[-1] > 86400]:
-            del hits[k]
+    if len(hits) >= 5000 and len(hits) % 1000 == 0 and key not in hits:
+        for k, v in list(hits.items()):  # a copy: other requests add to it at the same time
+            if not v or now - v[-1] > 86400:
+                hits.pop(k, None)
     q = hits[key]
     while q and now - q[0] > window:
         q.popleft()

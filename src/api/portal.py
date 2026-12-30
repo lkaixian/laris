@@ -105,7 +105,7 @@ def decide(uid: UUID, body: Decide, ctx: Ctx = Depends(write_ctx)):
 # ---------- the supplier's side: no account; the secret in the address is the credential ----------
 @contextmanager
 def _portal(request: Request, token: str, write: bool = False):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"portal{'w' if write else ''}:{ip}", 20 if write else 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", ACTOR, tenant=db.ALL_TENANTS) as c:
         link = open_link(c, token)

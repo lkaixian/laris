@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from . import db
+from . import db, ocr
 from .email_layout import render
 from .mail_words import W
 
@@ -176,9 +176,7 @@ def shop_logo(url: str | None) -> dict | None:
     """The business's logo as a picture inside the email (many mail programs block pictures from the web, and Outlook shows no WebP). None = no usable logo."""
     from PIL import Image
     try:
-        im = Image.open(io.BytesIO(base64.b64decode((url or "").split(",", 1)[1])), formats=("PNG", "JPEG", "WEBP"))
-        if im.width * im.height > 40_000_000:
-            return None
+        im = ocr.open_picture(base64.b64decode((url or "").split(",", 1)[1]))
         im.thumbnail((320, 96))  # twice the shown size, for sharp screens
         out = io.BytesIO()
         im.convert("RGBA").save(out, "PNG")

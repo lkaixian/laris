@@ -291,3 +291,14 @@ def test_the_language_is_kept_with_the_person(env):
     assert env.c.put("/api/me/language", json={"language": "zh"}, headers=env.S).json() == {"language": "zh"}
     assert env.c.get("/api/me", headers=env.S).json()["language"] == "zh" and env.c.get("/api/me", headers=env.O).json()["language"] is None
     assert env.c.put("/api/me/language", json={"language": "xx"}, headers=env.S).status_code == 422
+
+
+def test_the_limiter_drops_idle_callers_once_in_a_while_only():
+    from collections import defaultdict, deque
+    from src.api import deps
+    hits, old = defaultdict(deque), deps.time.monotonic() - 90000
+    for i in range(4999):
+        hits[f"a{i}"].append(old)
+    assert deps.hit("one", 1, 60, hits) and len(hits) == 5000
+    assert not deps.hit("one", 1, 60, hits) and len(hits) == 5000  # a caller it knows: nothing is looked through
+    assert deps.hit("two", 1, 60, hits) and set(hits) == {"one", "two"}

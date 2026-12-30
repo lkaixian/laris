@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from openpyxl import load_workbook
 from PIL import Image
 
-from src import db, license as lic, scheduler, shop_design
+from src import auth, db, license as lic, scheduler, shop_design
 from src.api import deps, forms
 from support.fixtures import env, pg_url  # noqa: F401
 from test_rfq import other_tenant
@@ -199,8 +199,8 @@ def test_the_title_and_introduction_may_not_ask_for_a_secret_either(env):
 
 
 def test_one_home_counts_once():
-    at = lambda ip: forms._from(SimpleNamespace(headers={}, client=SimpleNamespace(host=ip)))  # noqa: E731
-    assert at("2001:db8:1:2::5") == at("2001:db8:1:2:ffff::9") != at("2001:db8:1:3::5") and at("203.0.113.7") == "203.0.113.7"
+    at = lambda ip: auth.caller(SimpleNamespace(headers={}, client=SimpleNamespace(host=ip)))  # noqa: E731
+    assert at("2001:db8:1:2::5") == at("2001:db8:1:2:ffff::9") != at("2001:db8:1:3::5") and at("203.0.113.7") == at("::ffff:203.0.113.7") == "203.0.113.7" != at("::ffff:203.0.113.8")
 
 
 def test_the_owner_sets_the_day_and_how_long_answers_stay_and_the_plan_is_the_most(env, monkeypatch):

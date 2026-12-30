@@ -184,7 +184,7 @@ def remove(pid: UUID, body: Proof, request: Request, ctx: Ctx = Depends(write_ct
 @r.post("/login/passkey/options")
 def login_options(request: Request):
     _, rp = site(request)
-    throttle(f"passkey:{auth.client_ip(request)}", 60, 900, "Too many tries. Wait a few minutes and try again.")
+    throttle(f"passkey:{auth.caller(request)}", 60, 900, "Too many tries. Wait a few minutes and try again.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         return {"challenge": _ask(c), "rp_id": rp}
 
@@ -200,7 +200,7 @@ class Answer(BaseModel, extra="forbid"):
 def login(body: Answer, request: Request):
     """The passkey says who it is. The device has checked the person, so no second step is asked for."""
     origin, rp = site(request)
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     key = f"passkey|{ip}"
     if auth.throttled(key, ip):
         raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")

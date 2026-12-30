@@ -33,9 +33,10 @@ CSP = ("sandbox allow-scripts allow-forms allow-modals allow-downloads allow-pop
 WORDS = ("shop.name", "shop.tagline", "shop.notice", "shop.phone", "shop.whatsapp", "shop.email", "shop.address", "shop.hours", "shop.logo", "shop.enquiry")
 PRODUCT = ("product.name", "product.category", "product.sizes", "product.image", "product.enquiry")
 TOKEN = re.compile(r"\{\{\s*((?:shop|product)\.[a-z]+)\s*\}\}")
-BLOCK = re.compile(r"<!--\s*products\b([^>]*?)-->(.*?)<!--\s*/products\s*-->", re.S)
+# [^<>] and "or the end": a page is up to 5 MB and anybody's, so a start without its end must not be looked for from every place again
+BLOCK = re.compile(r"<!--\s*products\b([^<>]*?)-->(.*?)(<!--\s*/products\s*-->|\Z)", re.S)
 OPTION = re.compile(r'(category|limit)="([^"]*)"')
-OUTSIDE = re.compile(r"""(?:<(?:script|img|link|iframe|source)\b[^>]*?\b(?:src|href)=["']|url\(["']?|@import\s+["'])(?:https?:)?//([^/"')\s]+)""", re.I)
+OUTSIDE = re.compile(r"""(?:<(?:script|img|link|iframe|source)\b[^<>]*?\b(?:src|href)=["']|url\(["']?|@import\s+["'])(?:https?:)?//([^/"')\s]+)""", re.I)
 ROOTED = re.compile(r"""\b(?:src|href)=["']/(?!/|#|api/)""", re.I)
 NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"  # one clear dot: a product without a picture
 
@@ -120,6 +121,8 @@ def fill(text: str, shop: dict, items: list[dict]) -> str:
         return TOKEN.sub(one, part)
 
     def block(m):
+        if not m[3]:
+            return m[0]  # no end mark: left as it is
         opt = {k: html.unescape(v) for k, v in OPTION.findall(m[1])}
         rows = [x for x in items if not opt.get("category") or x["category"].casefold() == opt["category"].casefold()]
         rows = rows[:int(opt["limit"])] if re.fullmatch(r"\d{1,4}", opt.get("limit", "")) else rows
@@ -141,7 +144,7 @@ def slash(key: str):
 
 @r.api_route("/shop/{key}/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def page(key: str, path: str, request: Request):
-    throttle(f"shopsite:{auth.client_ip(request)}", 1500, 600, "Too many requests. Try again later.")
+    throttle(f"shopsite:{auth.caller(request)}", 1500, 600, "Too many requests. Try again later.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", key):
         return RedirectResponse("/#/shop/")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:

@@ -72,7 +72,7 @@ def mail(t: dict, url: str, answer: str | None = None, closed: bool = False) -> 
 
 def words(m: dict) -> str:
     """What the person typed: without our email quoted under it, the "On ... wrote:" line above that, and "> " lines."""
-    s = m.get("text_body") or html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li)>|<table\b[^>]*>", "\n", re.sub(r"(?is)<(style|script|head)\b.*?</\1>", "", m.get("html_body") or ""))))
+    s = m.get("text_body") or html.unescape(re.sub(r"<[^<>]+>", "", re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li)>|<table\b[^<>]*>", "\n", re.sub(r"(?is)<(style|script|head)\b.*?(?:</\1>|(?=<body\b)|\Z)", "", m.get("html_body") or ""))))
     s = s.replace("\x00", "").replace("\r\n", "\n").replace("\xa0", " ").replace("\u200c", "")
     quoted = CUT in s
     out = [x.rstrip() for x in s.split(CUT, 1)[0].split("\n") if not x.lstrip().startswith(">")]
@@ -98,7 +98,7 @@ def _get(path: str, **params) -> dict:
 def take(c, m: dict) -> tuple[int, str, str] | None:
     """One email onto the desk: (number, app, what happened) for the team, or None when it is not for the desk."""
     from .api import tickets  # local: tickets imports this module
-    sub, who = str(m.get("subject") or "").replace("\x00", ""), re.search(r"[^\s<>\"]+@[^\s<>\"]+", str(m.get("from") or ""))
+    sub, who = str(m.get("subject") or "").replace("\x00", ""), re.search(r"[^\s<>\"]+@[^\s<>\"]+", str(m.get("from") or "")[:500])
     head = {str(k).lower(): str(v).lower() for k, v in m["headers"].items()} if isinstance(m.get("headers"), dict) else {}
     if AUTO.search(sub) or head.get("auto-submitted", "no") != "no" or not who or re.match(r"(mailer-daemon|postmaster|no-?reply)@", who[0], re.I):
         return None  # a machine wrote it
@@ -137,11 +137,15 @@ def collect(limit: int = 5) -> int:
         with tickets._tx() as c:
             seen = {x["id"] for x in c.execute("select id from mail_in where id = any(%s)", (ids,)).fetchall()}
         for i in reversed([i for i in ids if i not in seen]):  # oldest first
-            m = _get(f"/{i}")
-            with tickets._tx() as c:
-                if not c.execute("insert into mail_in(id) values (%s) on conflict do nothing returning id", (i,)).fetchone():
-                    continue  # another worker took it
-                got = take(c, m)
+            try:
+                m = _get(f"/{i}")
+                with tickets._tx() as c:
+                    if not c.execute("insert into mail_in(id) values (%s) on conflict do nothing returning id", (i,)).fetchone():
+                        continue  # another worker took it
+                    got = take(c, m)
+            except Exception as e:  # tried again next time; the emails after it do not wait for it
+                log.warning("ticket mail: an email could not be read: %s", type(e).__name__)
+                continue
             if got:
                 n += 1
                 mailer.send(tickets._team(), *mailer.ticket_team_mail(*got, f"{mailer.base_url() or tickets.HOME}/#/tickets/{got[0]}"), category="ticket")

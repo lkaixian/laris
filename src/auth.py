@@ -88,6 +88,18 @@ def client_ip(request) -> str:
     return request.client.host if request.client else ""
 
 
+def caller(request) -> str:
+    """client_ip for counting tries. One home or phone has a whole /64 of IPv6 addresses to pick from, so they count as one."""
+    ip = client_ip(request)
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.version == 4:
+        return ip
+    return str(a.ipv4_mapped or ipaddress.ip_network((int(a) >> 64 << 64, 64)))
+
+
 def revoke_credentials(conn, user_id, keep: str = ""):
     """Null the user's API token, delete their sessions (except the one whose token hash is `keep`) and end what was about to become one:
     a sign-in waiting for the phone, and a pairing code nobody has typed yet."""

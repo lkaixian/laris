@@ -220,7 +220,7 @@ class Pair(BaseModel, extra="forbid"):
 
 @r.post("/app/pair")
 def pair(body: Pair, request: Request, bg: BackgroundTasks):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"app-pairing:{ip}", 10, 3600, "Too many tries. Wait and ask for a new code.")
     _fresh(body.ts)
     key = _public(_b64(body.public_key, "key"))
@@ -378,7 +378,7 @@ def scanned(body: Scan, request: Request):
 def qr_start(request: Request):
     """A QR code to sign in with. The screen then asks /login/approval, as after a password."""
     ip = auth.client_ip(request)
-    throttle(f"login-qr:{ip}", 60, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
+    throttle(f"login-qr:{auth.caller(request)}", 60, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
     code, secret = secrets.token_urlsafe(16), secrets.token_urlsafe(24)
     qr = _scan(request, f"?s={code}")
     if not qr:

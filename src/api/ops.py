@@ -350,7 +350,7 @@ def stop_calendar_feed(ctx: Ctx = Depends(write_ctx)):
 def calendar_feed(token: str, request: Request):
     """Open jobs by due date and permit expiries, for a calendar app (which cannot sign in): the secret in the address is the credential.
     Titles carry the job number and customer name only, never an amount."""
-    throttle(f"ics:{auth.client_ip(request)}", 60, 3600, "Too many requests. Try again later.")
+    throttle(f"ics:{auth.caller(request)}", 60, 3600, "Too many requests. Try again later.")
     with db.tx("staff", "calendar:feed", tenant=db.ALL_TENANTS) as c:
         t = c.execute("select id, coalesce(display_name, name) as name from tenants where ics_token_hash=%s", (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
         if not t:

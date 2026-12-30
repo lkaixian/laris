@@ -32,7 +32,7 @@ def test_credit_limit_holds_the_order_until_the_owner_releases_it(env):
     assert e.sql("select extra->>'due_on' d from deal_docs where kind='invoice'")[0]["d"] > str(date.today() + timedelta(days=12))
 
 
-def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env):
+def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env, monkeypatch):
     from src import db, scheduler
     e = env
     _, doc = order(e)
@@ -49,6 +49,19 @@ def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env):
     inv = e.sql("select d.total, j.recurring_on from deal_docs d join jobs j on j.id=d.job_id where d.kind='invoice'")
     assert [x["total"] for x in inv] == [D("250.00")] and e.svc.sent == [] and e.svc.outbox == []
     assert e.c.post(f"/api/recurring/{rid}/run", headers=e.O).json()["error"]["code"] == "not_due"
+    from src.api import finance  # one that cannot be issued does not hold back the others
+    more = [e.c.post("/api/recurring", json={**body, "title": t}, headers=e.O).json()["id"] for t in ("Bad", "Good")]
+    e.sql("update recurring_invoices set auto=true where id = any(%s::uuid[])", (more,))
+    real = finance.raise_invoice
+
+    def one_bad(ctx, x):
+        real(ctx, x)
+        if str(x) == more[0]:
+            ctx.conn.execute("select 1/0")
+    monkeypatch.setattr(finance, "raise_invoice", one_bad)
+    with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+        assert run() == 1
+    assert [x["title"].split(" (")[0] for x in e.sql("select title from jobs where recurring_id = any(%s::uuid[])", (more,))] == ["Good"]
     assert e.c.post(f"/api/parties/{body['party_id']}/erase", headers=e.O).status_code == 200
     assert e.sql("select active, auto from recurring_invoices where id=%s", (rid,))[0] == {"active": False, "auto": False}
 

@@ -194,7 +194,7 @@ def flags():
 @contextmanager
 def _open_link(token: str, request: Request):
     """Throttle, then find the live link; yields (connection, tenant id) with row-level security set to that business. One generic 404 for any bad link."""
-    throttle(f"profile:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"profile:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:link", tenant=db.ALL_TENANTS) as c:
         link = c.execute("select id, tenant_id from buyer_links where token_hash=%s and revoked_at is null and expires_at > now()",
                          (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None

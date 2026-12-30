@@ -260,7 +260,8 @@ def auto_followups(c, tid, svc=None) -> int:
     svc, sent = svc or Services(), 0
     for f in rows:
         try:
-            ok = pipeline.send_followup(c, svc.send, f["document_id"])
+            with c.transaction():  # a database error here must not undo the marks of those already sent: they would be sent again
+                ok = pipeline.send_followup(c, svc.send, f["document_id"])
         except Exception as e:  # never the exception text: it can carry a URL with a token
             log.warning("automatic follow-up not delivered: %s", type(e).__name__)
             ok = False

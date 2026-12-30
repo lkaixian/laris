@@ -40,7 +40,7 @@ class Open(BaseModel, extra="forbid"):
 
 
 def _who(body: Open, request: Request) -> tuple[str, str]:
-    throttle(f"tg-app:{auth.client_ip(request)}", 900, 600, "Too many requests. Try again in a minute.")  # one office, or a phone network, is one address
+    throttle(f"tg-app:{auth.caller(request)}", 900, 600, "Too many requests. Try again in a minute.")  # one office, or a phone network, is one address
     token = tgbots.helper()
     uid = who(body.init, token) if token else None
     if not uid:

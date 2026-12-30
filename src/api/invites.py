@@ -135,7 +135,7 @@ class Accept(Preview):
 
 @r.post("/invites/preview")
 def preview(body: Preview, request: Request):
-    throttle(f"invite-preview:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"invite-preview:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     with db.tx("owner", "invite", tenant=db.ALL_TENANTS) as c:
         row = c.execute("""select coalesce(t.display_name, t.name) as business_name, r.name as role_name, i.email
                            from invites i join tenants t on t.id = i.tenant_id join roles r on r.id = i.role_id
@@ -147,7 +147,7 @@ def preview(body: Preview, request: Request):
 
 @r.post("/invites/accept", status_code=201)
 def accept(body: Accept, request: Request):
-    throttle(f"invite-accept:ip:{auth.client_ip(request)}", 20, 900, "Too many requests. Try again later.")
+    throttle(f"invite-accept:ip:{auth.caller(request)}", 20, 900, "Too many requests. Try again later.")
     if why := auth.weak_password(body.password, body.username):
         raise ApiError(422, "weak_password", why)
     pw = auth.hash_password(body.password)

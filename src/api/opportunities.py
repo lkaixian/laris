@@ -67,7 +67,7 @@ def categories():
 
 @r.post("/public/opportunities", status_code=202)
 def create_post(body: PostIn, request: Request):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"opp-ip:{ip}", 5, 3600, "Too many postings from this network. Try again later.")
     throttle("opp-all", 300, 3600, "The board is busy. Try again later.")
     throttle(f"opp-mail:{_hash(body.email)}", 3, 86400, "Too many postings for this email address today.")
@@ -114,7 +114,7 @@ class TokenIn(BaseModel, extra="forbid"):
 
 @r.post("/public/opportunities/verify")
 def verify_post(body: TokenIn, request: Request):
-    throttle(f"opp-verify:{auth.client_ip(request)}", 20, 3600, "Too many attempts. Try again later.")
+    throttle(f"opp-verify:{auth.caller(request)}", 20, 3600, "Too many attempts. Try again later.")
     manage = secrets.token_urlsafe(24)
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = c.execute("""update opportunity_posts set status='live', live_at=now(), verify_hash=null, manage_hash=%s, manage_expires_at=now() + %s * interval '1 day'
@@ -145,7 +145,7 @@ def _owned(c, token: str):
 
 @r.get("/public/opportunities/manage/{token}")
 def manage_view(token: str, request: Request):
-    throttle(f"opp-manage:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"opp-manage:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = _owned(c, token)
         # what a reply shows the buyer: the business name, when it quoted and whether LHDN confirmed its tax number. Never its prices or other customers.
@@ -164,7 +164,7 @@ class EndIn(BaseModel, extra="forbid"):
 
 @r.post("/public/opportunities/manage/{token}/end")
 def manage_end(token: str, body: EndIn, request: Request):
-    throttle(f"opp-manage:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"opp-manage:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = _owned(c, token)
         c.execute("update opportunity_posts set status=%s, ended_at=now(), contact_email=null where id=%s and status='live'", (body.status, p["id"]))  # nobody needs the address now

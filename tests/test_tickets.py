@@ -142,6 +142,7 @@ def test_answering_by_email(env, on, admin, monkeypatch):
         "2": {"subject": "Automatic reply: " + subject, "from": "Ali <ali@example.com>", "text_body": "I am away"},
         "1": {"subject": "Harga?", "from": "New Person <New@Example.com>", "html_body": "<style>p{}</style><p>Berapa &amp; bila?</p><p>Terima kasih</p>"},
         "0": {"subject": f"Re: x [{t['no']}-000000000000]", "from": "bad@example.com", "text_body": "guessing the key"},
+        "bad": {"subject": 1, "from": "x@example.com", "text_body": 5},  # the oldest, and it cannot be read: those after it are
     }
     asked = []
     monkeypatch.setattr(ticket_mail, "_get", lambda path, **kw: asked.append(path) or (box[path[1:]] if path else {"data": [{"id": i} for i in box], "last_id": None}))

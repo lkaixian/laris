@@ -36,9 +36,10 @@ FIELDS = {
 }
 TOKEN = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}\}")
 PART = re.compile(r"^word/(document|header\d*|footer\d*)\.xml$")
-PARA = re.compile(r"<w:p[ >].*?</w:p>", re.S)
-ROW = re.compile(r"<w:tr[ >].*?</w:tr>", re.S)
-RUN_TEXT = re.compile(r"<w:t(?:\s[^>]*)?>(.*?)</w:t>", re.S)
+# "or the end" and [^<>]: a start without its end (hidden in a comment) must not be looked for from every place again: 25 MB would take hours
+PARA = re.compile(r"<w:p[ >].*?(?:</w:p>|\Z)", re.S)
+ROW = re.compile(r"<w:tr[ >].*?(?:</w:tr>|\Z)", re.S)
+RUN_TEXT = re.compile(r"<w:t(?:\s[^<>]*)?>(.*?)(?:</w:t>|\Z)", re.S)
 BAD_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -91,7 +92,7 @@ def _is_line_row(row: str) -> bool:
 
 def _fields(xml: str) -> str:
     """What the file's Word fields say (page numbers, links), joined: Word may split one over several runs."""
-    return unescape("".join(re.findall(r"<w:instrText[^>]*>(.*?)</w:instrText>", xml, re.S)) + " ".join(re.findall(r'\bw:instr="([^"]*)"', xml))).upper()
+    return unescape("".join(re.findall(r"<w:instrText[^<>]*>(.*?)(?:</w:instrText>|\Z)", xml, re.S)) + " ".join(re.findall(r'\bw:instr="([^"]*)"', xml))).upper()
 
 
 def check(data: bytes) -> dict:
@@ -208,7 +209,17 @@ def fill(data: bytes, values: dict[str, str], lines: list[dict[str, str]], logo:
 SLOT_SHA = "d18553c11022"      # start of the sha256 of the blank picture the starter files hold in the slot
 SLOT_BOX = (1371600, 514350)   # EMU: the room the logo gets (1.5 x 0.56 inch, about 3:1)
 LOGO_MAX_PIXELS = 16_000_000
-SLOT = re.compile(r"<w:p[ >](?:(?!</w:p>).)*?<w:drawing>(?:(?!</w:drawing>).)*?<wp:docPr[^>]*name=\"Company logo\"(?:(?!</w:drawing>).)*?r:embed=\"([^\"]+)\".*?</w:p>", re.S)
+
+
+def _slot(xml: str) -> tuple[int, int, str] | None:
+    """The paragraph that holds the picture named "Company logo": (start, end, the picture's relation id)."""
+    for m in PARA.finditer(xml):
+        p = m.group(0)
+        i = p.find('name="Company logo"')
+        a, b = p.rfind("<w:drawing>", 0, i), p.find("</w:drawing>", i)
+        if i > 0 <= a and "</w:drawing>" not in p[a:i] and p.rfind("<wp:docPr", a, i) > 0 and (e := re.search(r'r:embed="([^"]+)"', p[i:b if b > 0 else None])):
+            return m.start(), m.end(), e.group(1)
+    return None
 
 
 def _logo_png(url: str | None):
@@ -217,11 +228,8 @@ def _logo_png(url: str | None):
     if not m:
         return None
     try:
-        from PIL import Image
-        im = Image.open(io.BytesIO(base64.b64decode(m.group(1), validate=True)))
-        w, h = im.size
-        if not (0 < w * h <= LOGO_MAX_PIXELS):
-            return None
+        from . import ocr
+        im = ocr.open_picture(base64.b64decode(m.group(1), validate=True), LOGO_MAX_PIXELS)
         im.thumbnail((1200, 450))
         buf = io.BytesIO()
         im.convert("RGBA").save(buf, "PNG")
@@ -236,10 +244,10 @@ def _logo_slot(files: dict[str, bytes], logo) -> None:
     if doc is None or rels is None:
         return
     xml, rx = doc.decode("utf-8"), rels.decode("utf-8")
-    m = SLOT.search(xml)
+    m = _slot(xml)
     if not m:
         return
-    rel = re.search(r'<Relationship\b[^>]*\bId="%s"[^>]*>' % re.escape(m.group(1)), rx)
+    rel = re.search(r'<Relationship\b[^<>]*\bId="%s"[^<>]*>' % re.escape(m[2]), rx)
     target = re.search(r'Target="(media/[^"/]+)"', rel.group(0)) if rel else None
     if not target:
         return
@@ -247,14 +255,14 @@ def _logo_slot(files: dict[str, bytes], logo) -> None:
     if pic is None or hashlib.sha256(pic).hexdigest()[:12] != SLOT_SHA:
         return  # the owner already put their own picture in the slot
     if not logo:
-        files["word/document.xml"] = (xml[:m.start()] + xml[m.end():]).encode("utf-8")
+        files["word/document.xml"] = (xml[:m[0]] + xml[m[1]:]).encode("utf-8")
         return
     png, w, h = logo
     k = min(SLOT_BOX[0] / w, SLOT_BOX[1] / h)
     cx, cy = max(1, int(w * k)), max(1, int(h * k))
-    para = re.sub(r'(<wp:extent cx=")\d+(" cy=")\d+"', rf'\g<1>{cx}\g<2>{cy}"', m.group(0))
+    para = re.sub(r'(<wp:extent cx=")\d+(" cy=")\d+"', rf'\g<1>{cx}\g<2>{cy}"', xml[m[0]:m[1]])
     para = re.sub(r'(<a:ext cx=")\d+(" cy=")\d+"', rf'\g<1>{cx}\g<2>{cy}"', para)
-    files["word/document.xml"] = (xml[:m.start()] + para + xml[m.end():]).encode("utf-8")
+    files["word/document.xml"] = (xml[:m[0]] + para + xml[m[1]:]).encode("utf-8")
     files["word/media/company-logo.png"] = png
     files["word/_rels/document.xml.rels"] = rx.replace(rel.group(0), rel.group(0).replace(target.group(1), "media/company-logo.png")).encode("utf-8")
 

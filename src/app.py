@@ -440,7 +440,7 @@ def ready():
 @app.get("/status", response_class=HTMLResponse)
 def public_status(request: Request):
     """Public: only whether each part works and when it did not. No names, versions, counts or error text."""
-    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    throttle(f"status:{auth.caller(request)}", 60, 60, "Too many requests. Try again in a minute.")
     return HTMLResponse(statuspage.render(), headers={"Cache-Control": "no-store"})
 
 
@@ -463,7 +463,7 @@ def _status_form(bad: str = "", email: str = "", code: int = 200, stop: bool = F
 
 @app.get("/status/notify", response_class=HTMLResponse)
 def status_ask_page(request: Request, sent: str = ""):
-    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    throttle(f"status:{auth.caller(request)}", 60, 60, "Too many requests. Try again in a minute.")
     if sent:
         return HTMLResponse(downloadpage.notice("Almost done", "<p>Open the email we just sent and press the button in it. Nothing there after a few minutes? Look in spam.</p>", STATUS_BACK))
     return _status_form()
@@ -477,7 +477,7 @@ def status_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
     to = download_notify.clean(email)
     if not to:
         return _status_form("That does not look like an email address. Check it and try again.", email, 422)
-    if not (hit(f"dl-notify:{auth.client_ip(request)}", 5, 3600) and hit("dl-notify", 200, 86400)):
+    if not (hit(f"dl-notify:{auth.caller(request)}", 5, 3600) and hit("dl-notify", 200, 86400)):
         return _status_form("Too many tries. Wait an hour, then try again.", email, 429)
     if hit(f"st-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to, "status")):
         tasks.add_task(request.app.state.svc.mail, to, *mailer.status_confirm_mail(url), category="status")
@@ -486,7 +486,7 @@ def status_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
 
 @app.get("/status/notify/stop", response_class=HTMLResponse)
 def status_stop_page(request: Request, done: str = ""):
-    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    throttle(f"status:{auth.caller(request)}", 60, 60, "Too many requests. Try again in a minute.")
     if done:
         return HTMLResponse(downloadpage.notice("Done", "<p>If that address was on the list, it is deleted now and gets no more outage emails. We sent it one last email to confirm.</p>", STATUS_BACK))
     return _status_form(stop=True)
@@ -500,7 +500,7 @@ def status_stop(request: Request, tasks: BackgroundTasks, email: str = Form(""))
     to = download_notify.clean(email)
     if not to:
         return _status_form("That does not look like an email address. Check it and try again.", email, 422, stop=True)
-    if not hit(f"st-stop:{auth.client_ip(request)}", 5, 3600):
+    if not hit(f"st-stop:{auth.caller(request)}", 5, 3600):
         return _status_form("Too many tries. Wait an hour, then try again.", email, 429, stop=True)
     if download_notify.leave(to):
         tasks.add_task(request.app.state.svc.mail, to, *mailer.status_off_mail(), category="status")
@@ -524,7 +524,7 @@ def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")
     to = download_notify.clean(email)
     if not to:
         return again("That does not look like an email address. Check it and try again.", 422)
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     if not (hit(f"dl-notify:{ip}", 5, 3600) and hit("dl-notify", 200, 86400)):
         return again("Too many tries. Wait an hour, then try again.", 429)
     if hit(f"dl-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to)):

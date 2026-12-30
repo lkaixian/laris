@@ -3,7 +3,6 @@ server with no script; the preview and a refused answer are drawn by the same fu
 import csv
 import html
 import io
-import ipaddress
 import re
 import secrets
 import time
@@ -25,7 +24,7 @@ from pydantic import AfterValidator, BaseModel, Field, model_validator
 from reportlab.lib.units import mm
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, push, quote_pdf, shop_design, watch
+from .. import auth, db, duitnow, mailer, ocr, push, quote_pdf, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
@@ -418,15 +417,6 @@ def _gone() -> HTMLResponse:
     return _plain("Form not available / Borang tidak tersedia", "This form is closed or the address is wrong. Borang ini ditutup atau alamatnya salah.", 404)
 
 
-def _from(request: Request) -> str:
-    """The visitor's address for counting. One home has a whole /64 of IPv6 addresses, so they count as one."""
-    ip = auth.client_ip(request)
-    try:
-        return str(ipaddress.ip_network((ip, 64), strict=False)) if ipaddress.ip_address(ip).version == 6 else ip
-    except ValueError:
-        return ip
-
-
 def _wait() -> HTMLResponse:
     return _plain("Please wait / Sila tunggu", "Too many tries from this connection. Try again later, or contact the business directly. Terlalu banyak cubaan. Cuba lagi nanti, atau hubungi perniagaan itu terus.", 429)
 
@@ -454,7 +444,7 @@ def _products(c, tid, d: Draft) -> dict:
 
 @r.get("/f/{slug}", response_class=HTMLResponse, include_in_schema=False)
 def show(slug: str, request: Request):
-    if not hit(f"form-get:{_from(request)}", 60, 60):
+    if not hit(f"form-get:{auth.caller(request)}", 60, 60):
         return _wait()
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         f = _find(c, slug)
@@ -468,7 +458,7 @@ def show(slug: str, request: Request):
 @r.get("/f/{slug}/item/{item_id}", include_in_schema=False)
 def item_picture(slug: str, item_id: UUID, request: Request):
     """The picture of a product the form offers: only while the form is open, asks for a product, and the product is shown to customers."""
-    if not hit(f"form-img:{_from(request)}", 600, 600):
+    if not hit(f"form-img:{auth.caller(request)}", 600, 600):
         return Response(status_code=429)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         f = _find(c, slug)
@@ -483,8 +473,8 @@ def _picture(data: bytes) -> bytes | None:
     """The picture made smaller and written again as WebP: whatever else was in the file (a phone's location) is gone. None = not a picture we take."""
     from PIL import Image, ImageOps
     try:
-        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
-        if im.width * im.height > (40_000_000 if im.format == "JPEG" else 12_000_000) or im.format == "JPEG" and data.count(b"\xff\xda") > 100:  # a JPEG can hold thousands of tiny passes
+        im = ocr.open_picture(data)
+        if im.format != "JPEG" and im.width * im.height > 12_000_000:
             return None
         im.draft("RGB", (PICTURE_SIDE, PICTURE_SIDE))  # a large JPEG is read at a smaller size from the start
         im = ImageOps.exif_transpose(im)
@@ -642,7 +632,7 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
 
 @r.post("/api/public/form/{slug}", response_class=HTMLResponse)
 async def submit(slug: str, request: Request):
-    ip = _from(request)
+    ip = auth.caller(request)
     if not hit(f"form-try:{ip}", 60, 3600):  # before the body is read: refused answers cost work too
         return _wait()
     # an empty file box per picture question, and a tick box per choice, are all parts

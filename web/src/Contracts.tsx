@@ -185,7 +185,7 @@ export function ContractsView({ owner }: { owner: boolean }) {
   const pend = useFetch<Pending[]>('/purchases/pending')
   const canApprove = owner || can('approve_contracts')
   const decide = async (id: string, ok: boolean) => { try { await api('POST', `/purchases/${id}/decide?approve=${ok}`); pend.reload() } catch (e) { toast.error(msg(e)) } }
-  const none = !list.loading && !list.data?.length
+  const none = list.data?.length === 0  // not when it could not be read
   return (
     <>
       <PageHeader title={t(C.title)} description={t(S.boundary)} actions={<button type="button" className="btn btn-primary" onClick={() => setWiz(true)} aria-disabled={!(owner || can('manage_contracts')) || undefined}>＋ {t(C.newContract)}</button>} />

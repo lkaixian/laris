@@ -48,7 +48,7 @@ PERSON = re.compile(r"\s*(?:/(?:person|human|agent)(?:@\w+)?"
                     r"(?:person|human|someone|staff|agent|orang(?: sebenar)?|manusia|staf|pekerja|wakil)(?: please)?"
                     r"|human|agent|real person|live agent|customer service|khidmat pelanggan"
                     r"|(?:我想?要?|请)?(?:转|找|跟|和|接)?(?:人工|真人)(?:客服|服务)?(?:说话|聊|沟通)?|(?:转|找)客服"
-                    r"|(?:மனிதருடன்|மனிதரிடம்|ஊழியருடன்|ஊழியரிடம்|ஒருவருடன்) பேச(?: வேண்டும்)?)\s*[.!?。！？]*\s*$", re.I)
+                    r"|(?:மனிதருடன்|மனிதரிடம்|ஊழியருடன்|ஊழியரிடம்|ஒருவருடன்) பேச(?: வேண்டும்)?)[\s.!?。！？]*$", re.I)
 # a whole message that only greets: the welcome text answers it, no model call and no "we could not tell what you need"
 GREET = re.compile(r"\s*(?:hi+|hey+|hello+|helo+|hai+|salam|ass?alamu ?'?alaikum|good (?:morning|afternoon|evening)|selamat (?:pagi|tengah ?hari|petang|malam)"
                    r"|你好|您好|嗨|வணக்கம்)(?: there| boss)?[\s!.,~]*$", re.I)

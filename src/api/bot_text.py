@@ -10,6 +10,8 @@ SORRY = "Sorry, we could not process that message. Our team will follow up."
 VOICE_SORRY = "Sorry, I could not hear that clearly. Please send the voice note again, or type your request."
 # The fixed customer-facing strings, English and Malay (the owner picks the language, or "auto" follows the customer's words).
 T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
+            "no_prices": "We found no prices in that, so nothing was saved. Send a supplier price list or PDF, or a product photo with the caption /catalog.",
+            "ask_laris": "\n\nTo ask the LARIS team something, send /support.",
             "noted": "Noted, thank you. We will confirm {doc} with you shortly.",
             "received": "Received {doc}; it is queued for review.", "doc": "your document",
             "thanks": "Thanks, we received your enquiry ({doc}). We will send your quote shortly.",
@@ -38,6 +40,8 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "mydata_fail": "Sorry, we could not send your data file. Please try again later or contact the business."},
      "ms": {"welcome": "Hai! Hantar apa yang anda perlukan dalam mesej atau nota suara, contohnya \"50 kg PLA, berapa harga?\", dan kami akan hantar sebut harga. Untuk bercakap dengan orang, hantar /person.\n"
                        "Staf: majukan PDF atau gambar pembekal untuk merekod harganya, atau hantar gambar produk dengan kapsyen /catalog.",
+            "no_prices": "Tiada harga dijumpai, jadi tiada apa yang disimpan. Hantar senarai harga atau PDF pembekal, atau gambar produk dengan kapsyen /catalog.",
+            "ask_laris": "\n\nUntuk bertanya kepada pasukan LARIS, hantar /support.",
             "sorry": "Maaf, kami tidak dapat memproses mesej itu. Pasukan kami akan menghubungi anda.",
             "voice": "Maaf, saya tidak dapat mendengar nota suara itu dengan jelas. Sila hantar semula, atau taip permintaan anda.",
             "noted": "Baik, terima kasih. Kami akan sahkan {doc} dengan anda tidak lama lagi.",
@@ -72,6 +76,8 @@ T["ms"]["help"] = T["ms"]["welcome"]
 # English (the notice also goes out in Malay) until a lawyer and a native reader have checked a translation; every other key falls back to English.
 T["zh"] = {**T["en"],
            "welcome": "您好！请用文字或语音留言告诉我们您需要什么，例如“50 公斤 PLA，多少钱？”，我们会发送报价给您。想和真人沟通，请发送 /person。\n员工：转发供应商的 PDF 或照片以记录价格，或发送产品照片并加上说明 /catalog。",
+           "no_prices": "没有找到价格，因此未保存任何内容。请发送供应商价格表或 PDF，或发送产品照片并加上说明 /catalog。",
+           "ask_laris": "\n\n想联系 LARIS 团队，请发送 /support。",
            "sorry": "抱歉，我们无法处理这条消息。我们的团队会跟进。",
            "voice": "抱歉，我没能听清这条语音。请重新发送语音，或直接输入您的需求。",
            "noted": "好的，谢谢。我们很快会与您确认 {doc}。",
@@ -95,6 +101,8 @@ T["zh"]["help"] = T["zh"]["welcome"]
 T["ta"] = {**T["en"],
            "welcome": "வணக்கம்! உங்களுக்குத் தேவையானதை செய்தியாகவோ குரல் பதிவாகவோ அனுப்புங்கள், எடுத்துக்காட்டு: \"50 கிலோ PLA, விலை எவ்வளவு?\", நாங்கள் விலைப்புள்ளி அனுப்புவோம். ஒருவருடன் பேச, /person என அனுப்புங்கள்.\n"
                       "ஊழியர்கள்: விலைகளைப் பதிவு செய்ய விநியோகஸ்தரின் PDF அல்லது படத்தை அனுப்புங்கள், அல்லது தயாரிப்புப் படத்தை /catalog என்ற தலைப்புடன் அனுப்புங்கள்.",
+           "no_prices": "அதில் விலைகள் எதுவும் இல்லை, எனவே எதுவும் சேமிக்கப்படவில்லை. விநியோகஸ்தரின் விலைப் பட்டியல் அல்லது PDF ஐ, அல்லது /catalog என்ற தலைப்புடன் தயாரிப்புப் படத்தை அனுப்புங்கள்.",
+           "ask_laris": "\n\nLARIS குழுவிடம் கேட்க, /support என அனுப்புங்கள்.",
            "sorry": "மன்னிக்கவும், அந்தச் செய்தியைச் செயலாக்க முடியவில்லை. எங்கள் குழு உங்களைத் தொடர்புகொள்ளும்.",
            "voice": "மன்னிக்கவும், குரல் பதிவு தெளிவாகக் கேட்கவில்லை. தயவுசெய்து மீண்டும் அனுப்புங்கள் அல்லது உங்கள் கோரிக்கையை எழுதுங்கள்.",
            "noted": "சரி, நன்றி. {doc} பற்றி விரைவில் உங்களுடன் உறுதிசெய்வோம்.",

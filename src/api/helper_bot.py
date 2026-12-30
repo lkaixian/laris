@@ -17,7 +17,9 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
     "en": {"hello": "Hello, this is LARIS.\n\nNeed help? Write your question here. A person from our team answers in this chat.\n\n"
                     "Want a Telegram bot for your shop? Link your LARIS account first: sign in at {home}, open Settings, Channels, and press \"Link my Telegram\".",
            "ask": "What would you like to ask? Write it as a reply to this message.", "words": "Write your question in words first. You then get a link where you can add pictures.",
-           "more": "\n\n/newbot creates a Telegram bot for your shop. /support asks the LARIS team, /tickets shows your questions.",
+           "linked": "You are linked to LARIS ({shop}).\n\nHere you can:\n- send a product photo with the caption /catalog to add products\n- forward a supplier price list or PDF to record its prices",
+           "yours": "\n\nThe bot of your shop is @{bot}. Customers write there; this chat is for you and your team.",
+           "h_new": "\n\n/newbot creates the Telegram bot of your shop.", "h_desk": "\n\n/support asks the LARIS team, /tickets shows your questions.", "h_end": "\n/unlink ends the link.", "page_b": "Open my page",
            "how": "Sign in to LARIS and press \"Link my Telegram\" on your Account page. There you also choose for how long: until you unlink it, 7 days, 1 day or 1 hour. Send /unlink here at any time to end it.",
            "sign_b": "Sign in and link", "open": "with us", "waiting": "answered", "closed": "closed",
            "tickets": "Your questions. Press one to read it, add a picture or delete it. To write more about one, reply to our message about it here.",
@@ -30,7 +32,9 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
     "ms": {"hello": "Salam, ini LARIS.\n\nPerlukan bantuan? Tulis soalan anda di sini. Ahli pasukan kami akan menjawab dalam sembang ini.\n\n"
                     "Mahu bot Telegram untuk kedai anda? Pautkan akaun LARIS anda dahulu: log masuk di {home}, buka Tetapan, Saluran, dan tekan \"Pautkan Telegram saya\".",
            "ask": "Apa yang anda ingin tanya? Tulis sebagai balasan kepada mesej ini.", "words": "Tulis soalan anda dahulu. Kemudian anda akan mendapat pautan untuk menambah gambar.",
-           "more": "\n\n/newbot mencipta bot Telegram untuk kedai anda. /support bertanya kepada pasukan LARIS, /tickets memaparkan soalan anda.",
+           "linked": "Anda dipautkan kepada LARIS ({shop}).\n\nDi sini anda boleh:\n- menghantar gambar produk dengan kapsyen /catalog untuk menambah produk\n- memajukan senarai harga atau PDF pembekal untuk merekod harganya",
+           "yours": "\n\nBot kedai anda ialah @{bot}. Pelanggan menulis di sana; sembang ini untuk anda dan pasukan anda.",
+           "h_new": "\n\n/newbot mencipta bot Telegram kedai anda.", "h_desk": "\n\n/support bertanya kepada pasukan LARIS, /tickets memaparkan soalan anda.", "h_end": "\n/unlink menamatkan pautan.", "page_b": "Buka halaman saya",
            "how": "Log masuk ke LARIS dan tekan \"Pautkan Telegram saya\" di halaman Akaun anda. Di sana anda juga memilih tempohnya: sehingga anda menyahpautnya, 7 hari, 1 hari atau 1 jam. Hantar /unlink di sini pada bila-bila masa untuk menamatkannya.",
            "sign_b": "Log masuk dan pautkan", "open": "dengan kami", "waiting": "dijawab", "closed": "ditutup",
            "tickets": "Soalan anda. Tekan satu untuk membacanya, menambah gambar atau memadamnya. Untuk menulis lagi tentangnya, balas mesej kami mengenainya di sini.",
@@ -47,10 +51,18 @@ def _say(m, key: str, **kw) -> str:
     return T["ms" if (m.lang or "").startswith("ms") else "en"][key].format(home=mailer.base_url() or "LARIS", **kw)
 
 
-def _page_button(m) -> dict | None:
+def _page_button(m, words: str = "make_b") -> dict | None:
     """Opens /telegram.html inside Telegram; Telegram takes only https addresses."""
     base = mailer.base_url() or ""
-    return {"inline_keyboard": [[{"text": _say(m, "make_b"), "web_app": {"url": f"{base}/telegram.html"}}]]} if base.startswith("https://") and not tgpoll.on() else None
+    return {"inline_keyboard": [[{"text": _say(m, words), "web_app": {"url": f"{base}/telegram.html"}}]]} if base.startswith("https://") and not tgpoll.on() else None
+
+
+def _help(conn, m, http, desk: bool) -> tuple[str, dict | None]:
+    """What a linked person can do in this chat, as things are for them now."""
+    from .telegram_bots import mine
+    x = mine(conn, m.sender, http)
+    bot = _say(m, "yours", bot=x["bot"]) if x["bot"] and x["bot"] != "?" else _say(m, "h_new") if x["link"] else ""
+    return _say(m, "linked", shop=", ".join(x["shops"])) + bot + (_say(m, "h_desk") if desk else "\n") + _say(m, "h_end"), _page_button(m, "page_b")
 
 
 def _new_bot(conn, m, http) -> tuple[str, dict | None]:
@@ -159,6 +171,8 @@ def _helper(s, m, token, scope=None):
         elif desk and cmd.strip() and not cmd.lstrip().startswith("/") and (m.reply_text or "").startswith(tickets.CHAT_HEAD):  # an answer to us, also from a linked person
             ask, no = cmd.strip(), tickets.number_in(m.reply_text)
             fresh = not no
+        elif who and scope is None and (w.HELP_CMD.match(cmd) or cmd.strip() and not any(c.isdigit() for c in cmd)):  # "hi", a question: no price list has no number in it
+            reply, markup = _help(conn, m, s.http, desk)
         elif len(who) > 1:  # the same chat is linked in two businesses: never guess
             log.warning("helper message from %s dropped: ambiguous_sender", w._h(chat))
             return [(m, False)]
@@ -173,7 +187,7 @@ def _helper(s, m, token, scope=None):
         elif not who:
             reply, ok = w.NOT_LINKED, False
         elif w.HELP_CMD.match(cmd):
-            reply = w.HELPER_HELP + (_say(m, "more") if desk else "")
+            reply = w.HELPER_HELP
         else:
             m.tenant_id = who[0]["tenant_id"]
     if ask:

@@ -87,6 +87,7 @@ const unlink = () => once(async () => { const s = await post('/unlink', {}); ask
 const ask = (on: boolean) => { asking = on; if (last) show(last) }
 function show(s: State) {
   last = s
+  if (s.bot) waiting = false
   const now = JSON.stringify([s, waiting, asking])
   if (now === shown) return  // the same as before: leave the focus where it is
   shown = now
@@ -112,5 +113,8 @@ async function load() {
   if (!shown) draw(card(el('p', tx('net')), button(tx('retry'), () => void load())))
 }
 draw(card(el('p', tx('wait'))))
-const timer = setInterval(() => { if (tg?.initData && !document.hidden) void load() }, 6000)  // the account was linked, or the bot was made, in another window
+// The account was linked, or the bot was made, in another window: every 6 seconds while that is what we wait for, else once a minute and on coming back.
+let ticks = 0
+const timer = setInterval(() => { if (tg?.initData && !document.hidden && (++ticks % 10 === 0 || waiting || !last?.linked)) void load() }, 6000)
+document.addEventListener('visibilitychange', () => { if (tg?.initData && !document.hidden) void load() })
 if (tg?.initData) { tg.ready(); tg.expand(); void load() } else { clearInterval(timer); draw(card(el('p', tx('again')))) }

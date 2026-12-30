@@ -85,6 +85,11 @@ export function ChannelsCard() {
 const DISC: Text = { en: 'Disconnect', ms: 'Putuskan sambungan', zh: '断开连接', ta: 'துண்டி' }
 const BOT_ON: Text = { en: 'Customer bot connected.', ms: 'Bot pelanggan disambungkan.', zh: '客户机器人已连接。', ta: 'வாடிக்கையாளர் bot இணைக்கப்பட்டது.' }
 const OPENS: Text = { en: '(opens Telegram)', ms: '(membuka Telegram)', zh: '（打开 Telegram）', ta: '(Telegram ஐத் திறக்கும்)' }
+const STAFF_BOT: Text = { en: 'There are two bots, so that customers and staff never mix. Customers write to the bot of your shop, above. You and your staff use the LARIS bot: send it product photos with the caption /catalog, or forward supplier price lists.',
+  ms: 'Ada dua bot, supaya pelanggan dan kakitangan tidak bercampur. Pelanggan menulis kepada bot kedai anda di atas. Anda dan kakitangan menggunakan bot LARIS: hantar gambar produk dengan kapsyen /catalog, atau majukan senarai harga pembekal.',
+  zh: '一共有两个机器人，这样客户和员工不会混在一起。客户使用上方您店铺的机器人；您和员工使用 LARIS 机器人：发送产品照片并加上说明 /catalog，或转发供应商价格表。',
+  ta: 'வாடிக்கையாளர்களும் ஊழியர்களும் கலக்காமல் இருக்க இரண்டு bot கள் உள்ளன. வாடிக்கையாளர்கள் மேலே உள்ள உங்கள் கடையின் bot க்கு எழுதுவார்கள். நீங்களும் ஊழியர்களும் LARIS bot ஐப் பயன்படுத்துவீர்கள்: /catalog என்ற தலைப்புடன் பொருள் புகைப்படங்களை அனுப்பவும், அல்லது சப்ளையர் விலைப் பட்டியல்களை முன்னனுப்பவும்.' }
+const STAFF_LINK: Text = { en: 'Link your own Telegram here, and your staff on the Team page.', ms: 'Pautkan Telegram anda di sini, dan kakitangan di halaman Pasukan.', zh: '在此链接您自己的 Telegram，在“团队”页面链接员工。', ta: 'உங்கள் Telegram ஐ இங்கேயும், ஊழியர்களை குழு பக்கத்திலும் இணைக்கவும்.' }
 const M = {
   renew: { en: 'Get a new token', ms: 'Dapatkan token baharu', zh: '更换令牌', ta: 'புதிய token பெறு' },
   renewT: { en: 'Replace the bot token?', ms: 'Gantikan token bot?', zh: '更换机器人令牌？', ta: 'Bot token ஐ மாற்றவா?' },
@@ -233,7 +238,8 @@ function TelegramCards() {
       {b && <BotSettings bot={b.connected || b.source === 'environment'} />}
       <section className="card mt-8 max-w-xl" aria-labelledby="tgh">
         <h2 id="tgh" className="text-md font-semibold">{t({ en: 'Telegram for you and your staff', ms: 'Telegram untuk anda dan kakitangan', zh: '供您和员工使用的 Telegram', ta: 'உங்களுக்கும் ஊழியர்களுக்கும் Telegram' })}</h2>
-        <p className="mb-3 text-sm text-muted">{t({ en: 'You and your staff link your own account to this bot. Then you can send product photos with /catalog and supplier price lists straight from Telegram. Link yours here, and your staff on the Team page.', ms: 'Anda dan kakitangan anda memautkan akaun sendiri kepada bot ini. Kemudian anda boleh menghantar gambar produk dengan /catalog dan senarai harga pembekal terus dari Telegram. Pautkan akaun anda di sini, dan kakitangan di halaman Pasukan.', zh: '你和员工把各自的账户链接到此机器人后，就可以直接在 Telegram 里用 /catalog 发送产品照片和供应商价格表。在此链接你自己的账户，在“团队”页面链接员工。', ta: 'நீங்களும் உங்கள் ஊழியர்களும் உங்கள் சொந்தக் கணக்கை இந்த bot உடன் இணைக்கிறீர்கள். பின்னர் Telegram இலிருந்தே /catalog மூலம் பொருள் புகைப்படங்களையும் சப்ளையர் விலைப் பட்டியல்களையும் அனுப்பலாம். உங்கள் கணக்கை இங்கேயும், ஊழியர்களை குழு பக்கத்திலும் இணைக்கவும்.' })}</p>
+        <p className="mb-3 text-sm text-muted">{t(STAFF_BOT)}</p>
+        <p className="mb-3 text-sm text-muted">{t(STAFF_LINK)}</p>
         {s.error ? fail : !h ? wait : h.configured && h.username
           ? <MyTelegram key={b?.create_blocked ?? ''} onChange={s.reload} />
           : <p className="text-sm text-muted">{t({ en: 'Connect your Telegram bot above first.', ms: 'Sambungkan bot Telegram anda di atas dahulu.', zh: '请先在上方连接您的 Telegram 机器人。', ta: 'முதலில் மேலே உங்கள் Telegram bot ஐ இணைக்கவும்.' })}</p>}

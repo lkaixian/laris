@@ -49,6 +49,9 @@ PERSON = re.compile(r"\s*(?:/(?:person|human|agent)(?:@\w+)?"
                     r"|human|agent|real person|live agent|customer service|khidmat pelanggan"
                     r"|(?:我想?要?|请)?(?:转|找|跟|和|接)?(?:人工|真人)(?:客服|服务)?(?:说话|聊|沟通)?|(?:转|找)客服"
                     r"|(?:மனிதருடன்|மனிதரிடம்|ஊழியருடன்|ஊழியரிடம்|ஒருவருடன்) பேச(?: வேண்டும்)?)\s*[.!?。！？]*\s*$", re.I)
+# a whole message that only greets: the welcome text answers it, no model call and no "we could not tell what you need"
+GREET = re.compile(r"\s*(?:hi+|hey+|hello+|helo+|hai+|salam|ass?alamu ?'?alaikum|good (?:morning|afternoon|evening)|selamat (?:pagi|tengah ?hari|petang|malam)"
+                   r"|你好|您好|嗨|வணக்கம்)(?: there| boss)?[\s!.,~]*$", re.I)
 RIGHTS_LIMIT = 5  # rights commands per (business, sender) per 10 minutes
 CHECK_LIMIT = 40  # JS-SEZ readiness check messages per (business, sender) per 10 minutes: 12 make one check, no model call
 YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the reply that agrees to the notice when the owner requires it
@@ -226,6 +229,14 @@ def resolve_tenant(conn, m, digits):
     return (hit.pop(), None) if len(hit) == 1 else (None, "ambiguous_sender" if hit else "unknown_sender")
 
 
+def _customers_only(m) -> bool:
+    """A shop's Telegram bot is for its customers wherever the LARIS bot takes the staff's photos and price lists: an owner who tries the shop's bot
+    is answered like a customer, and not told that "hi" is no price list. A photo with the caption /catalog is staff work wherever it is sent."""
+    if m.media_kind == "image" and CATALOG.match(m.text or ""):
+        return False
+    return m.channel == "telegram" and bool(tgbots.helper()) and m.to != tgbots.helper() and not tgpoll.on()
+
+
 def _dl(s, m):
     """Download the message's media; a Telegram message from a business or helper bot is fetched with that bot's token."""
     return s.download(m.channel, m.media_ref, m.media_kind, *((m.to,) if m.to and (m.channel == "telegram" or getattr(m.to, "token", None)) else ()))
@@ -328,14 +339,16 @@ def _handle(conn, s, m):
         chat_check.drop(tid, m)  # /start and /help always leave a check
         if start and (who := conn.execute(PARTY_Q + " limit 1", args).fetchone()):  # back to automatic answers
             conn.execute("update enquiries set person_at=null where party_id=%s and person_at is not null", (who["id"],))
-        out = Reply(cfg["welcome" if start else "help"] or T[lang]["welcome" if start else "help"])
+        std = T[lang]["welcome" if start else "help"]
+        out = Reply(cfg["welcome" if start else "help"] or (std.split("\n")[0] if _customers_only(m) else std))  # its second line is for staff
         if start and m.channel == "telegram":  # a tap on a button sends its label as text: no callback handling. The last button starts the readiness check
             out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]] + [[{"text": CHECK["ms" if lang == "ms" else "en"]["button"]}]],
                           "resize_keyboard": True, "is_persistent": True}
         return out
-    u = conn.execute(STAFF_Q + " limit 1", args).fetchone()
+    u = None if _customers_only(m) else conn.execute(STAFF_Q + " limit 1", args).fetchone()
     p = None
     if u:  # our own staff/owner forwarding a supplier document
+        m.staff = True
         actor, p = u["id"], {"id": None, "role": "supplier"}
     else:
         actor, p = None, conn.execute(PARTY_Q + " limit 1", args).fetchone()
@@ -368,6 +381,9 @@ def _handle(conn, s, m):
         return out
     if m.channel == "telegram" and (out := chat_check.step(conn, tid, m)) is not None:  # after the consent notice; anyone may run it
         return out
+    if p["role"] == "customer" and m.text and not m.media_kind and GREET.match(m.text) \
+            and not conn.execute("select 1 from parties where id=%s and (pending_enquiry is not null or pending_info is not null)", (p["id"],)).fetchone():
+        return cfg["welcome"] or T[_lang(cfg, m.text)]["welcome"].split("\n")[0]
     if p["role"] == "supplier":
         if actor is None and (send := pipeline.rfq_send_for(conn, p["id"], m.reply_to, m.media_kind)) and send["tenant_id"] == tid:
             pipeline.record_rfq_reply(conn, send, m, s.ilmu)  # an answer to "how much for this photo?", not a document
@@ -387,6 +403,8 @@ def _handle(conn, s, m):
             res = pipeline.ingest_supplier_document(conn, tid, data=data, mime=mime, party_id=p["id"], channel=m.channel, actor=actor,
                                                     external_id=m.external_id, ilmu_client=s.ilmu, ocr=s.ocr)
         elif m.text and not m.media_kind:
+            if actor and not any(c.isdigit() for c in m.text):
+                raise ApiError(422, "no_lines", "no line items found; key the lines in manually")  # no model call for "hi"
             res = pipeline.ingest_supplier_document(conn, tid, text=m.text, party_id=p["id"], channel=m.channel, actor=actor,
                                                     external_id=m.external_id, ilmu_client=s.ilmu)
         else:
@@ -481,6 +499,13 @@ def _catalog(s, j: Catalog) -> str | None:
         return SORRY
 
 
+def _no_prices(conn, m) -> str:
+    from . import tickets  # here, not at the top: only this needs it
+    tid, _ = resolve_tenant(conn, m, "".join(c for c in m.sender if c.isdigit()))
+    t = T[_lang(bot_settings(conn, tid) if m.channel == "telegram" else NO_ROW, m.text)]
+    return t["no_prices"] + (t["ask_laris"] if m.to and m.to == tgbots.helper() and tickets._team() else "")
+
+
 def _sorry(conn, m) -> str:
     """The apology in the business's language (English if anything about that cannot be looked up)."""
     try:
@@ -508,8 +533,11 @@ def _process(s, msgs, statuses=(), only=None):
                 note = getattr(m, "notice", None)  # only when the consent row was kept
             except ApiError as e:
                 log.warning("inbound %s rejected: %s", _h(m.external_id), e.message)
-                text = _sorry(conn, m)
-                _trace(conn, m, e.code)
+                if getattr(m, "staff", False) and e.code in ("no_lines", "unsupported_media"):  # our own people: say what fits here; no enquiry in the inbox
+                    text = _no_prices(conn, m)
+                else:
+                    text = _sorry(conn, m)
+                    _trace(conn, m, e.code)
             except psycopg.errors.UniqueViolation:  # a replay that raced past the duplicate check: the first copy won
                 log.info("inbound %s is a duplicate", _h(m.external_id))
                 text = None

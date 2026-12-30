@@ -204,7 +204,7 @@ def test_start_for_a_business_without_settings_and_isolation_between_businesses(
     key, sec = biz(e, BOT_A, e.AO)  # the other business's bot
     tg_b(e, key, "/start", sec)
     (_, sent), = e.tg.of("sendMessage")
-    assert sent["text"] == webhooks.HELP and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
+    assert sent["text"] == webhooks.HELP.split("\n")[0] and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
 
 
 def test_legacy_env_bot_uses_the_same_settings(tge, monkeypatch):
@@ -259,7 +259,7 @@ def test_malay_clarify_welcome_and_apology(tge):
     tg_b(e, key, "tolong beri harga", sec)
     assert e.svc.sent[-1][2].startswith("Maaf, kami tidak pasti") and "Sila balas" in e.svc.sent[-1][2]
     tg_b(e, key, "/start", sec, mid=2)
-    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"]  # nothing in "/start" says Malay
+    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"].split("\n")[0]  # nothing in "/start" says Malay
     put(e, {"language": "ms"})
     tg_b(e, key, "/start", sec, mid=3)
     assert e.tg.of("sendMessage")[-1][1]["text"].startswith("Hai!")

@@ -40,11 +40,12 @@ class Open(BaseModel, extra="forbid"):
 
 
 def _who(body: Open, request: Request) -> tuple[str, str]:
-    throttle(f"tg-app:{auth.client_ip(request)}", 120, 600, "Too many requests. Try again in a minute.")
+    throttle(f"tg-app:{auth.client_ip(request)}", 900, 600, "Too many requests. Try again in a minute.")  # one office, or a phone network, is one address
     token = tgbots.helper()
     uid = who(body.init, token) if token else None
     if not uid:
         raise ApiError(401, "open_again", "Close this page and open it again from the LARIS bot in Telegram.")
+    throttle(f"tg-app-id:{uid}", 300, 600, "Too many requests. Try again in a minute.")
     return uid, token
 
 

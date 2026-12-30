@@ -376,7 +376,7 @@ def test_a_linked_staff_catalog_photo_through_the_helper_reaches_the_catalog_pat
     e.svc.http = e.tg.client
     e.svc.media["P"] = (photo(), "image/jpeg")
     helper(e, f"/start link_{newcode(e, e.staff)['code']}")
-    assert helper(e, "/help", mid=2).status_code == 200 and "linked to LARIS" in e.svc.sent[-1][2]
+    assert helper(e, "/help", mid=2).status_code == 200 and "linked to LARIS" in e.tg.of("sendMessage")[-1][1]["text"]
     assert helper(e, "/catalog Ali shoes", mid=3, photo=[{"file_id": "P"}]).status_code == 200
     rows = e.sql("select created_by::text cb, source_channel, note from listings")
     assert rows == [{"cb": e.staff, "source_channel": "telegram", "note": "/catalog Ali shoes"}]
@@ -384,6 +384,13 @@ def test_a_linked_staff_catalog_photo_through_the_helper_reaches_the_catalog_pat
     assert "2 product(s)" in e.svc.sent[-1][2] and e.svc.via[-1] == HELPER and e.svc.dl_tokens == [HELPER]
     assert e.tg.of("sendChatAction") or e.tg.of("setMessageReaction")
     assert all(t == HELPER for t, _ in e.tg.of("setMessageReaction"))
+    # the same photo in the shop's own bot is staff work too, and only from staff
+    assert connect(e).status_code == 200
+    hook = e.tg.of("setWebhook")[-1][1]
+    for mid, chat, rows in ((4, 5551, 2), (5, 8800, 2)):
+        upd = {"message": {"message_id": mid, "chat": {"id": chat}, "date": 1700000000, "caption": "/catalog Ali shoes", "photo": [{"file_id": "P"}]}}
+        assert e.c.post("/webhooks/telegram/b/" + hook["url"].rsplit("/", 1)[1], json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": hook["secret_token"]}).status_code == 200
+        assert e.sql("select count(*) n from listings")[0]["n"] == rows, chat
 
 
 def test_the_helper_username_is_fetched_on_a_freshly_booted_machine(tge, monkeypatch):
@@ -567,3 +574,46 @@ def test_telegrams_own_notices_get_no_answer(tge):
         upd = {"message": {"message_id": 50 + i, "chat": {"id": 5551}, "from": {"id": 5551}, "date": 1700000000, **notice}}
         assert e.c.post("/webhooks/telegram/helper", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": HSECRET}).status_code == 200
     assert (len(e.svc.sent), len(e.tg.calls)) == n
+
+
+def test_the_owner_tries_the_shops_own_bot_like_a_customer(tge):
+    e = tge
+    helper(e, f"/start link_{newcode(e)['code']}")
+    managed(e)
+    hook = e.tg.of("setWebhook")[-1][1]
+
+    def write(text, mid, **more):
+        upd = {"message": {"message_id": mid, "chat": {"id": 5551}, "from": {"id": 5551}, "date": 1700000000, "text": text, **more}}
+        assert e.c.post("/webhooks/telegram/b/" + hook["url"].rsplit("/", 1)[1], json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": hook["secret_token"]}).status_code == 200
+    count = lambda: e.sql("select count(*) n from enquiries where tenant_id='%s'" % e.seed_t)[0]["n"]  # noqa: E731
+    before = count()
+    write("/start", 1)
+    assert "Staff:" not in e.tg.of("sendMessage")[-1][1]["text"]
+    write("hi", 2)
+    assert e.svc.sent[-1][2].startswith("Hi! Send what you need") and "Staff:" not in e.svc.sent[-1][2] and count() == before
+    # the shop answers from the app: what is written next, also as an answer to it, goes on in the same enquiry
+    p = e.sql("select id from parties where contact='5551' or contact='tg:5551'")[0]["id"]
+    eid = e.sql(f"insert into enquiries(tenant_id,party_id,channel,status,person_at) values ('{e.seed_t}','{p}','telegram','new',now()) returning id")[0]["id"]
+    n, sent = count(), len(e.svc.sent)
+    write("yes please", 3)
+    write("and one more thing", 4, reply_to_message={"message_id": 9, "text": "Hi"})
+    write("hi", 5)  # to a person, not to the program
+    assert count() == n and len(e.svc.sent) == sent
+    assert [x["body"] for x in e.sql(f"select body from messages where enquiry_id='{eid}' order by id")] == ["yes please", "and one more thing", "hi"]
+
+
+def test_plain_words_from_a_linked_person_get_help_and_leave_no_enquiry(tge, monkeypatch):
+    e = tge
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.example")
+    helper(e, f"/start link_{newcode(e)['code']}")
+    count = lambda: e.sql("select count(*) n from enquiries")[0]["n"]  # noqa: E731
+    n = count()
+    for i, words in enumerate(("hi", "/help", "How do I change my plan?")):
+        helper(e, words, mid=10 + i)
+        b = e.tg.of("sendMessage")[-1][1]
+        assert b["text"].startswith("You are linked to LARIS (") and "/newbot" in b["text"] and "/support" in b["text"] and b["reply_markup"]["inline_keyboard"][0][0]["web_app"]
+    helper(e, "see you at 5", mid=20)
+    assert "no prices" in e.svc.sent[-1][2] and "/support" in e.svc.sent[-1][2] and count() == n
+    managed(e)
+    helper(e, "hello", mid=21)
+    assert "@bot222222" in e.tg.of("sendMessage")[-1][1]["text"] and "/newbot" not in e.tg.of("sendMessage")[-1][1]["text"]

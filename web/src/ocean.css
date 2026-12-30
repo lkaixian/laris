@@ -107,7 +107,7 @@ body::before {
 .oc-delta { position: absolute; top: 14px; right: 14px; padding: 2px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; background: rgb(46 160 110 / 0.18); color: #0b6b43; }
 .oc-delta-bad { background: rgb(220 80 70 / 0.16); color: #a3281d; }
 .oc-quick { display: grid; gap: 12px; grid-template-columns: 1fr; }
-@media (min-width: 700px) { .oc-quick { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 700px) { .oc-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @media (min-width: 1024px) { .oc-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .oc-q { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; text-decoration: none; color: var(--ink);
   background: rgb(255 255 255 / 0.4); border: 1px solid rgb(255 255 255 / 0.6); transition: background-color 0.15s, transform 0.15s; }
 .oc-q:hover { background: rgb(255 255 255 / 0.62); transform: translateY(-1px); }
@@ -208,8 +208,8 @@ body, #root { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Dis
 .oc-q { height: 54px; border-radius: 17px; padding: 10px 12px; background: rgb(255 255 255 / 0.42); border: 0; box-shadow: inset 0 0 0 1px rgb(18 20 23 / 0.09); }
 .oc-q strong { font-size: 11.9px; font-weight: 600; } .oc-q small { font-size: 10.6px; }
 .oc-q .oc-chip { width: 32px; height: 32px; flex: none; }
-.oc-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / 0.5); }
-.oc-seg button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; font-size: 11.5px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.oc-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; border-radius: 19px; background: rgb(255 255 255 / 0.5); }
+.oc-seg button { height: 32px; white-space: nowrap; padding: 0 clamp(8px, 2.6vw, 12px); border: 0; border-radius: 999px; background: none; font-size: 11.5px; font-weight: 500; color: var(--muted); cursor: pointer; }
 .oc-seg button[aria-pressed="true"] { background: #121417; color: #fff; }
 :root[data-theme="dark"] .oc-seg { background: rgb(255 255 255 / 0.12); }
 :root[data-theme="dark"] .oc-seg button[aria-pressed="true"] { background: #eef6f8; color: #121417; }

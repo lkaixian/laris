@@ -346,10 +346,10 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
               <a href="#/home" aria-label={t(SH.home)} className="flex min-h-11 shrink-0 items-center md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</a>
               {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line max-[400px]:hidden md:hidden" /><div className="min-w-0 flex-1 max-[400px]:hidden md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
-              <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">
+              <div className="order-last hidden min-w-0 md:order-none md:block md:max-w-[560px] md:flex-1">
                 <button type="button" className="input flex w-full items-center gap-2 text-left text-muted" aria-keyshortcuts="/ Control+K Meta+K" onClick={() => setPal(true)}>
                   <Icon name="search" className="size-4" /><span className="flex-1 truncate">{t({ en: 'Search or jump to...', ms: 'Cari atau pergi ke...', zh: '搜索或跳转...', ta: 'தேடு அல்லது செல்...' }, lang)}</span>
-                  <kbd aria-hidden="true" className="rounded-xs border border-hairline px-1.5 text-xs">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+                  <kbd aria-hidden="true" className="rounded-xs border border-hairline px-1.5 text-xs max-lg:hidden">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
                 </button>
               </div>
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>

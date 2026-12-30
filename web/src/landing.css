@@ -309,7 +309,7 @@ a.sup-row.flex { display: flex; }
 .sup-first:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
 @media (min-width: 640px) { .sup-pic { min-height: 118px; padding-left: 184px; position: relative; } .sup-pic .sup-cover { position: absolute; left: 12px; top: 14px; width: 154px; } }
 @media (max-width: 639px) { .sup-pic .sup-cover { display: none; } }
-.sup-link { display: flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
+.sup-link { display: flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 500; overflow-wrap: anywhere; }
 .sup-link:hover { background: var(--tint); text-decoration: underline; text-underline-offset: 4px; }
 .sup-link[aria-current] { background: var(--tint); font-weight: 700; }
 @media (pointer: coarse), (max-width: 767px) { .sup-link { min-height: 44px; } }

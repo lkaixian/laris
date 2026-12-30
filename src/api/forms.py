@@ -8,8 +8,8 @@ import re
 import secrets
 import time
 import unicodedata
-from collections import Counter
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -17,11 +17,15 @@ from uuid import UUID, uuid4
 import anyio
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
+from openpyxl.utils import get_column_letter
 from psycopg.types.json import Jsonb
 from pydantic import AfterValidator, BaseModel, Field, model_validator
+from reportlab.lib.units import mm
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, push, shop_design, watch
+from .. import auth, db, duitnow, mailer, push, quote_pdf, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
@@ -34,6 +38,7 @@ r = APIRouter()
 BUILDER = Path(__file__).resolve().parents[2] / "web" / "dist" / "builder.html"
 MAX_FORMS, MAX_PICTURES, MAX_PICTURE, PICTURE_SIDE, MAX_STORED = 50, 3, 5_000_000, 1600, 1_000_000
 DECODING = anyio.CapacityLimiter(2)  # answers with pictures at once: a picture made to be large would otherwise use up the memory of the whole server
+MAX_VERSIONS = 50  # save points of one form
 MAX_CARDS = 24  # products shown as cards with their picture; more than this is a list to choose from
 MAX_BODY = MAX_PICTURES * MAX_PICTURE + 200_000  # app.py refuses a bigger body before it is parsed
 SLUG = re.compile(r"[a-z0-9]{12,32}")
@@ -75,11 +80,21 @@ class Question(BaseModel, extra="forbid"):
     help: Long = Field("", max_length=300)
     required: bool = False
     options: list[Annotated[Line, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
+    # what an answer must look like; each only where it makes sense
+    check: Literal["", "digits", "email", "phone", "link"] = ""  # short
+    must: list[Annotated[Line, Field(max_length=50)]] = Field(default_factory=list, max_length=20)  # short and long: one of these words in it (an email address: at its end)
+    min: float | None = Field(None, ge=-1e9, le=1e9)  # number
+    max: float | None = Field(None, ge=-1e9, le=1e9)
 
     @model_validator(mode="after")
-    def choices_only(self):
+    def only_its_own(self):
         if self.type not in ("choice", "choices"):
             self.options = []
+        if self.type != "short":
+            self.check = ""
+        self.must = [x.strip() for x in self.must if x.strip()] if self.type in ("short", "long") and self.check != "phone" else []
+        if self.type != "number":
+            self.min = self.max = None
         said = [x.strip() for x in self.options if x.strip()]
         if len(said) != len(set(said)):
             raise ValueError("the same choice is there twice")
@@ -96,6 +111,8 @@ class Draft(BaseModel, extra="forbid"):
     design: str = Field("", max_length=20)  # an online shop design by its id, "shop" (whatever the shop looks like) or "" (plain)
     show_logo: bool = True
     to_enquiry: bool = True
+    need: Literal["either", "phone", "email", "both"] = "either"  # what a visitor must give besides the name, when to_enquiry
+    code: str = Field("60", pattern=r"^[0-9]{0,4}$")  # the country code already in every phone box; the visitor may change it
     questions: list[Question] = Field(default_factory=list, max_length=40)
 
     @model_validator(mode="after")
@@ -113,7 +130,7 @@ def _plain_words(s: str) -> str:
 
 
 def asks_secret(q: Question) -> bool:
-    said = [_plain_words(s) for s in (q.label, q.help, *q.options)]
+    said = [_plain_words(s) for s in (q.label, q.help, *q.options, *q.must)]
     return any(SECRET.search(s) for s in said) or bool(re.fullmatch(r"pin\W*", said[0], re.I))  # a choice "Pin" alone is a badge backing
 
 
@@ -136,6 +153,8 @@ def check_whole(d: Draft) -> None:
             raise ApiError(422, "unfinished", f"Question {n}: add at least one choice.")
         if any(not x.strip() for x in q.options):
             raise ApiError(422, "unfinished", f"Question {n}: a choice is empty.")
+        if q.min is not None and q.max is not None and q.min > q.max:
+            raise ApiError(422, "unfinished", f"Question {n}: the smallest number is above the largest.")
     check_secret(d)
 
 
@@ -170,6 +189,15 @@ WORDS = {  # en, ms, zh, ta
     "e_date": ("Give a real date.", "Beri tarikh yang betul.", "请输入有效日期。", "சரியான தேதியைத் தாருங்கள்."),
     "e_number": ("Type a number.", "Taip satu nombor.", "请输入数字。", "ஓர் எண்ணைத் தட்டச்சு செய்யவும்."),
     "e_size": ("Give a width and a height, each a number above 0, and a unit.", "Beri lebar dan tinggi, setiap satu nombor melebihi 0, serta unit.", "请填写大于 0 的宽和高，并选择单位。", "0 ஐ விடப் பெரிய அகலமும் உயரமும், ஓர் அலகும் தாருங்கள்."),
+    "e_digits": ("Numbers only.", "Nombor sahaja.", "只能填写数字。", "எண்கள் மட்டும்."),
+    "e_link": ("Type a web address, such as example.com.", "Taip alamat web, contohnya example.com.", "请输入网址，例如 example.com。", "இணைய முகவரியைத் தட்டச்சு செய்யவும், எ.கா. example.com."),
+    "must_one": ("Must contain: {}", "Mesti mengandungi: {}", "必须包含：{}", "இது இருக்க வேண்டும்: {}"),
+    "must_any": ("Must contain one of: {}", "Mesti mengandungi salah satu: {}", "必须包含其中之一：{}", "இவற்றில் ஒன்று இருக்க வேண்டும்: {}"),
+    "must_end": ("Must end with: {}", "Mesti berakhir dengan: {}", "必须以此结尾：{}", "இவ்வாறு முடிய வேண்டும்: {}"),
+    "least": ("At least {}", "Sekurang-kurangnya {}", "至少 {}", "குறைந்தது {}"),
+    "most": ("At most {}", "Paling banyak {}", "最多 {}", "அதிகபட்சம் {}"),
+    "between": ("From {} to {}", "Dari {} hingga {}", "从 {} 到 {}", "{} முதல் {} வரை"),
+    "tel": ("Start with the country code, such as 60 for Malaysia.", "Mulakan dengan kod negara, contohnya 60 untuk Malaysia.", "请先填国家代码，例如马来西亚为 60。", "நாட்டுக் குறியீட்டுடன் தொடங்கவும், எ.கா. மலேசியாவுக்கு 60."),
     "e_picture": ("Send PNG, JPEG or WebP pictures, up to 5 MB each.", "Hantar gambar PNG, JPEG atau WebP, sehingga 5 MB setiap satu.", "请发送 PNG、JPEG 或 WebP 图片，每张不超过 5 MB。", "PNG, JPEG அல்லது WebP படங்களை அனுப்பவும், ஒவ்வொன்றும் 5 MB வரை."),
     "e_many": ("At most 3 pictures in one answer.", "Paling banyak 3 gambar dalam satu jawapan.", "每次回复最多 3 张图片。", "ஒரு பதிலில் அதிகபட்சம் 3 படங்கள்."),
     "e_full": ("Pictures cannot be received right now. Send your answer without them, or contact the business.", "Gambar tidak dapat diterima buat masa ini. Hantar jawapan anda tanpa gambar, atau hubungi perniagaan itu.",
@@ -183,6 +211,7 @@ SHELL = """<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="
 main{{max-width:34rem;margin:0 auto;background:{bg};border-radius:{big};padding:1.25rem;border-top:.4rem solid {accent};box-shadow:0 1px 4px #0002;overflow-wrap:anywhere}}
 img{{max-height:4rem;max-width:100%}}h1{{font-size:1.5rem;line-height:1.25;margin:.5rem 0}}.pre{{white-space:pre-line}}
 .q{{margin:1.25rem 0 0;padding:0;border:0;min-width:0}}label,legend{{display:block;font-weight:600;padding:0}}.req,.help,.note{{font-weight:400;color:{soft};font-size:.9rem}}
+.help{{margin:.1rem 0 .4rem}}
 input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;padding:.5rem;border:1px solid {line};border-radius:{small};background:{bg};color:{ink};color-scheme:{scheme}}}
 .opt{{display:flex;gap:.6rem;align-items:center;min-height:44px;font-weight:400}}.opt input,.pick input{{width:1.25rem;height:1.25rem;min-height:0;flex:none;accent-color:{accent}}}
 .picks{{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.6rem;margin-top:.4rem}}
@@ -191,6 +220,7 @@ input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;pad
 .pick:has(:checked){{outline:3px solid {ring};outline-offset:-1px}}
 .size{{display:flex;flex-wrap:wrap;gap:.5rem}}.size>div{{flex:1 1 5rem;min-width:0}}:focus-visible{{outline:3px solid {ring};outline-offset:2px}}
 button{{width:100%;min-height:44px;margin-top:1.25rem;font:inherit;font-weight:600;padding:.5rem 1rem;border:1px solid {on};border-radius:{small};background:{accent};color:{on}}}
+.tel{{display:flex;align-items:center;gap:.35rem}}.tel span{{font-weight:600}}.tel input{{flex:1;min-width:0}}
 .err{{color:{bad};font-weight:600;margin:.25rem 0}}.sum{{border:2px solid {bad};border-radius:{small};padding:0 .75rem;margin:1rem 0}}a{{color:inherit}}
 footer{{margin-top:1.5rem}}footer a{{display:inline-block;min-height:44px;font-size:.9rem}}.hp{{position:absolute;left:-9999px}}</style>
 <main>{body}</main></html>"""
@@ -241,6 +271,54 @@ def _select(name: str, ident: str, options, chosen: str, first: str | None, extr
     return f'<select id="{ident}" name="{name}"{extra}>{blank}{rows}</select>'
 
 
+def _tel(name: str, ident: str, value: str | None, code: str, extra: str) -> str:
+    """The + is always there; what follows starts as the form's country code, which the visitor may take out and type another."""
+    return f'<div class="tel"><span aria-hidden="true">+</span>{_input("tel", name, ident, f"{code or 60} " if value is None else value.lstrip("+ "), " maxlength=\"24\"" + extra)}</div>'
+
+
+def _phone(typed: str, code: str) -> str | None:
+    """"60 12-345 6789", "012-345 6789" or "0065 9123 4567" -> +60123456789. Only the country code left in the box is nothing at all: "". None: not a phone number."""
+    n, code = re.sub(r"[ ()./+-]", "", typed), code or "60"
+    if n in ("", code):
+        return ""
+    if not re.fullmatch(r"[0-9]+", n):
+        return None
+    n = n[2:] if n.startswith("00") else code + n[1:] if n[0] == "0" else n
+    if n.startswith(code + "0") and code != "39":  # "60 012...": the 0 is only for calls inside the country (Italy keeps it)
+        n = code + n[len(code) + 1:]
+    # a Malaysian number typed without 60 and without its 0 looks like +1, where a whole number has 11 digits
+    return "+" + n if 9 <= len(n) <= 15 and not (n[0] == "1" and len(n) != 11) else None
+
+
+def _num(x: float) -> str:
+    return f"{x:f}".rstrip("0").rstrip(".")
+
+
+def _rule(lang: str, q: Question) -> str:
+    """What the owner asks of an answer, in words: told before, and said again when it is not so."""
+    if q.must:
+        return _say(lang, "must_end" if q.check == "email" else "must_any" if len(q.must) > 1 else "must_one").format(", ".join(q.must))
+    if q.min is not None and q.max is not None:
+        return _say(lang, "between").format(_num(q.min), _num(q.max))
+    return _say(lang, "least").format(_num(q.min)) if q.min is not None else _say(lang, "most").format(_num(q.max)) if q.max is not None else ""
+
+
+def _against(lang: str, q: Question, value: str) -> str:
+    """What is wrong with a typed answer (short, long or number), in words, or "". """
+    if q.check == "digits" and not re.fullmatch(r"[0-9 ]+", value):
+        return _say(lang, "e_digits")
+    if q.check == "email" and not inbox.EMAIL.fullmatch(value):
+        return _say(lang, "e_email")
+    if q.check == "link" and not re.fullmatch(r"(https?://)?[^\s/@.]+(\.[^\s/@.]+)+(/\S*)?", value, re.I):
+        return _say(lang, "e_link")
+    low = value.casefold()
+    if q.must and not any(low.endswith(x.casefold()) if q.check == "email" else x.casefold() in low for x in q.must):
+        return _rule(lang, q)
+    if q.type == "number" and (q.min is not None and Decimal(value) < Decimal(str(q.min)) or q.max is not None and Decimal(value) > Decimal(str(q.max))):
+        return _rule(lang, q)
+    return ""
+
+
 def _field(lang, ident, part: str | None, label, help, error, required, control, group=False) -> str:
     """One question: the words, the help, what is wrong, then the control(s). `control` gets the aria attributes to put on itself."""
     told = " ".join(x for x, y in ((f"h_{ident}", help), (f"e_{ident}", error)) if y)
@@ -260,6 +338,7 @@ def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: di
     req = " required" if q.required else ""
     cards = q.type == "product" and any(products.values()) and len(products) <= MAX_CARDS
     group, help = q.type in ("choice", "choices", "size") or cards, q.help
+    help = "\n".join(x for x in (help, _say(d.lang, "e_digits") if q.check == "digits" else _say(d.lang, "tel") if q.check == "phone" else "", _rule(d.lang, q)) if x)
     if q.type in ("choice", "choices"):
         kind, need = ("radio", req) if q.type == "choice" else ("checkbox", "")  # "required" on every box would ask for all of them
         options = q.options or [f"{_say(d.lang, 'option')} 1"]
@@ -281,8 +360,12 @@ def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: di
     elif q.type == "photo":
         help = "\n".join(x for x in (help, _say(d.lang, "pictures")) if x)
         control = lambda aria: f'<input type="file" id="{ident}" name="{name}" accept="image/png,image/jpeg,image/webp" multiple{req}{aria}>'  # noqa: E731
+    elif q.check == "phone":
+        control = lambda aria: _tel(name, ident, typed[0] if typed else None, d.code, req + aria)  # noqa: E731
     else:
-        kind, extra = {"date": ("date", ""), "number": ("number", ' step="any" inputmode="decimal"')}.get(q.type, ("text", ' maxlength="200"'))
+        ends = "".join(f' {k}="{_num(v)}"' for k, v in (("min", q.min), ("max", q.max)) if v is not None)
+        kind, extra = {"date": ("date", ""), "number": ("number", ' step="any" inputmode="decimal"' + ends), "digits": ("text", ' maxlength="200" inputmode="numeric"'),
+                       "email": ("email", ' maxlength="200"'), "link": ("text", ' maxlength="200" inputmode="url"')}.get(q.check or q.type, ("text", ' maxlength="200"'))
         control = lambda aria: _input(kind, name, ident, one, extra + req + aria)  # noqa: E731
     return _field(d.lang, ident, q.id, q.label.strip() or f"{_say(d.lang, 'question')} {n}", help, error, q.required, control, group)
 
@@ -298,19 +381,19 @@ def _foot(lang: str, slug: str | None) -> str:
 
 
 def draw(d: Draft, t: dict, products: dict, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
-    """The form. No slug = the preview: nothing to send to, and a button that does nothing. `errors` maps a field to a key of WORDS."""
-    got, errors, business = got or {}, errors or {}, t["business"]
-    wrong = {k: _say(d.lang, v) for k, v in errors.items()}
+    """The form. No slug = the preview: nothing to send to, and a button that does nothing. `errors` maps a field to what is wrong with it, in words."""
+    got, wrong, business = got or {}, errors or {}, t["business"]
     parts, links = [], []
     if d.to_enquiry:
         rows = ""
-        for key, kind, extra, needed in (("name", "text", ' required minlength="2" maxlength="80" autocomplete="name"', True), ("phone", "tel", ' maxlength="20" autocomplete="tel"', False),
-                                         ("email", "email", ' maxlength="254" autocomplete="email"', False)):
-            rows += _field(d.lang, f"c_{key}", None, _say(d.lang, key), "", wrong.get(f"c_{key}", ""), needed,
-                           lambda aria, key=key, kind=kind, extra=extra: _input(kind, key, f"c_{key}", got.get(key, [""])[0], extra + aria))
+        for key, kind, extra, needed in (("name", "text", ' required minlength="2" maxlength="80" autocomplete="name"', True), ("phone", "tel", ' autocomplete="tel"', d.need in ("phone", "both")),
+                                         ("email", "email", ' maxlength="254" autocomplete="email"' + (" required" if d.need in ("email", "both") else ""), d.need in ("email", "both"))):
+            rows += _field(d.lang, f"c_{key}", None, _say(d.lang, key), _say(d.lang, "tel") if key == "phone" else "", wrong.get(f"c_{key}", ""), needed,
+                           lambda aria, key=key, kind=kind, extra=extra: _tel(key, "c_phone", got.get(key, [None])[0], d.code, extra + aria) if key == "phone"
+                           else _input(kind, key, f"c_{key}", got.get(key, [""])[0], extra + aria))
             if f"c_{key}" in wrong:
                 links.append((f"c_{key}", _say(d.lang, key), wrong[f"c_{key}"]))
-        parts.append(f'<div data-part="contact">{rows}<p class="note">{_say(d.lang, "reach")}</p></div>')
+        parts.append(f'<div data-part="contact">{rows}{f'<p class="note">{_say(d.lang, "reach")}</p>' if d.need == "either" else ""}</div>')
     for n, q in enumerate(d.questions, 1):
         parts.append(_question(d, n, q, got, wrong.get(q.id, ""), products, slug))
         if q.id in wrong:
@@ -352,7 +435,7 @@ def _find(c, slug: str):
     """The open, published form at this address, leaving the connection narrowed to its business. None otherwise."""
     if not SLUG.fullmatch(slug):
         return None
-    f = c.execute("""select f.id, f.tenant_id, f.published, f.day_max, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo, t.shop_page as page from forms f join tenants t on t.id = f.tenant_id
+    f = c.execute("""select f.id, f.tenant_id, f.published, f.version, f.day_max, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo, t.shop_page as page from forms f join tenants t on t.id = f.tenant_id
                      where f.slug=%s and f.open and f.published is not null""", (slug,)).fetchone()
     if f:
         db.enter(c, f["tenant_id"])
@@ -440,14 +523,14 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
     errors, items, pictures, waiting, sent = {}, [], [], [], 0
     contact = {k: got.get(k, [""])[0] for k in ("name", "phone", "email")}
     if d.to_enquiry:
-        name, phone, email = " ".join(inbox._clean(contact["name"], 81).split()), inbox._clean(contact["phone"], 21), inbox._clean(contact["email"], 255).lower()
+        name, phone, email = " ".join(inbox._clean(contact["name"], 81).split()), _phone(inbox._clean(contact["phone"], 25), d.code), inbox._clean(contact["email"], 255).lower()
         if not 2 <= len(name) <= 80:
             errors["c_name"] = "e_name"
-        if phone and not inbox.PHONE.fullmatch(phone):
+        if phone is None or not phone and d.need in ("phone", "both"):
             errors["c_phone"] = "e_phone"
-        if email and (len(email) > 254 or not inbox.EMAIL.fullmatch(email)):
+        if email and (len(email) > 254 or not inbox.EMAIL.fullmatch(email)) or not email and d.need in ("email", "both"):
             errors["c_email"] = "e_email"
-        if not phone and not email:
+        if phone == "" and not email and d.need == "either":
             errors["c_phone"] = "reach"
         contact = {"name": name, "phone": phone, "email": email}
     for q in d.questions:
@@ -480,6 +563,9 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             value = value if q.type == "long" else " ".join(value.split())
             if len(one) > cap:
                 error = "e_long"
+            elif q.check == "phone":
+                value = _phone(value, d.code)
+                value, error = (value, "") if value is not None else ("", "e_phone")
             elif value and q.type == "number" and not NUMBER.fullmatch(value):
                 error = "e_number"
             elif value and q.type == "date":
@@ -489,6 +575,8 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
                     date.fromisoformat(value)
                 except ValueError:
                     error = "e_date"
+            if value and not error:
+                error = _against(d.lang, q, value)
         if not error and q.required and not value and not ids and not (q.type == "photo" and full):
             error = "e_required"
         if error:
@@ -501,6 +589,7 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             errors[qid] = "e_picture"
             break
         pictures.append((i, kept))
+    errors = {k: _say(d.lang, v) if v in WORDS else v for k, v in errors.items()}
     return contact, items, pictures, errors
 
 
@@ -539,9 +628,9 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
             name = contact["name"]
             lines = "\n".join(f"{x['label']}: {x['value'] or _say(d.lang, 'npics').format(len(x['files']))}" for x in items if x["value"] or x["files"])
             enquiry = inbox._store(c, tid, name, contact["phone"], contact["email"], (lines or d.title or "-")[:4000])
-            items = [{"id": k, "label": _say(d.lang, k), "type": "short", "value": contact[k], "files": []} for k in ("phone", "email") if contact[k]] + items
-        aid = c.execute("insert into form_answers(tenant_id, form_id, enquiry_id, answers, name) values (%s,%s,%s,%s,%s) returning id",
-                        (tid, f["id"], enquiry, Jsonb(items), name)).fetchone()["id"]
+            items = [{"id": k, "label": _say(d.lang, k), "type": "short", "value": contact[k], "files": []} for k in ("phone", "email")] + items
+        aid = c.execute("insert into form_answers(tenant_id, form_id, enquiry_id, answers, name, version) values (%s,%s,%s,%s,%s,%s) returning id",
+                        (tid, f["id"], enquiry, Jsonb(items), name, f["version"])).fetchone()["id"]
         for fid, data in pictures:
             c.execute("insert into form_files(id, tenant_id, answer_id, data) values (%s,%s,%s,%s)", (fid, tid, aid, data))
         if tid in storage._SEEN:  # the cached figure grows with what was just kept
@@ -572,12 +661,16 @@ class OpenIn(BaseModel, extra="forbid"):
     open: bool
 
 
+class PointIn(BaseModel, extra="forbid"):
+    name: Line = Field(min_length=1, max_length=80, pattern=r"\S")
+
+
 class RulesIn(BaseModel, extra="forbid"):
     keep_days: int | None = Field(ge=1, le=3650)
     day_max: int | None = Field(ge=1, le=1_000_000)
 
 
-ROW = """select f.id, f.slug, f.draft, f.open, f.published is not null as published, f.draft is distinct from f.published as changed, f.updated_at, f.keep_days, f.day_max,
+ROW = """select f.id, f.slug, f.draft, f.open, f.published is not null as published, f.draft is distinct from f.published as changed, f.updated_at, f.version, f.keep_days, f.day_max,
          (select count(*) from form_answers a where a.form_id = f.id) as answers from forms f where f.tenant_id=%s """
 
 
@@ -644,9 +737,84 @@ def save(fid: UUID, body: DraftIn, request: Request, ctx: Ctx = Depends(write_ct
 def publish(fid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     check_whole(Draft.model_validate(_mine(ctx, fid)["draft"]))
-    ctx.conn.execute("update forms set published=draft, published_at=now(), open=true, updated_at=now() where id=%s and tenant_id=%s", (fid, ctx.tenant_id))
+    n = _keep(ctx, fid)
+    ctx.conn.execute("update form_versions set published_at=now() where form_id=%s and number=%s and tenant_id=%s", (fid, n, ctx.tenant_id))
+    ctx.conn.execute("update forms set published=draft, published_at=now(), version=%s, open=true, updated_at=now() where id=%s and tenant_id=%s", (n, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, "form published")
     return _one(ctx, fid, request)
+
+
+# ---------- save points ----------
+def _keep(ctx: Ctx, fid: UUID, name: str = "") -> int:
+    """The draft as it is now becomes a version -> its number. The newest one is used again when nothing has changed since."""
+    f = ctx.conn.execute("select draft, version from forms where id=%s and tenant_id=%s for update", (fid, ctx.tenant_id)).fetchone()  # one at a time: the next number is worked out here
+    last = ctx.conn.execute("select number, name, draft from form_versions where form_id=%s and tenant_id=%s order by number desc limit 1", (fid, ctx.tenant_id)).fetchone()
+    if last and last["draft"] == f["draft"] and not (name and last["name"]):
+        if name:
+            ctx.conn.execute("update form_versions set name=%s where form_id=%s and number=%s and tenant_id=%s", (name, fid, last["number"], ctx.tenant_id))
+        return last["number"]
+    if ctx.conn.execute("select count(*) as n from form_versions where form_id=%s and tenant_id=%s", (fid, ctx.tenant_id)).fetchone()["n"] >= MAX_VERSIONS:
+        # the oldest one nobody named makes room, never a named one and never what customers see; publishing goes on even without room
+        if not ctx.conn.execute("""delete from form_versions where form_id=%(f)s and tenant_id=%(t)s and number = (select min(number) from form_versions
+                                   where form_id=%(f)s and tenant_id=%(t)s and name='' and number is distinct from %(v)s) returning number""",
+                                {"f": fid, "t": ctx.tenant_id, "v": f["version"]}).fetchone() and name:
+            raise ApiError(422, "too_many", f"At most {MAX_VERSIONS} save points in a form. Delete one you no longer need.")
+    n = (last["number"] if last else 0) + 1
+    ctx.conn.execute("insert into form_versions(form_id, tenant_id, number, name, draft, made_by) values (%s,%s,%s,%s,%s,%s)", (fid, ctx.tenant_id, n, name, Jsonb(f["draft"]), ctx.user_id))
+    return n
+
+
+def _differs(old: dict | None, new: dict) -> dict:
+    """What a version changed, in the words of its questions."""
+    was, now = ({q["id"]: q for q in (d or {}).get("questions", [])} for d in (old, new))
+    name = lambda q: q["label"] or q["type"]  # noqa: E731
+    return {"added": [name(q) for i, q in now.items() if i not in was], "removed": [name(q) for i, q in was.items() if i not in now], "changed": [name(q) for i, q in now.items() if i in was and was[i] != q],
+            "moved": [i for i in was if i in now] != [i for i in now if i in was], "other": bool(old) and any(new.get(k) != v for k, v in old.items() if k != "questions")}
+
+
+def _versions(ctx: Ctx, fid: UUID):
+    f = _mine(ctx, fid)
+    rows = ctx.conn.execute("""select v.number, v.name, v.draft, v.at, v.published_at, coalesce(u.name, '') as by from form_versions v left join users u on u.id = v.made_by and u.tenant_id = v.tenant_id
+                               where v.form_id=%s and v.tenant_id=%s order by v.number""", (fid, ctx.tenant_id)).fetchall()
+    return reply(ctx, {"versions": [{**{k: x[k] for k in ("number", "name", "at", "by", "published_at")}, "live": x["number"] == f["version"], **_differs(old and old["draft"], x["draft"])}
+                                    for old, x in zip([None, *rows], rows)][::-1],
+                       "current": next((x["number"] for x in reversed(rows) if x["draft"] == f["draft"]), None)})
+
+
+@r.get("/api/forms/{fid}/versions")
+def versions(fid: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return _versions(ctx, fid)
+
+
+@r.post("/api/forms/{fid}/versions")
+def save_point(fid: UUID, body: PointIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    _mine(ctx, fid)
+    n = _keep(ctx, fid, " ".join(body.name.split()))
+    audit(ctx, "forms", fid, f"form save point {n} made")
+    return _versions(ctx, fid)
+
+
+@r.get("/api/forms/{fid}/versions/{number}")
+def version(fid: UUID, number: int, ctx: Ctx = Depends(read_ctx)):
+    """To go back to: the editor takes it as its next change, so that too can be undone."""
+    require_owner(ctx)
+    x = ctx.conn.execute("select draft from form_versions where form_id=%s and number=%s and tenant_id=%s", (fid, number, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "save point not found")
+    return reply(ctx, {"draft": Draft.model_validate(x["draft"]).model_dump()})
+
+
+@r.delete("/api/forms/{fid}/versions/{number}")
+def drop_version(fid: UUID, number: int, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if _mine(ctx, fid)["version"] == number:
+        raise ApiError(409, "live_version", "Customers see this version now. Publish another one first.")
+    if not ctx.conn.execute("delete from form_versions where form_id=%s and number=%s and tenant_id=%s returning number", (fid, number, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "save point not found")
+    audit(ctx, "forms", fid, f"form save point {number} deleted")
+    return _versions(ctx, fid)
 
 
 @r.post("/api/forms/{fid}/open")
@@ -686,34 +854,88 @@ def remove(fid: UUID, ctx: Ctx = Depends(write_ctx)):
 def answers(fid: UUID, before: datetime | None = None, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     _mine(ctx, fid)
-    rows = ctx.conn.execute("""select id, at, enquiry_id, coalesce(name, '') as name, answers from form_answers
+    now = ctx.conn.execute("select coalesce(published, draft) as form from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id)).fetchone()["form"]
+    rows = ctx.conn.execute("""select id, at, enquiry_id, coalesce(name, '') as name, version, answers from form_answers
                                where form_id=%(f)s and tenant_id=%(t)s and (%(b)s::timestamptz is null or at < %(b)s) order by at desc, id limit 51""",
                             {"f": fid, "t": ctx.tenant_id, "b": before}).fetchall()
-    return reply(ctx, {"answers": [{**{k: x[k] for k in ("id", "at", "enquiry_id", "name")}, "items": [{k: i[k] for k in ("label", "type", "value", "files")} for i in x["answers"]]}
-                                   for x in rows[:50]], "more": len(rows) > 50})
+    return reply(ctx, {"answers": [{**{k: x[k] for k in ("id", "at", "enquiry_id", "name", "version")}, "items": [{k: i[k] for k in ("id", "label", "type", "value", "files")} for i in x["answers"]]}
+                                   for x in rows[:50]], "more": len(rows) > 50,
+                       # a question that is not among an answer's items was not in the form yet: "not asked", which is something else than left empty
+                       "questions": [{k: q[k] for k in ("id", "label")} for q in now["questions"]]})
 
 
-@r.get("/api/forms/{fid}/answers.csv")
-def answers_csv(fid: UUID, ctx: Ctx = Depends(read_ctx)):
+MAX_PDF_ROWS = 4000  # a page of paper is drawn row by row; the spreadsheets always hold everything
+
+
+def _sheet(head: list[str], table: list[list]) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Answers"
+    for n, row in enumerate([head, *table], 1):
+        for k, v in enumerate(row, 1):
+            cell = ws.cell(n, k, v)
+            if isinstance(v, str):
+                cell.data_type = "s"  # words, never a formula, whatever they start with
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            if n == 1:
+                cell.font = Font(bold=True)
+    for k, name in enumerate(head, 1):
+        ws.column_dimensions[get_column_letter(k)].width = min(45, max(16, len(name) + 2))
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+@r.get("/api/forms/{fid}/export")
+def export_answers(fid: UUID, format: Literal["csv", "xlsx", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
+    """All answers: one row each in a spreadsheet (csv, xlsx), one under the other to read or print (pdf)."""
     require_perm(ctx, "manage_contacts")
     form = _mine(ctx, fid)
-    rows = ctx.conn.execute("""select to_char(a.at at time zone t.time_zone, 'YYYY-MM-DD HH24:MI') as at, a.name, a.answers from form_answers a join tenants t on t.id = a.tenant_id
+    rows = ctx.conn.execute("""select a.at at time zone t.time_zone as at, a.name, a.version, a.answers from form_answers a join tenants t on t.id = a.tenant_id
                                where a.form_id=%s and a.tenant_id=%s order by a.at desc, a.id""", (fid, ctx.tenant_id)).fetchall()
-    cols, table = {}, []  # a column is a label, and its turn when two questions share one
-    for x in rows:
-        seen, row = Counter(), {}
-        for i in x["answers"]:
-            key = (i["label"], seen[i["label"]])
-            seen[i["label"]] += 1
-            cols.setdefault(key)
-            row[key] = i["value"] or (f"{len(i['files'])} picture(s)" if i["files"] else "")
-        table.append((x, row))
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(["Date", "Name", *(safe(k[0]) for k in cols)])
-    w.writerows([x["at"], safe(x["name"] or ""), *(safe(row.get(k, "")) for k in cols)] for x, row in table)
-    audit(ctx, "forms", fid, f"{len(rows)} form answers exported")
-    return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="form-{form["slug"]}.csv"'})
+    said = lambda i: i["value"] or (f"{len(i['files'])} picture(s)" if i["files"] else "")  # noqa: E731
+    if format == "pdf":
+        lines, shown = [], 0
+        for x in rows:
+            if len(lines) + len(x["answers"]) > MAX_PDF_ROWS:
+                break
+            shown += 1
+            who = f"{x['at']:%Y-%m-%d %H:%M}\n{x['name'] or ''}".strip()
+            # a very long answer goes on in the next row: one row cannot be taller than the page
+            parts = [(i["label"] if not n else "", part) for i in x["answers"] for n, part in enumerate(_pages(said(i)))]
+            lines += [[who if not n else "", *p] for n, p in enumerate(parts)] or [[who, "", ""]]
+        about = f"{len(rows)} answers" if shown == len(rows) else f"The newest {shown} of {len(rows)} answers. Export to Excel or CSV for all of them."
+        data, kind = quote_pdf.table_pdf(form["draft"]["title"] or "Form", about, ["Date and name", "Question", "Answer"], lines, [45 * mm, 80 * mm, None]), "application/pdf"
+    else:
+        cols, table = {}, []  # a column is a question, by its id: with its newest words, whatever version it was answered in
+        for x in rows:
+            row = {}
+            for i in x["answers"]:
+                key = i["id"]
+                cols.setdefault(key, i["label"])
+                row[key] = float(i["value"]) if format == "xlsx" and i["type"] == "number" and i["value"] else said(i)
+            table.append((x, row))
+        head, table = ["Date", "Name", "Version", *cols.values()], [[x["at"].replace(microsecond=0), x["name"] or "", x["version"], *(row.get(k, "(not asked)") for k in cols)] for x, row in table]
+        if format == "xlsx":
+            data, kind = _sheet(head, table), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            out = io.StringIO()
+            csv.writer(out).writerows([[f"{v:%Y-%m-%d %H:%M}" if isinstance(v, datetime) else safe(v) for v in row] for row in [head, *table]])
+            data, kind = out.getvalue().encode("utf-8-sig"), "text/csv; charset=utf-8"
+    audit(ctx, "forms", fid, f"{len(rows)} form answers exported as {format}")
+    return Response(data, media_type=kind, headers={"Content-Disposition": f'attachment; filename="form-{form["slug"]}.{format}"'})
+
+
+def _pages(text: str) -> list[str]:
+    """Pieces of at most 30 lines and 1200 characters."""
+    out = [""]
+    for line in text.split("\n"):
+        if out[-1].count("\n") >= 29 or out[-1] and len(out[-1]) + len(line) > 1200:
+            out.append("")
+        out[-1] += ("\n" if out[-1] else "") + line
+    return out
 
 
 @r.delete("/api/forms/answers/{aid}")

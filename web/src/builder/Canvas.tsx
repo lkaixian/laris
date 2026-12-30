@@ -14,6 +14,7 @@ interface Box { id: string; top: number; left: number; width: number; height: nu
 export interface Live { from: number; to: number }
 const pictures = new Map<string, Promise<string>>()
 const pictureOf = (path: string) => { let p = pictures.get(path); if (!p) { p = imageUrl(path); p.catch(() => pictures.delete(path)); pictures.set(path, p) } return p }
+// scrolling="no" on the frame: it is as tall as its page, but for a moment after a change of width it is not, and a scroll bar would make the page narrower while it is measured
 const GAP = 20  // between two questions of the page (.q in src/api/forms.py)
 
 export function Canvas({ draft, sel, onPick, onEdit, onMove, onLive, shown }: {
@@ -66,7 +67,7 @@ export function Canvas({ draft, sel, onPick, onEdit, onMove, onLive, shown }: {
     d.querySelectorAll('img').forEach(img => {
       img.loading = 'eager'
       const src = img.dataset.src
-      if (src) void pictureOf(src).then(url => { img.src = url }, () => undefined)
+      if (src) void pictureOf(src).then(url => { img.src = url; return img.decode() }).then(measure, () => undefined)
       else void img.decode().then(measure, () => undefined)
     })
     arrange()
@@ -84,7 +85,7 @@ export function Canvas({ draft, sel, onPick, onEdit, onMove, onLive, shown }: {
   }, [draft, again])  // eslint-disable-line react-hooks/exhaustive-deps
   const order = draft.questions.map(q => q.id).join()
   useLayoutEffect(arrange, [order])  // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(measure, [wide, room.w])  // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(measure, [wide, room.w, tall])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const o = new ResizeObserver(([e]) => { const { width: w, height: h } = e.contentRect; if (w) setRoom({ w, h }) })
     if (stage.current) o.observe(stage.current)
@@ -164,7 +165,7 @@ export function Canvas({ draft, sel, onPick, onEdit, onMove, onLive, shown }: {
       {err && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-warn">{t(S.noPreview).replace('{0}', err)}<button type="button" className="btn" onClick={() => setAgain(n => n + 1)}>{t(S.retry)}</button></p>}
       <div ref={stage} className="b-stage">
         {first !== undefined && <div className="b-paper" style={{ width: width * k, height: Math.max(tall * k, room.h - 4) }}>
-          <iframe ref={frame} title={t(S.preview)} tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={first} onLoad={load} style={{ width, height: Math.max(tall, (room.h - 4) / k), transform: `scale(${k})` }} />
+          <iframe ref={frame} title={t(S.preview)} tabIndex={-1} aria-hidden="true" scrolling="no" sandbox="allow-same-origin" srcDoc={first} onLoad={load} style={{ width, height: Math.max(tall, (room.h - 4) / k), transform: `scale(${k})` }} />
           <div ref={over} className="b-over" data-dragging={dragging || undefined}>{boxes.map(b => {
             const i = draft.questions.findIndex(q => q.id === b.id), isQ = i >= 0
             if (!isQ && b.id !== 'top' && b.id !== 'contact') return null

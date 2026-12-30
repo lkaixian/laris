@@ -1,18 +1,19 @@
 // The editor: question types and order on the left, the real page in the middle, settings on the right. Under 1024px: one at a time.
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api } from '../api'
+import { ApiError, api } from '../api'
 import { Async, msg, useFetch } from '../ui'
 import { Icon } from '../icons'
 import { ConfirmDialog } from '../kit'
 import { useToast } from '../Toast'
 import { LANGS, t, useLang } from '../i18n'
 import type { Lang, Text } from '../i18n'
-import { MOST, TYPES, autosave, change, hasOptions, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion } from './logic'
-import type { Autosave, Design, Draft, Form, History, QType, Question } from './logic'
+import { CHECKS, MOST, NEEDS, TYPES, autosave, change, crossed, hasOptions, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion } from './logic'
+import type { Autosave, Check, Design, Draft, Form, History, QType, Question } from './logic'
 import { Canvas } from './Canvas'
 import type { Live } from './Canvas'
-import { Top } from './Top'
+import { Gone, Top, Who, isGone } from './Top'
+import { Versions } from './Versions'
 import type { IconName } from '../icons'
 import { S } from './words'
 
@@ -39,20 +40,25 @@ const narrow = () => matchMedia('(max-width: 1023px)').matches
 type Pane = 'list' | 'set' | 'view'
 const PANES: [Pane, Text][] = [['list', S.questions], ['set', S.settings], ['view', S.preview]]
 
-export function Editor({ id }: { id: string }) {
+export function Editor({ id, settings }: { id: string; settings: boolean }) {
   useLang()
   const s = useFetch<Form>(`/forms/${id}`)
-  if (s.data) return <Work first={s.data} />
-  return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page"><Async s={s}>{null}</Async></main></>
+  if (s.data) return <Work first={s.data} settings={settings} />
+  return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page">{isGone(s.err) ? <Gone /> : <Async s={s}>{null}</Async>}</main></>
 }
 
-function Work({ first }: { first: Form }) {
+type Panel = 'part' | 'form' | 'versions'
+const PANELS: [Panel, Text][] = [['part', S.edit], ['form', S.formSettings], ['versions', S.versions]]
+
+function Work({ first, settings }: { first: Form; settings: boolean }) {
+  const org = useContext(Who)?.org.name ?? 'LARIS'
   const toast = useToast()
   const [entry] = useState(() => entryFor(first))
   const [, setN] = useState(0)
   const redraw = () => setN(n => n + 1)
-  const [sel, setSel] = useState<string | null>(null)  // a question id, 'top', 'contact' or nothing
-  const [tab, setTab] = useState<Pane>('list')
+  const [panel, setPanel] = useState<Panel>(settings ? 'form' : 'part')
+  const [sel, setSel] = useState<string | null>('top')  // a question id, 'top', 'contact' or nothing
+  const [tab, setTab] = useState<Pane>(settings ? 'set' : 'list')
   const [sharing, setSharing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
@@ -67,12 +73,14 @@ function Work({ first }: { first: Form }) {
   useEffect(() => { if (toLabel.current) { toLabel.current = false; document.getElementById('b-label')?.focus() } }, [sel, tab])
 
   const d = entry.h.now, meta = entry.meta, state = entry.save.state
+  const gone = state === 'failed' && entry.save.error instanceof ApiError && entry.save.error.status === 404  // deleted on another device while it was open here
+  useEffect(() => { if (gone) drop(first.id) }, [gone, first.id])
   const q = d.questions.find(x => x.id === sel)
   const put = (h: History<Draft>) => { if (h === entry.h) return; entry.h = h; entry.save.set(h.now); redraw() }
   const edit = (part: Partial<Draft>, key = '') => put(change(entry.h, { ...entry.h.now, ...part }, key))
   const editQ = (part: Partial<Question>, key = '') => edit({ questions: entry.h.now.questions.map(x => x.id === sel ? { ...x, ...part } : x) }, key && `${sel}.${key}`)
-  const editPart = (part: string) => { setSel(part); setTab('set'); requestAnimationFrame(() => (document.getElementById('b-label') ?? document.querySelector<HTMLElement>('.b-set input, .b-set textarea'))?.focus()) }
-  const pick = (part: string | null) => { setSel(part); if (narrow()) setTab('set') }
+  const editPart = (part: string) => { setSel(part); setPanel('part'); setTab('set'); requestAnimationFrame(() => document.getElementById('b-label')?.focus()) }
+  const pick = (part: string | null) => { setSel(part); setPanel('part'); if (narrow()) setTab('set') }
   const insert = (n: Question, at: number) => { edit({ questions: [...d.questions.slice(0, at), n, ...d.questions.slice(at)] }); toLabel.current = true; pick(n.id) }
   const shift = (from: number, to: number) => {
     const next = move(d.questions, from, to)
@@ -90,7 +98,7 @@ function Work({ first }: { first: Form }) {
   const publish = async () => {
     if (busy) return
     const bad = unfinished(entry.h.now)
-    if (bad) { pick(bad.id); return toast.error(t(bad.label.trim() ? S.needOptions : S.needWords)) }
+    if (bad) { pick(bad.id); return toast.error(t(!bad.label.trim() ? S.needWords : crossed(bad) ? S.crossed : S.needOptions)) }
     setBusy(true)
     try {
       if (!await entry.save.flush()) throw entry.save.error
@@ -103,15 +111,16 @@ function Work({ first }: { first: Form }) {
       if (at) pick(at)
     } finally { setBusy(false) }
   }
+  if (gone) return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page"><Gone /></main></>
   const status = state === 'failed' ? t(S.failed).replace('{0}', msg(entry.save.error))
-    : [t(S[state]), ...(meta.published && (meta.changed || state !== 'saved') ? [t(S.changed)] : meta.published ? [t(S.published)] : [t(S.notPublished)])].join(' · ')
+    : [...(meta.published && (meta.changed || state !== 'saved') ? [t(S.changed)] : meta.published ? [t(S.published)] : [t(S.notPublished)]), state === 'saved' ? t(S.savedIn).replace('{0}', org) : t(S[state])].join(' · ')
 
   return (
     <div className="b-editor">
       <Top start={<><a className="btn gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
         <div className="b-name">
           <h1 tabIndex={-1} className="truncate text-md font-semibold">{d.title || t(S.untitled)}</h1>
-          <p role="status" className={`text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`}>{status}</p>
+          <p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{state === 'saved' && <Icon name="check" className="mr-1 inline size-3.5" />}{status}</p>
         </div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(S.retry)}</button>}
         <div className="b-actions">
@@ -128,7 +137,7 @@ function Work({ first }: { first: Form }) {
           <div className="b-add">{TYPES.map(k => <button key={k} type="button" className="btn" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" /><span>{t(NAME[k])}</span></button>)}</div>
           {d.questions.length >= MOST && <p className="text-sm text-muted">{t(S.full)}</p>}
           <h2 className="b-h mt-4">{t(S.questions)}</h2>
-          <button type="button" className="b-item" aria-current={sel === 'top' || undefined} onClick={() => pick('top')}>{t(S.formSettings)}</button>
+          <button type="button" className="b-item" aria-current={sel === 'top' || undefined} onClick={() => pick('top')}>{t(S.titleAndIntro)}</button>
           {d.to_enquiry && <button type="button" className="b-item" aria-current={sel === 'contact' || undefined} onClick={() => pick('contact')}>{t(S.contact)}</button>}
           {!d.questions.length && <p className="text-sm text-muted">{t(S.noQuestions)}</p>}
           <ol className="b-questions">{(live ? move(d.questions, live.from, live.to) : d.questions).map((x, i) => {
@@ -153,8 +162,11 @@ function Work({ first }: { first: Form }) {
         </section>
         <Canvas draft={d} sel={sel} onPick={pick} onEdit={editPart} onMove={shift} onLive={setLive} shown={tab === 'view'} />
         <section className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(S.settings)}>
-          {q ? <QuestionSettings key={q.id} q={q} edit={editQ} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
-            : <><FormSettings d={d} edit={edit} designs={meta.designs} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>}
+          <div className="seg b-panels" role="group" aria-label={t(S.settings)}>{PANELS.map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
+          {panel === 'versions' ? <Versions id={first.id} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
+            : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
+            : q ? <QuestionSettings key={q.id} q={q} edit={editQ} code={<Code d={d} edit={edit} />} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
+            : sel === 'contact' && d.to_enquiry ? <ContactSettings d={d} edit={edit} /> : <TopSettings d={d} edit={edit} />}
         </section>
       </main>
       {sharing && <Share entry={entry} reload={reload} onClose={() => setSharing(false)} />}
@@ -167,11 +179,31 @@ const Field = ({ label, note, children }: { label: string; note?: string; childr
 const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) =>
   <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0 accent-(--accent)" checked={on} onChange={e => set(e.target.checked)} />{children}</label>
 
+/** The words around the questions. */
+function TopSettings({ d, edit }: { d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) {
+  return <>
+    <h2 className="b-h">{t(S.titleAndIntro)}</h2>
+    <Field label={t(S.title)}><input id="b-label" className="input" value={d.title} maxLength={120} onChange={e => edit({ title: e.target.value }, 'title')} /></Field>
+    <Field label={t(S.intro)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.intro} onChange={e => edit({ intro: e.target.value }, 'intro')} /></Field>
+    <Field label={t(S.button)} note={t(S.usual)}><input className="input" maxLength={40} value={d.button} onChange={e => edit({ button: e.target.value }, 'button')} /></Field>
+    <Field label={t(S.thanks)} note={t(S.usual)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.thanks} onChange={e => edit({ thanks: e.target.value }, 'thanks')} /></Field>
+  </>
+}
+
+const Code = ({ d, edit }: { d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) =>
+  <Field label={t(S.code)} note={t(S.codeNote)}><span className="flex items-center gap-2"><b aria-hidden="true">+</b><input className="input w-24" inputMode="numeric" maxLength={4} placeholder="60" value={d.code} onChange={e => edit({ code: e.target.value.replace(/[^0-9]/g, '') }, 'code')} /></span></Field>
+
+const NEED: Record<typeof NEEDS[number], Text> = { either: S.needEither, phone: S.needPhone, email: S.needEmail, both: S.needBoth }
+function ContactSettings({ d, edit }: { d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) {
+  return <>
+    <h2 className="b-h">{t(S.contact)}</h2>
+    <Field label={t(S.need)} note={t(S.needNote)}><select id="b-label" className="input" value={d.need} onChange={e => edit({ need: e.target.value as Draft['need'] })}>{NEEDS.map(x => <option key={x} value={x}>{t(NEED[x])}</option>)}</select></Field>
+    <Code d={d} edit={edit} />
+  </>
+}
+
 function FormSettings({ d, edit, designs }: { designs: Design[]; d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) {
   return <>
-    <h2 className="b-h">{t(S.formSettings)}</h2>
-    <Field label={t(S.title)}><input className="input" value={d.title} maxLength={120} onChange={e => edit({ title: e.target.value }, 'title')} /></Field>
-    <Field label={t(S.intro)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.intro} onChange={e => edit({ intro: e.target.value }, 'intro')} /></Field>
     <Field label={t(S.formLang)}><select className="input" value={d.lang} onChange={e => edit({ lang: e.target.value as Lang })}>{LANGS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></Field>
     <div role="group" aria-label={t(S.design)} className="grid gap-2"><span className="text-sm font-semibold">{t(S.design)}</span>
       <div className="b-designs">{[{ id: '', name: S.plain, colors: { background: '#ffffff', text: '#111111', accent: d.design ? '#0b6b4a' : d.accent } }, { id: 'shop', name: S.shopLook, colors: null }, ...designs].map(x =>
@@ -184,8 +216,6 @@ function FormSettings({ d, edit, designs }: { designs: Design[]; d: Draft; edit:
     {d.design !== 'shop' && <Field label={t(S.accent)}><input type="color" className="input h-11 w-24 p-1" value={d.accent} onChange={e => edit({ accent: e.target.value }, 'accent')} /></Field>}
     <Tick on={d.show_logo} set={v => edit({ show_logo: v })}>{t(S.logo)}</Tick>
     <div><Tick on={d.to_enquiry} set={v => edit({ to_enquiry: v })}>{t(S.enquiry)}</Tick><p className="text-sm text-muted">{t(d.to_enquiry ? S.enquiryOn : S.enquiryOff)}</p></div>
-    <Field label={t(S.thanks)} note={t(S.usual)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.thanks} onChange={e => edit({ thanks: e.target.value }, 'thanks')} /></Field>
-    <Field label={t(S.button)} note={t(S.usual)}><input className="input" maxLength={40} value={d.button} onChange={e => edit({ button: e.target.value }, 'button')} /></Field>
   </>
 }
 
@@ -211,7 +241,8 @@ function Rules({ f, saved }: { f: Form; saved: (f: Form) => void }) {
   )
 }
 
-function QuestionSettings({ q, edit, remove, duplicate }: { q: Question; edit: (part: Partial<Question>, key?: string) => void; remove: () => void; duplicate?: () => void }) {
+const CHECK: Record<Check, Text> = { '': S.anyText, digits: S.onlyDigits, email: S.isEmail, phone: S.isPhone, link: S.isLink }
+function QuestionSettings({ q, edit, code, remove, duplicate }: { q: Question; code: ReactNode; edit: (part: Partial<Question>, key?: string) => void; remove: () => void; duplicate?: () => void }) {
   const note = NOTE[q.type]
   return <>
     <h2 className="b-h">{t(NAME[q.type])}</h2>
@@ -219,7 +250,14 @@ function QuestionSettings({ q, edit, remove, duplicate }: { q: Question; edit: (
     <Field label={t(S.label)}><textarea id="b-label" className="input py-2" rows={2} maxLength={200} value={q.label} onChange={e => edit({ label: e.target.value.replace(/\n/g, ' ') }, 'label')} /></Field>
     <Field label={t(S.help)}><textarea className="input py-2" rows={2} maxLength={300} value={q.help} onChange={e => edit({ help: e.target.value }, 'help')} /></Field>
     <Tick on={q.required} set={v => edit({ required: v })}>{t(S.required)}</Tick>
-    {hasOptions(q.type) && <Options value={q.options ?? []} onChange={options => edit({ options }, 'options')} />}
+    {hasOptions(q.type) && <Options label={t(S.options)} note={t(S.optionsNote)} value={q.options ?? []} onChange={options => edit({ options }, 'options')} />}
+    {q.type === 'short' && <Field label={t(S.check)}><select className="input" value={q.check ?? ''} onChange={e => edit({ check: e.target.value as Check })}>{CHECKS.map(x => <option key={x} value={x}>{t(CHECK[x])}</option>)}</select></Field>}
+    {q.check === 'phone' && code}
+    {(q.type === 'long' || q.type === 'short' && q.check !== 'phone') && <Options key={q.check} rows={3} label={t(q.check === 'email' ? S.mustEnd : S.must)} note={t(q.check === 'email' ? S.mustEndNote : S.mustNote)} value={q.must ?? []}
+      onChange={must => edit({ must: must.slice(0, 20).map(x => x.slice(0, 50)) }, 'must')} />}
+    {q.type === 'number' && <div className="grid grid-cols-2 gap-3">{(['min', 'max'] as const).map(k => <Field key={k} label={t(k === 'min' ? S.least : S.most)}><input className="input" type="number" step="any" value={q[k] ?? ''}
+      onChange={e => edit({ [k]: e.target.value === '' ? null : Number(e.target.value) }, k)} /></Field>)}</div>}
+    {crossed(q) && <p role="alert" className="text-sm text-warn">{t(S.crossed)}</p>}
     <div className="flex flex-wrap gap-2">
       {duplicate && <button type="button" className="btn" onClick={duplicate}>{t(S.dup)}</button>}
       <button type="button" className="btn btn-danger" onClick={remove}>{t(S.delQ)}</button>
@@ -228,12 +266,12 @@ function QuestionSettings({ q, edit, remove, duplicate }: { q: Question; edit: (
 }
 
 /** What is typed stays as typed (an empty new line too); the draft gets the clean list. */
-function Options({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function Options({ label, note, rows = 6, value, onChange }: { label: string; note: string; rows?: number; value: string[]; onChange: (v: string[]) => void }) {
   const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b)
   const [text, setText] = useState(() => value.join('\n'))
   const [seen, setSeen] = useState(value)
   if (seen !== value) { setSeen(value); if (!same(parseOptions(text), value)) setText(value.join('\n')) }  // undo and redo change it from outside
-  return <Field label={t(S.options)} note={t(S.optionsNote)}><textarea className="input py-2" rows={6} value={text}
+  return <Field label={label} note={note}><textarea className="input py-2" rows={rows} value={text}
     onChange={e => { setText(e.target.value); const next = parseOptions(e.target.value); if (!same(next, value)) onChange(next) }} /></Field>
 }
 

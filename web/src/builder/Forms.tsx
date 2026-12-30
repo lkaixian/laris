@@ -32,7 +32,7 @@ const READY: { name: Text; says: Text; icon: IconName; to_enquiry: boolean; ques
 function draftFrom(r: typeof READY[number], lang: Lang): Draft {
   const questions: Question[] = []
   for (const [type, label, required, options] of r.questions) questions.push({ ...question(type, questions, t(label), options?.map(o => t(o))), required: !!required })
-  return { title: r.questions.length ? t(r.name) : '', intro: '', thanks: '', button: '', lang, accent: '#0b6b4a', design: '', show_logo: true, to_enquiry: r.to_enquiry, questions }
+  return { title: r.questions.length ? t(r.name) : '', intro: '', thanks: '', button: '', lang, accent: '#0b6b4a', design: '', show_logo: true, need: 'either', code: '60', to_enquiry: r.to_enquiry, questions }
 }
 
 export function Forms({ owner }: { owner: boolean }) {
@@ -62,7 +62,7 @@ export function Forms({ owner }: { owner: boolean }) {
       <a className="btn b-wide" href="/#/home">{t(S.backLaris)}</a>
     </Top>
     <main id="main" className="b-page">
-      <div><h1 tabIndex={-1} className="text-2xl font-semibold">{t(S.forms)}</h1><p className="text-muted">{t(owner ? S.formsP : S.ownerOnly)}</p></div>
+      <div><h1 tabIndex={-1} className="text-2xl font-semibold">{t(S.forms)}</h1><p className="text-muted">{t(owner ? S.formsP : S.ownerOnly)}{owner && <><br />{t(S.savedWhere).replace('{0}', me?.org.name ?? 'LARIS')}</>}</p></div>
       {owner && <section className="grid gap-3" aria-labelledby="nf-h">
         <h2 id="nf-h" className="text-md font-semibold">{t(S.newForm)}</h2>
         <div className="b-tiles">{READY.map(r => (
@@ -85,6 +85,7 @@ export function Forms({ owner }: { owner: boolean }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {owner && <a className="btn btn-primary gap-2" href={`#/form/${f.id}`} aria-label={`${t(S.edit)}: ${name}`}><Icon name="pencil" className="size-4" />{t(S.edit)}</a>}
+                  {owner && <a className="btn gap-2" href={`#/form/${f.id}/settings`} aria-label={`${t(S.formSettings)}: ${name}`}><Icon name="settings" className="size-4" />{t(S.settings)}</a>}
                   <a className="btn gap-2" href={`#/form/${f.id}/answers`}><Icon name="inbox" className="size-4" />{t(S.answersN).replace('{0}', String(f.answers))}</a>
                   {f.published && <button type="button" className="btn" onClick={() => void copy(f.url)}>{t(S.copyLink)}</button>}
                   {f.published && <a className="btn" href={f.url} target="_blank" rel="noreferrer">{t(S.openForm)}</a>}

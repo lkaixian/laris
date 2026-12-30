@@ -53,10 +53,10 @@ function Pages({ me }: { me: Me }) {
   const first = useRef(hash)
   useEffect(() => { if (hash !== first.current) { first.current = ''; focusTop() } }, [hash])
   const owner = me.role === 'owner'
-  const [, id, answers] = /^#\/form\/([^/?]+)(\/answers)?/.exec(hash) ?? []
+  const [, id, what] = /^#\/form\/([^/?]+)(?:\/(answers|settings))?/.exec(hash) ?? []
   if (!owner && !can('manage_contacts')) return <><Top /><main id="main" className="b-page"><h1 className="text-xl font-semibold">{t(S.product)}</h1><p>{t(S.ownerOnly)} {t(S.noAccess)}</p><p><a className="link" href="/#/home">{t(S.backLaris)}</a></p></main></>
-  if (id && answers) return <Answers key={id} id={id} />
-  if (id && owner) return <Editor key={id} id={id} />
+  if (id && what === 'answers') return <Answers key={id} id={id} />
+  if (id && owner) return <Editor key={id} id={id} settings={what === 'settings'} />
   return <Forms owner={owner} />
 }
 
@@ -95,6 +95,7 @@ function Builder() {
 }
 
 initSkin()
+document.addEventListener('visibilitychange', () => { if (document.hidden) sendUnsaved() })  // a phone may close a tab it does not show
 if (sandboxOn()) guardFetch(window)
 else await askTabs(() => !!getToken())
 

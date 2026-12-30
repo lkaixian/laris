@@ -3,6 +3,7 @@ import io
 import re
 from types import SimpleNamespace
 
+from openpyxl import load_workbook
 from PIL import Image
 
 from src import db, license as lic, scheduler, shop_design
@@ -106,7 +107,7 @@ def test_an_answer_becomes_an_enquiry_and_a_forged_one_nothing(env):
     a = e.c.get(f"/api/forms/{f['id']}/answers", headers=e.S).json()
     x = a["answers"][0]
     by = {i["label"]: i for i in x["items"]}
-    assert x["name"] == "Aina" and x["enquiry_id"] and a["more"] is False and by["Phone"]["value"] == "012-345 6789"
+    assert x["name"] == "Aina" and x["enquiry_id"] and a["more"] is False and by["Phone"]["value"] == "+60123456789"
     assert [by[k]["value"] for k in ("About long", "Which size?", "About many", "About size", "About prod")] == ["one\ntwo", "<b>A3</b>", "Red, Blue", "120 x 60 cm", "anything"]
     text = e.sql("select body from messages where enquiry_id=%s", (x["enquiry_id"],))[0]["body"]
     assert "Which size?: <b>A3</b>" in text and "About pics: 1 picture(s)" in text and "012" not in text
@@ -114,7 +115,7 @@ def test_an_answer_becomes_an_enquiry_and_a_forged_one_nothing(env):
     got = e.c.get(f"/api/forms/files/{pic}", headers=e.S)
     assert got.headers["content-type"] == "image/webp" and b"SECRET-PLACE" not in got.content and Image.open(io.BytesIO(got.content)).size == (1600, 67)
     assert e.c.get(f"/api/forms/files/{pic}", headers=member(e, role(e, "Nothing", []))).status_code == 403
-    sheet = e.c.get(f"/api/forms/{f['id']}/answers.csv", headers=e.O).content.decode("utf-8-sig")
+    sheet = e.c.get(f"/api/forms/{f['id']}/export", headers=e.O).content.decode("utf-8-sig")
     assert sheet.startswith("Date,Name,") and ",'=Copies," in sheet and ",'-2.5," in sheet
     for name, data in (("a.gif", b"GIF89a" + b"0" * 20), ("big.jpg", b"0" * (forms.MAX_PICTURE + 1))):
         assert send(e, f, GOOD, [("q_pics", (name, data, "image/jpeg"))]).status_code == 422, name
@@ -162,7 +163,7 @@ def test_another_business_sees_none_of_it(env):
     pic = next(i for i in answer["items"] if i["files"])["files"][0]
     them = other_tenant(e)
     assert e.c.get("/api/forms", headers=them).json() == {"forms": []}
-    for method, url in (("GET", f"/api/forms/{f['id']}"), ("GET", f"/api/forms/{f['id']}/answers"), ("GET", f"/api/forms/{f['id']}/answers.csv"), ("GET", f"/api/forms/files/{pic}"),
+    for method, url in (("GET", f"/api/forms/{f['id']}"), ("GET", f"/api/forms/{f['id']}/answers"), ("GET", f"/api/forms/{f['id']}/export"), ("GET", f"/api/forms/files/{pic}"),
                         ("DELETE", f"/api/forms/answers/{answer['id']}"), ("DELETE", f"/api/forms/{f['id']}")):
         assert e.c.request(method, url, headers=them).status_code == 404, url
     assert count(e, "form_answers") == 1 and re.fullmatch(forms.SLUG, f["slug"])
@@ -264,3 +265,101 @@ def test_a_form_can_wear_a_shop_design_and_stays_readable(env):
         c = x["colors"]
         soft, line = forms._mix(c["text"], c["background"], .25), forms._mix(c["text"], c["background"], .45)
         assert min(forms.contrast(soft, c["background"]), forms.contrast(c["text"], c["background"])) >= 4.5 and forms.contrast(line, c["background"]) >= 3, x["id"]
+
+
+def test_a_phone_number_gets_its_country_code_and_the_plus():
+    good = {"60 12-345 6789": "+60123456789", "012-345 6789": "+60123456789", "+60 012 345 6789": "+60123456789", "65 9123 4567": "+6591234567", "0065 9123 4567": "+6591234567",
+            "1 (415) 555-0100": "+14155550100", "": "", "60 ": "", "+60": ""}
+    assert {k: forms._phone(k, "60") for k in good} == good
+    assert [forms._phone(x, "60") for x in ("12-345 6789", "60 12", "call me", "60 12-345 6789 012345", "９１２３４５６７８９")] == [None] * 5
+    assert forms._phone("9123 4567", "65") is None and forms._phone("09123 4567", "65") == "+6591234567" and forms._phone("012-345 6789", "") == "+60123456789"
+
+
+def test_the_owner_says_what_an_answer_must_look_like(env):
+    e = env
+    f = make(e, to_enquiry=False, questions=[q("code", "short", check="digits"), q("mail", "short", check="email", must=[".com", "@kedai.my"]), q("call", "short", check="phone"),
+                                             q("site", "short", check="link"), q("word", "long", must=["banner", "SIGN"]), q("many", "number", min=10, max=100.5), q("date", "date", check="digits", must=["x"], min=3)])
+    page = e.c.get(f"/f/{f['slug']}").text
+    assert "Must end with: .com, @kedai.my" in page and "From 10 to 100.5" in page and 'min="10" max="100.5"' in page and page.count("Numbers only.") == 1 and 'value="60 "' in page
+    good = {"q_code": "123 456", "q_mail": "Aina@Shop.COM", "q_call": "012-345 6789", "q_site": "https://kedai.example/a?b=1", "q_word": "a big sign", "q_many": "100.5", "q_date": "2027-01-31"}
+    assert send(e, f, good).status_code == 200
+    kept = {x["label"]: x["value"] for x in e.c.get(f"/api/forms/{f['id']}/answers", headers=e.O).json()["answers"][0]["items"]}
+    assert kept["About call"] == "+60123456789" and kept["About mail"] == "Aina@Shop.COM"
+    assert send(e, f, {"q_call": "60 "}).status_code == 200, "none of them is required, so an empty form is right"
+    for k, bad, says in (("q_code", "12a", "Numbers only."), ("q_mail", "aina@shop.my", "Must end with"), ("q_mail", "aina", "Check the email"), ("q_call", "12345", "Check the phone"),
+                         ("q_site", "not a site", "Type a web address"), ("q_word", "a poster", "Must contain one of: banner, SIGN"), ("q_many", "9.9", "From 10 to"), ("q_many", "101", "From 10 to")):
+        r = send(e, f, {**good, k: bad})
+        assert r.status_code == 422 and 'class="err"' in r.text and says in r.text.split('role="alert"')[1].split("</div>")[0], (k, bad)
+    r = e.c.post("/api/forms", json={"draft": {"questions": [q("many", "number", min=5, max=1)]}}, headers=e.O)
+    assert r.status_code == 201 and e.c.post(f"/api/forms/{r.json()['id']}/publish", headers=e.O).json()["error"]["code"] == "unfinished"
+
+
+def test_what_contact_is_needed_and_the_same_customer_is_known_however_the_number_is_written(env):
+    e = env
+    f = make(e, need="phone", questions=[])
+    say = lambda **d: send(e, f, {"name": "Aina binti Ali", **d}).status_code  # noqa: E731
+    assert [say(email="a@b.com"), say(phone="60 ", email="a@b.com"), say(phone="012-345 6789")] == [422, 422, 200]
+    before = count(e, "parties")
+    assert say(phone="60 12 345 6789") == 200 and count(e, "parties") == before
+    both = make(e, need="both", questions=[])
+    assert [send(e, both, {"name": "Aina", "phone": p, "email": m}).status_code for p, m in (("0123456789", ""), ("60", "a@b.com"), ("0123456789", "a@b.com"))] == [422, 422, 200]
+
+
+def test_answers_leave_as_excel_and_pdf_too(env):
+    e = env
+    f = make(e, to_enquiry=False, questions=[q("only", "short"), q("many", "number"), q("long", "long")])
+    assert send(e, f, {"q_only": "=1+1", "q_many": "7.5", "q_long": "\n".join("அஆ李 line" for _ in range(200))[:2000]}).status_code == 200
+    assert send(e, f, {"q_only": "@cmd", "q_many": "3", "q_long": "x" * 2000}).status_code == 200
+    get = lambda kind, who=e.O: e.c.get(f"/api/forms/{f['id']}/export?format={kind}", headers=who)  # noqa: E731
+    ws = load_workbook(io.BytesIO(get("xlsx").content)).active
+    rows = list(ws.iter_rows())
+    assert [c.value for c in rows[0]] == ["Date", "Name", "Version", "About only", "About many", "About long"]
+    assert (rows[2][3].value, rows[2][3].data_type, rows[2][4].value) == ("=1+1", "s", 7.5) and rows[1][3].value == "@cmd"
+    pdf = get("pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["content-disposition"].endswith('.pdf"')
+    assert get("doc").status_code == 422 and "'=1+1" in get("csv").content.decode("utf-8-sig")
+    empty = make(e, to_enquiry=False, questions=[q("only", "short")])
+    assert [e.c.get(f"/api/forms/{empty['id']}/export?format={k}", headers=e.O).status_code for k in ("csv", "xlsx", "pdf")] == [200] * 3
+
+
+def test_save_points_and_an_answer_from_before_a_question_was_there(env):
+    e = env
+    one, two = q("size", "short", "Size"), q("colr", "short", "Colour")
+    f = make(e, to_enquiry=False, questions=[one])
+    url, opts = f"/api/forms/{f['id']}", {"headers": e.O}
+    save = lambda *qs, **d: e.c.put(url, json={"draft": {**f["draft"], "questions": list(qs), **d}}, headers=e.O).status_code  # noqa: E731
+    point = lambda name, who=e.O: e.c.post(url + "/versions", json={"name": name}, headers=who)  # noqa: E731
+    assert f["version"] == 1 and send(e, f, {"q_size": "A4"}).status_code == 200
+    assert save({**one, "label": "Which size?"}, two) == 200 and point("  Before   the sale ").status_code == 200
+    made = e.c.get(url + "/versions", **opts).json()["versions"]
+    assert [(x["number"], x["name"], x["live"], x["added"], x["changed"]) for x in made] == [(2, "Before the sale", False, ["Colour"], ["Which size?"]), (1, "", True, ["Size"], [])]
+    assert e.c.post(url + "/publish", **opts).json()["version"] == 2, "nothing changed since the save point, so that is what is published"
+    assert send(e, f, {"q_size": "A3"}).status_code == 200
+    assert e.c.get(url + "/versions", **opts).json()["current"] == 2 and save(one) == 200 and e.c.get(url + "/versions", **opts).json()["current"] == 1, "exactly the first version again"
+    assert save(two) == 200 and e.c.get(url + "/versions", **opts).json()["current"] is None
+    # the old answer never saw the second question; the new one left it empty
+    got = e.c.get(url + "/answers", **opts).json()
+    assert [(x["version"], [i["id"] for i in x["items"]]) for x in got["answers"]] == [(2, ["size", "colr"]), (1, ["size"])] and [x["id"] for x in got["questions"]] == ["size", "colr"]
+    assert [row.split(",", 2)[2] for row in e.c.get(url + "/export", **opts).text.splitlines()] == ["Version,Which size?,Colour", "2,A3,", "1,A4,(not asked)"]
+    # going back: the old draft is handed out, and what customers see cannot be deleted
+    assert [x["label"] for x in e.c.get(url + "/versions/1", **opts).json()["draft"]["questions"]] == ["Size"]
+    assert e.c.delete(url + "/versions/2", **opts).status_code == 409 and len(e.c.delete(url + "/versions/1", **opts).json()["versions"]) == 1
+    assert [e.c.get(url + "/versions/1", **opts).status_code, e.c.get(url + "/versions", headers=e.S).status_code, point("x", e.S).status_code, point(" ").status_code] == [404, 403, 403, 422]
+
+
+def test_save_points_make_room_but_never_lose_a_named_one(env, monkeypatch):
+    e = env
+    monkeypatch.setattr(forms, "MAX_VERSIONS", 3)
+    f = make(e, to_enquiry=False, questions=[q("only", "short")])
+    url = f"/api/forms/{f['id']}"
+    def step(n, name=None):
+        assert e.c.put(url, json={"draft": {**f["draft"], "title": f"T{n}"}}, headers=e.O).status_code == 200
+        return e.c.post(url + ("/versions" if name else "/publish"), headers=e.O, **({"json": {"name": name}} if name else {}))
+    held = lambda: [x["number"] for x in e.c.get(url + "/versions", headers=e.O).json()["versions"]]  # noqa: E731
+    step(2, "a"); step(3)
+    assert held() == [3, 2, 1]
+    step(4, "b")
+    assert held() == [4, 3, 2]
+    r = step(5, "c")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "too_many" and held() == [4, 3, 2]
+    assert step(6).status_code == 200 and held()[0] == 5, "publishing is never refused for want of room"

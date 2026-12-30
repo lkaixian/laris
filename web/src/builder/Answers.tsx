@@ -8,10 +8,11 @@ import { useToast } from '../Toast'
 import { t, useLang } from '../i18n'
 import type { Answer, Summary } from './logic'
 import { when } from './Forms'
-import { Top } from './Top'
+import { Gone, Top, isGone } from './Top'
 import { S } from './words'
 
-type Page = { answers: Answer[]; more: boolean }
+type Page = { answers: Answer[]; more: boolean; questions: { id: string; label: string }[] }
+const FILES = [['xlsx', S.xlsx, S.xlsxP], ['csv', S.csv, S.csvP], ['pdf', S.pdf, S.pdfP]] as const
 
 export function Answers({ id }: { id: string }) {
   useLang()
@@ -24,11 +25,12 @@ export function Answers({ id }: { id: string }) {
   const [doomed, setDoomed] = useState<Answer>()
   const [quotes, setQuotes] = useState<Record<string, string>>({})  // answer id -> document id
   const [big, setBig] = useState<{ src: string; alt: string }>()
+  const [exporting, setExporting] = useState(false)
   const load = async (before?: string) => {
     setBusy(true); setFail(undefined)
     try {
       const next = await api<Page>('GET', `/forms/${id}/answers${before ? `?before=${encodeURIComponent(before)}` : ''}`)
-      setPage(p => before && p ? { answers: [...p.answers, ...next.answers], more: next.more } : next)
+      setPage(p => before && p ? { ...next, answers: [...p.answers, ...next.answers] } : next)
     } catch (e) { if (before) toast.error(msg(e)); else setFail(e) } finally { setBusy(false) }
   }
   useEffect(() => { void load() }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,15 +43,15 @@ export function Answers({ id }: { id: string }) {
   }
   return <>
     <Top start={<a className="btn gap-1" href="#/"><Icon name="back" className="size-4" />{t(S.forms)}</a>}>
-      <button type="button" className="btn" disabled={!page?.answers.length} onClick={() => void download(`/forms/${id}/answers.csv`, `${title}.csv`).catch(e => toast.error(msg(e)))}>{t(S.csv)}</button>
+      <button type="button" className="btn" disabled={!page?.answers.length} onClick={() => setExporting(true)}>{t(S.exportAs)}</button>
     </Top>
     <main id="main" className="b-page b-narrow">
-      <div><h1 tabIndex={-1} className="break-words text-2xl font-semibold">{title}</h1><p className="text-muted">{t(S.answers)}</p></div>
+      {isGone(fail) ? <Gone /> : <><div><h1 tabIndex={-1} className="break-words text-2xl font-semibold">{title}</h1><p className="text-muted">{t(S.answers)}</p></div>
       <Async s={{ loading: !page && !fail, data: page, err: fail, error: fail ? msg(fail) : undefined, reload: () => void load() }}>
         {page && !page.answers.length && !page.more && <EmptyState title={t(S.noAnswers)} />}
         <ul className="grid gap-4">{page?.answers.map(a => (
           <li key={a.id} className="card b-answer">
-            <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-md font-semibold break-words">{a.name || t(S.noName)}</h2><time className="text-sm text-muted" dateTime={a.at}>{when(a.at)}</time></div>
+            <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-md font-semibold break-words">{a.name || t(S.noName)}</h2><span className="text-sm text-muted">{a.version != null && `${t(S.versionN).replace('{0}', String(a.version))} · `}<time dateTime={a.at}>{when(a.at)}</time></span></div>
             <dl>{a.items.map((x, i) => (
               <div key={i}>
                 <dt className="text-sm text-muted">{x.label}</dt>
@@ -59,6 +61,7 @@ export function Answers({ id }: { id: string }) {
                 </dd>
               </div>
             ))}</dl>
+            {(missing => missing.length > 0 && <p className="text-sm text-muted">{t(S.notAsked).replace('{0}', missing.map(q => q.label).join(', '))}</p>)(page.questions.filter(q => !a.items.some(i => i.id === q.id)))}
             <div className="flex flex-wrap items-center gap-2">
               {a.enquiry_id && (quotes[a.id] ? <a className="btn btn-primary" href={`/#/doc/${quotes[a.id]}`} target="_blank" rel="noopener">{t(S.openQuote)}</a>
                 : <button type="button" className="btn" onClick={() => void quote(a)}>{t(S.quote)}</button>)}
@@ -67,8 +70,14 @@ export function Answers({ id }: { id: string }) {
           </li>
         ))}</ul>
         {page?.more && <div><button type="button" className="btn" disabled={busy} onClick={() => void load(page.answers.at(-1)?.at)}>{t(S.more)}</button></div>}
-      </Async>
+      </Async></>}
     </main>
+    {exporting && <dialog ref={d => { if (d && !d.open) d.showModal() }} className="b-dialog" aria-labelledby="ex-h" onClose={() => setExporting(false)}>
+      <h2 id="ex-h" className="text-lg font-semibold">{t(S.exportH)}</h2>
+      <div className="grid gap-2">{FILES.map(([kind, name, says]) => <button key={kind} type="button" className="card b-tile" onClick={() => { setExporting(false); void download(`/forms/${id}/export?format=${kind}`, `${title}.${kind}`).catch(e => toast.error(msg(e))) }}>
+        <span className="min-w-0"><b>{t(name)}</b><small>{t(says)}</small></span></button>)}</div>
+      <form method="dialog" className="flex justify-end"><button className="btn">{t(S.close)}</button></form>
+    </dialog>}
     {big && <dialog ref={d => { if (d && !d.open) d.showModal() }} className="b-dialog b-big" aria-label={big.alt} onClose={() => setBig(undefined)}>
       <img src={big.src} alt={big.alt} />
       <form method="dialog" className="flex justify-end"><button className="btn">{t(S.close)}</button></form>

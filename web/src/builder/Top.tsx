@@ -1,12 +1,23 @@
 // The bar on every page of Builder: LARIS's own (ocean.css), with whose business this is and who is signed in.
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
+import { ApiError } from '../api'
 import type { Me } from '../api'
 import { Avatar, OrgMark } from '../ui'
 import { t } from '../i18n'
 import { S } from './words'
 
 export const Who = createContext<Me | undefined>(undefined)
+
+/** A form that is not there (deleted, or of another business) is no error of LARIS: say so and show the way on. */
+export function Gone() {
+  const me = useContext(Who)
+  return (
+    <section className="card grid justify-items-start gap-3"><h1 tabIndex={-1} className="text-xl font-semibold">{t(S.goneH)}</h1>
+      <p>{t(S.goneP).replace('{0}', me?.org.name ?? 'LARIS')}</p><a className="btn btn-primary" href="#/">{t(S.yourForms)}</a></section>
+  )
+}
+export const isGone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 422)  // 422: the address holds something that is no form id
 
 export function Top({ start, children }: { start?: ReactNode; children?: ReactNode }) {
   const me = useContext(Who)

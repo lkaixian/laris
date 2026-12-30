@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion, dropAt } from './logic.ts'
+import { crossed, autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion, dropAt } from './logic.ts'
 import type { Draft } from './logic.ts'
 
 test('typing in one box is one undo step; redo brings it back', () => {
@@ -73,6 +73,13 @@ test('autosave sends one at a time, ends on the latest, and keeps what failed', 
   fail = false
   assert.equal(await s.flush(), true)
   assert.equal(sent.at(-1), 4); assert.equal(s.state, 'saved'); assert.equal(s.dirty(), false)
+})
+
+test('a smallest number above the largest is not ready to publish', () => {
+  const q = { id: 'aaaa', type: 'number' as const, label: 'How many', help: '', required: false }
+  assert.equal(crossed({ ...q, min: 5, max: 1 }), true)
+  assert.equal(crossed({ ...q, min: 0, max: 0 }), false)
+  assert.equal(crossed({ ...q, min: 5 }), false)
 })
 
 test('a dragged question lands where its middle is', () => {

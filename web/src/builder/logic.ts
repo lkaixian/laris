@@ -3,12 +3,15 @@ import type { Lang, Text } from '../i18n'
 
 export const TYPES = ['short', 'long', 'choice', 'choices', 'date', 'number', 'size', 'product', 'photo'] as const
 export type QType = typeof TYPES[number]
-export interface Question { id: string; type: QType; label: string; help: string; required: boolean; options?: string[] }
-export interface Draft { title: string; intro: string; thanks: string; button: string; lang: Lang; accent: string; design: string; show_logo: boolean; to_enquiry: boolean; questions: Question[] }
+export const CHECKS = ['', 'digits', 'email', 'phone', 'link'] as const
+export type Check = typeof CHECKS[number]
+export const NEEDS = ['either', 'phone', 'email', 'both'] as const
+export interface Question { id: string; type: QType; label: string; help: string; required: boolean; options?: string[]; check?: Check; must?: string[]; min?: number | null; max?: number | null }
+export interface Draft { title: string; intro: string; thanks: string; button: string; lang: Lang; accent: string; design: string; show_logo: boolean; to_enquiry: boolean; need: typeof NEEDS[number]; code: string; questions: Question[] }
 export interface Summary { id: string; title: string; slug: string; url: string; open: boolean; published: boolean; changed: boolean; answers: number; updated_at: string }
 export interface Design { id: string; name: Text; colors: { background: string; text: string; accent: string } }
-export interface Form extends Omit<Summary, 'title'> { designs: Design[]; embed: string; qr_svg: string; draft: Draft; keep_days: number | null; day_max: number | null; plan_max: number | null }
-export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; items: { label: string; type: QType; value: string; files?: string[] }[] }
+export interface Form extends Omit<Summary, 'title'> { designs: Design[]; version: number | null; updated_at: string; embed: string; qr_svg: string; draft: Draft; keep_days: number | null; day_max: number | null; plan_max: number | null }
+export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; version: number | null; items: { id: string; label: string; type: QType; value: string; files?: string[] }[] }
 export const MOST = 40
 
 export const hasOptions = (t: QType) => t === 'choice' || t === 'choices'
@@ -38,7 +41,8 @@ export const dropAt = (mids: number[], y: number, from: number) => mids.filter((
 export const parseOptions = (text: string): string[] => [...new Set(text.split('\n').map(x => x.trim().slice(0, 100).trim()).filter(Boolean))].slice(0, 30)
 
 /** The first question that publishing would refuse. */
-export const unfinished = (d: Draft) => d.questions.find(q => !q.label.trim() || (hasOptions(q.type) && !q.options?.length))
+export const crossed = (q: Question) => q.min != null && q.max != null && q.min > q.max
+export const unfinished = (d: Draft) => d.questions.find(q => !q.label.trim() || (hasOptions(q.type) && !q.options?.length) || crossed(q))
 
 /** Which question a server error is about, when it says so (an id, "questions.2" counted from 0, or "question 3" counted from 1). */
 export function whichQuestion(e: unknown, qs: Question[]): string | undefined {

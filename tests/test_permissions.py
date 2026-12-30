@@ -130,7 +130,7 @@ REQ = {
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
     ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
-    ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
+    ("POST", "/api/forms/{fid}/versions"): {"json": {"name": "x"}}, ("DELETE", "/api/forms/{fid}/versions/{number}"): {}, ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
     ("POST", "/api/inbox/{eid}/reply"): {"json": {"text": "Hi"}},
@@ -367,7 +367,7 @@ def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
         assert (m, path) in REQ, f"new write route {m} {path}: add a gate (require_perm / require_owner) and an entry in REQ"
         url = path
         for p in {x for x in path.split("/") if x.startswith("{")}:
-            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else ID)
+            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else "1" if p == "{number}" else ID)
         r = e.c.request(m, url, headers=who, **{k: v for k, v in REQ[(m, path)].items()})
         seen += 1
         if r.status_code != 403 or r.json()["error"]["code"] not in ("permission_required", "owner_only"):

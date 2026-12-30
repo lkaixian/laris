@@ -39,7 +39,7 @@ jobs:
   backend-pg:
     # every test, against a real Postgres server. One runner per file group: they run in parallel and stay within memory
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25  # the largest group takes 11 minutes, and over 15 on a slow machine
     services:
       postgres:
         image: postgres:16

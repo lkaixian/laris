@@ -216,9 +216,9 @@ W = {
                    f="ஒருவர் இந்த முகவரியை LARIS க்கு அழைத்ததால் இந்த மின்னஞ்சல் வந்தது."),
     },
     "licence_asked": {
-        "en": dict(s="We received your LARIS licence request", t="We received your request", hi="Hello {name},", a="We received your request for the {plan} plan ({seats} seats). We will reply to this address.", n="Reference: {rid}", f="You got this email because a licence was requested from your LARIS account."),
-        "ms": dict(s="Kami menerima permintaan lesen LARIS anda", t="Permintaan anda diterima", hi="Salam {name},", a="Kami menerima permintaan anda untuk pelan {plan} ({seats} tempat). Kami akan membalas ke alamat ini.", n="Rujukan: {rid}", f="Anda menerima e-mel ini kerana lesen diminta daripada akaun LARIS anda."),
-        "zh": dict(s="我们已收到您的 LARIS 许可证申请", t="已收到您的申请", hi="{name}，您好：", a="我们已收到您对 {plan} 方案（{seats} 个席位）的申请，会回复到此地址。", n="参考编号：{rid}", f="您收到此邮件，是因为您的 LARIS 账户申请了许可证。"),
-        "ta": dict(s="உங்கள் LARIS உரிமக் கோரிக்கை கிடைத்தது", t="உங்கள் கோரிக்கை கிடைத்தது", hi="வணக்கம் {name},", a="{plan} திட்டத்திற்கான ({seats} இடங்கள்) உங்கள் கோரிக்கை கிடைத்தது. இந்த முகவரிக்குப் பதிலளிப்போம்.", n="குறிப்பு: {rid}", f="உங்கள் LARIS கணக்கிலிருந்து உரிமம் கோரப்பட்டதால் இந்த மின்னஞ்சல் வந்தது."),
+        "en": dict(s="We received your LARIS licence request", t="We received your request", hi="Hello {name},", a="We received your request for the {plan} plan{seats}. We will reply to this address.", n1=" ({seats} seats)", n="Reference: {rid}", f="You got this email because a licence was requested from your LARIS account."),
+        "ms": dict(s="Kami menerima permintaan lesen LARIS anda", t="Permintaan anda diterima", hi="Salam {name},", a="Kami menerima permintaan anda untuk pelan {plan}{seats}. Kami akan membalas ke alamat ini.", n1=" ({seats} tempat)", n="Rujukan: {rid}", f="Anda menerima e-mel ini kerana lesen diminta daripada akaun LARIS anda."),
+        "zh": dict(s="我们已收到您的 LARIS 许可证申请", t="已收到您的申请", hi="{name}，您好：", a="我们已收到您对 {plan} 方案{seats}的申请，会回复到此地址。", n1="（{seats} 个席位）", n="参考编号：{rid}", f="您收到此邮件，是因为您的 LARIS 账户申请了许可证。"),
+        "ta": dict(s="உங்கள் LARIS உரிமக் கோரிக்கை கிடைத்தது", t="உங்கள் கோரிக்கை கிடைத்தது", hi="வணக்கம் {name},", a="{plan} திட்டத்திற்கான{seats} உங்கள் கோரிக்கை கிடைத்தது. இந்த முகவரிக்குப் பதிலளிப்போம்.", n1=" ({seats} இடங்கள்)", n="குறிப்பு: {rid}", f="உங்கள் LARIS கணக்கிலிருந்து உரிமம் கோரப்பட்டதால் இந்த மின்னஞ்சல் வந்தது."),
     },
 }

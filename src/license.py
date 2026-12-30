@@ -31,16 +31,18 @@ LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_C
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
-# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,500 / 3,000 (a photo costs about RM0.004, a page full of products up to RM0.03). The Pricing page (web/src/Pricing.tsx) repeats them.
+# Both are the owner's: ai_month 800 / 3,000 / 8,000 and photos_month 300 / 1,200 / 2,700 (a photo costs about RM0.004, a page full of products up to RM0.03). The Pricing page (web/src/Pricing.tsx) repeats them.
 # Unused photo reads are saved, up to half of photos_month (src/ai_quota.py).
 # voice_month: minutes of customers' voice notes turned into text per calendar month (a minute costs about RM0.013). Not in Enterprise or a custom licence: no limit here.
+# tools_month: lookups by the owner's own AI tools, where it is not TOOLS_TIMES the messages (src/ai_quota.py). They cost us next to nothing: that AI does the thinking.
+# seats None: no limit on people, whatever number is inside the key (seats() below).
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
 # forms_day: answers to all Builder forms of a business in 24 hours (src/api/forms.py); an owner may set less for a form. None, and a custom licence: no limit.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 30, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
-         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "voice_month": 500, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "voice_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 3000, "voice_month": 3000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 20, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "tools_month": 2000, "photos_month": 300, "voice_month": 500, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
+         "standard": {"name": "Standard", "seats": 15, "ai_month": 3000, "tools_month": 10000, "photos_month": 1200, "voice_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
+         "pro": {"name": "Pro", "seats": None, "ai_month": 8000, "tools_month": 80000, "photos_month": 2700, "voice_month": 3000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 20,000 photo reads are the owner's, the 30,000 messages are a placeholder until set.
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 20000, "quotes_month": None, "storage_mb": None, "forms_day": None}}
@@ -59,6 +61,7 @@ PRICE = {"month": {"starter": 39, "standard": 89, "pro": 169}, "year": {"starter
 # Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
 ADDONS = {"seats": ("ADDON_SEAT_RM", 1), "storage": ("ADDON_STORAGE_RM", 1), "ai": ("ADDON_AI_RM", 1000)}  # one user; 1 GB; 1,000 AI messages a month
 ADDON_MAX = 100
+SEATS_IN_KEY = 1000  # a key always holds a number (every LARIS ever released checks that): this one stands in it for a plan without a limit
 # Photo reads bought once, used last and kept until used. REAL DATA needed: the owner sets the price of a pack (RM) in PHOTO_PACK_RM; no price = not offered.
 PHOTO_PACK, PHOTO_PACKS_MAX = 500, 20
 GRACE_DAYS = 7                       # a renewal bill may be overdue this long before changes pause (src/api/billing.py)
@@ -172,6 +175,17 @@ def public_key() -> Ed25519PublicKey | None:
     if raw and key is None:
         log.error("the licence public key (env / src/license_public.key / dashboard) is not a base64 Ed25519 public key (32 bytes): no licence can verify")
     return key
+
+
+def key_seats(plan: str, extra: int = 0) -> int:
+    """The number of people to write into a new key for this plan."""
+    n = PLANS[plan]["seats"]
+    return SEATS_IN_KEY if n is None else n + extra
+
+
+def seats(p: dict) -> int | None:
+    """How many people a key covers; None = no limit."""
+    return None if PLANS.get(p["plan"], p)["seats"] is None else p["seats"]
 
 
 # ---- issue (the issuer's tool and tests; the app itself never signs)
@@ -331,7 +345,7 @@ def status(conn, tenant_id) -> dict:
                 out["status"] = "invalid"
             else:
                 left = (p["expires_at"] - clk["now"]) / 86400
-                out.update(plan=p["plan"], custom=p.get("custom"), seats=p["seats"], expires_at=ends(p), days_left=int(left // 1) if ends(p) else None)
+                out.update(plan=p["plan"], custom=p.get("custom"), seats=seats(p), expires_at=ends(p), days_left=int(left // 1) if ends(p) else None)
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
                 sub = conn.execute("""select period, renew, addons, extract(epoch from paid_until)::bigint until from plan_subscriptions where tenant_id=%s""", (tenant_id,)).fetchone()

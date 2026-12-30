@@ -92,7 +92,7 @@ def test_the_first_payment_opens_the_account_by_itself(shop):
     for _ in range(2):
         assert pay(e).status_code == 200
     s = status(e)
-    assert (s["status"], s["plan"], s["seats"]) == ("active", "standard", 10) and 27 <= s["days_left"] <= 31 and can_write(e)
+    assert (s["status"], s["plan"], s["seats"]) == ("active", "standard", 15) and 27 <= s["days_left"] <= 31 and can_write(e)
     assert [m[1].split(" (")[0] for m in e.mail] == ["Payment received, thank you"]
     b = bill(e)
     assert b["subscription"]["next_sen"] == 8900 and b["bills"][0]["status"] == "paid" and re.fullmatch(r"LARIS-\d{4}-\d{5}", b["bills"][0]["no"])

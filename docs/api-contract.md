@@ -132,7 +132,7 @@ Enforcement is ON only when `LICENSE_PUBLIC_KEY` (or `src/license_public.key`) i
 
 | Endpoint | Who | Notes |
 |---|---|---|
-| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price}]}`: starter 3, standard 10, pro 25 seats; `price` like `RM 39 / month` |
+| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price}]}`: starter 3, standard 15, pro `null` (no limit on people); `price` like `RM 39 / month` |
 | `GET /api/license` | any signed-in user | `{status, plan, seats, seats_used, expires_at, days_left, enforced, read_only, clock:{source:"ntp"\|"system", trusted_at, rollback}\|null}`. Cached 60 s per tenant. Never carries the key. `plan`, `seats`, `expires_at`, `days_left` are null while `missing` / `invalid`; `days_left` is negative once expired |
 | `POST /api/license` | owner | `{key}`. 200 + the new status. 422 `invalid_license` for any bad key: message `That licence key is not valid.` plus at most one safe hint in brackets: `(not for this email)`, `(expired)`, `(your account needs a verified email)`. The key's email must equal the owner's verified `users.email`. 409 `license_in_use` (another tenant holds it), `too_many_users` (seats below active users), `clock_unverified` (the system clock is behind the licence clock's watermark; plain offline-too-long no longer blocks activation), `licensing_off` (no public key configured); 429 `slow_down` (10 per hour per tenant). Audited without the key |
 | `GET /api/system/scheduler` | owner | `{enabled: bool (env SCHEDULER=1), last_run: iso\|null, ok: bool\|null, errors: int, last_error: string\|null}`: the background job runner (follow-ups, expiry, retention, job reminders). 403 `owner_only` for everyone else |
@@ -344,7 +344,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 ### Free plan (`src/license.py`)
 Places (`PLAN_SLOTS`, docs/deploy.md): `GET /api/license/plans` adds `slots {left, of}` to a limited plan, `GET /api/license/billing` has `slots {plan: {left, of}}` without the business's own place. A full plan answers 409 `plan_full` to quote, checkout and request; `POST /api/signup` answers 409 `server_full` when every plan is full. A business that signed up while Free was full is read-only; `POST /api/license/free` (owner) takes a Free place once there is one.
 
-`GET /api/ai/usage` has `tools {used, limit}`: lookups by the AI tools a business connects itself (`/api/mcp`), twice the plan's AI messages and counted apart from them. `voice {used, limit, seconds, notes}`: customers' voice notes turned into text this month, in whole minutes, in seconds and how many; a note over 5 minutes is refused.
+`GET /api/ai/usage` has `tools {used, limit}`: lookups by the AI tools a business connects itself (`/api/mcp`), the plan's own number (Free: twice its AI messages) and counted apart from them. `voice {used, limit, seconds, notes}`: customers' voice notes turned into text this month, in whole minutes, in seconds and how many; a note over 5 minutes is refused.
 
 `FREE_TIER=1` makes an enforced business with no licence a Free plan business (1 seat, 20 quotes sent a month). `GET /api/license` adds `quotes {plan, limit, used, resets_at}`; sending past the limit is 402 `quote_limit`.
 

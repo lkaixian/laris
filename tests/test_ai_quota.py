@@ -26,12 +26,12 @@ def calls(e, n, kind="enquiry"):
 def test_plans_rise_with_the_tier():
     p = lic.PLANS
     assert p["starter"]["ai_month"] < p["standard"]["ai_month"] < p["pro"]["ai_month"]
-    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (300, 1500, 3000)
-    assert [p[k]["voice_month"] for k in ("free", "starter", "standard", "pro")] == [30, 500, 1500, 3000]
+    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (300, 1200, 2700)
+    assert [p[k]["voice_month"] for k in ("free", "starter", "standard", "pro")] == [20, 500, 1500, 3000]
     page = (Path(__file__).parent.parent / "web/src/Pricing.tsx").read_text(encoding="utf-8")
     for k in ("starter", "standard", "pro"):
         assert f"{k}: [{p[k]['ai_month']}, {p[k]['photos_month']}, {p[k]['voice_month']}]" in page, k
-    assert f"voice({p['free']['voice_month']})," in page
+    assert f"voice({p['free']['voice_month']})," in page and f"= {{ starter: {p['starter']['tools_month']}, standard: {p['standard']['tools_month']}, pro: {p['pro']['tools_month']} }}" in page
 
 
 def ogg(seconds, size=400):  # the last page of an Opus recording carries the number of samples, at 48 kHz
@@ -117,10 +117,10 @@ def test_mcp_search_stops_at_the_allowance(env, monkeypatch):
     ask = {"name": "search", "arguments": {"query": "filament"}}
     assert "result" in call(e, key, "tools/call", ask).json()
     u = e.c.get("/api/ai/usage", headers=e.O).json()
-    assert u["tools"] == {"used": 1, "limit": 1600} and u["ai"] == {"used": 800, "limit": 800}  # twice the messages, and counted apart
-    calls(e, 1599, "mcp")
+    assert u["tools"] == {"used": 1, "limit": 2000} and u["ai"] == {"used": 800, "limit": 800}  # a number of its own, and counted apart
+    calls(e, 1999, "mcp")
     r = call(e, key, "tools/call", {"name": "search", "arguments": {"query": "filament"}}).json()
-    assert r["error"]["code"] == -32000 and "AI tool lookups allowance on your plan (1600)" in r["error"]["message"]
+    assert r["error"]["code"] == -32000 and "AI tool lookups allowance on your plan (2000)" in r["error"]["message"]
     licensed(monkeypatch, "pro")  # the same usage is inside a higher plan
     assert "result" in call(e, key, "tools/call", {"name": "search", "arguments": {"query": "filament"}}).json()
 

@@ -155,7 +155,7 @@ export const PAGES: Record<ProductId, Page> = {
     endActs: [[x('See the steps', 'Lihat langkahnya', '查看步骤', 'படிகளைப் பார்க்கவும்'), '#/developers/ai'], [x('Ready-made n8n workflows', 'Aliran kerja n8n siap pakai', '现成的 n8n 工作流', 'ஆயத்த n8n பணிப்பாய்வுகள்'), '#/developers/n8n']],
     know: [
       x('The AI company you use sees the questions and the answers, and bills you itself.', 'Syarikat AI yang anda guna melihat soalan dan jawapan, dan mengenakan bilnya sendiri.', '您使用的 AI 公司会看到问题和答案，并自行向您收费。', 'நீங்கள் பயன்படுத்தும் AI நிறுவனம் கேள்விகளையும் பதில்களையும் பார்க்கும், தனியாகக் கட்டணம் வசூலிக்கும்.'),
-      x('Lookups by your own AI tools have their own monthly number: twice the AI messages of your plan.', 'Semakan oleh alat AI anda mempunyai jumlah bulanan sendiri: dua kali mesej AI pelan anda.', '您自己的 AI 工具查询有单独的每月额度：套餐 AI 消息数的两倍。', 'உங்கள் AI கருவிகளின் தேடல்களுக்குத் தனி மாத எண்ணிக்கை உண்டு: உங்கள் திட்டத்தின் AI செய்திகளின் இரு மடங்கு.'),
+      x('Lookups by your own AI tools have their own monthly number, up to 80,000 on Pro.', 'Semakan oleh alat AI anda mempunyai jumlah bulanan sendiri, sehingga 80,000 pada Pro.', '您自己的 AI 工具查询有单独的每月额度，Pro 最多 80,000 次。', 'உங்கள் AI கருவிகளின் தேடல்களுக்குத் தனி மாத எண்ணிக்கை உண்டு; Pro இல் 80,000 வரை.'),
       x('Keep keys on your server. Never put one in a web page or a chat.', 'Simpan kunci pada pelayan anda. Jangan letakkan dalam halaman web atau sembang.', '请把密钥保存在服务器上，切勿放进网页或聊天中。', 'விசைகளை உங்கள் சேவையகத்தில் வைத்திருங்கள். இணையப் பக்கத்திலோ அரட்டையிலோ ஒருபோதும் இட வேண்டாம்.'),
     ],
   },

@@ -181,9 +181,9 @@ const PT = {
   month: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, year: { en: 'Yearly', ms: 'Tahunan', zh: '按年' }, mo: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, yr: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   freeTag: { en: 'FREE PLAN', ms: 'PELAN PERCUMA', zh: '免费套餐' }, freeH: { en: 'Start free: RM 0', ms: 'Mulakan percuma: RM 0', zh: '免费开始：RM 0' },
   freeSub: { en: '1 seat and 20 quotes sent a month, at no charge.', ms: '1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran.', zh: '1 个席位，每月可发送 20 份报价，无需付费。' }, freeCta: { en: 'Create a free account', ms: 'Cipta akaun percuma', zh: '创建免费账户' },
-  seats: { en: 'Up to {0} people', ms: 'Sehingga {0} orang', zh: '最多 {0} 人' }, see: { en: 'See every plan', ms: 'Lihat semua pelan', zh: '查看全部套餐' }, free: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' },
+  noLimit: { en: 'As many people as you like', ms: 'Seberapa ramai orang pun', zh: '人数不限', ta: 'எத்தனை பேர் வேண்டுமானாலும்' }, seats: { en: 'Up to {0} people', ms: 'Sehingga {0} orang', zh: '最多 {0} 人' }, see: { en: 'See every plan', ms: 'Lihat semua pelan', zh: '查看全部套餐' }, free: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' },
 }
-const PT_PLANS = [{ k: 'starter', name: 'Lite', seats: 3 }, { k: 'standard', name: 'Standard', seats: 10 }, { k: 'pro', name: 'Pro', seats: 25 }] as const
+const PT_PLANS = [{ k: 'starter', name: 'Lite', seats: 3 }, { k: 'standard', name: 'Standard', seats: 15 }, { k: 'pro', name: 'Pro', seats: null }] as const
 export function PricingTeaser() {
   const ref = useRef<HTMLDivElement>(null)
   const seen = useInView(ref)
@@ -212,7 +212,7 @@ export function PricingTeaser() {
           <a key={p.k} href="#/pricing" className={`lp-plan card block p-6 no-underline ${n === 1 ? 'mid border-accent shadow-2' : ''}`}>
             <h3 className="text-lg font-semibold">{p.name}</h3>
             <p className="mt-2 flex items-baseline gap-1"><span key={per} className="lp-pop text-4xl font-bold tabular-nums">RM{PRICE[per][p.k].toLocaleString('en-MY')}</span><span className="text-sm text-muted">{t(per === 'month' ? PT.mo : PT.yr)}</span></p>
-            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-accent"><Icon name="team" className="size-4" />{t(PT.seats).replace('{0}', String(p.seats))}</p>
+            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-accent"><Icon name="team" className="size-4" />{p.seats === null ? t(PT.noLimit) : t(PT.seats).replace('{0}', String(p.seats))}</p>
           </a>
         ))}
       </div>

@@ -37,7 +37,7 @@ def plans():
 @r.get("/license")
 def get_license(ctx: Ctx = Depends(read_ctx)):
     o = _offer(ctx) if ctx.owner else None  # not cached with the status: it changes the moment the issuer sends a licence
-    offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic.ends(o[1]), "name": lic.plan_name(o[1]["plan"], o[1].get("custom"))} if o else None
+    offer = {"plan": o[1]["plan"], "seats": lic.seats(o[1]), "expires_at": lic.ends(o[1]), "name": lic.plan_name(o[1]["plan"], o[1].get("custom"))} if o else None
     prof = ctx.conn.execute("select profile from tenants where id=%s", (ctx.tenant_id,)).fetchone()["profile"] if ctx.owner else None
     picked = {} if prof is None else {"chosen_plan": prof.get("chosen") or ""}  # "" = the plan finder was skipped
     return reply(ctx, {**picked, **lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
@@ -106,7 +106,7 @@ def _activate(ctx: Ctx, key: str):
     if clk["unverified"] and clk["behind"]:
         raise ApiError(409, "clock_unverified", "The server cannot confirm today's date. Connect it to the internet and try again.")
     used = ctx.conn.execute("select count(*) n from users where tenant_id=%s and active", (ctx.tenant_id,)).fetchone()["n"]
-    if p["seats"] < used:
+    if (lic.seats(p) or used) < used:
         raise ApiError(409, "too_many_users", f"This licence covers {p['seats']} users but {used} accounts are active. Deactivate some or get a larger licence.")
     try:
         ctx.conn.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s,
@@ -146,7 +146,7 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
     text = f"Organisation: {org}\nAccount: {u['name']} <{u['e']}>\nPlan: {body.plan}, seats: {body.seats}\nNote: {body.note or '-'}\nRequest id: {rid}"
     if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
         bg.add_task(svc(request).mail, issuer, f"LARIS licence request: {org}", text, category="license-request")
-    bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, body.seats, rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
+    bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, lic.seats({"plan": body.plan, "seats": body.seats}), rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
     return reply(ctx, {"ok": True, "id": rid}, 202)
 
 
@@ -326,7 +326,7 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     if (c := p.get("custom")) and (k := lic.look_key("custom", c)) in lic.badges():
         lic.set_badges(ctx.conn, {**lic.badges(), k: {**lic.badges()[k], "color": c["color"]}}, ctx.user_id)  # the colour just chosen wins over the saved one
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
-    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
+    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), lic.seats(p), token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
 
 
@@ -367,7 +367,7 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
         state = ("revoked" if t["revoked"] else "none" if not t["license_token"] else "invalid" if not p else "expired" if left <= 0
                  else "expiring" if left <= lic.EXPIRING_DAYS else "active")
         out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
-                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic.ends(p) if p else None, "custom": c and {**c, "color": lic.badges().get(lic.look_key("custom", c), c)["color"]},
+                    "plan": p["plan"] if p else None, "seats": lic.seats(p) if p else None, "expires_at": lic.ends(p) if p else None, "custom": c and {**c, "color": lic.badges().get(lic.look_key("custom", c), c)["color"]},
                     "sent_plan": t["sent"] and {"name": lic.plan_name(k["plan"], k.get("custom")), "own_server": lic.own_server(k)} if (k := lic.inspect(t["sent"])[0]) else None, "revoke_reason": t["reason"]})  # sent: signed and not used here, as an Enterprise key never is
     return reply(ctx, out)
 

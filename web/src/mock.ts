@@ -287,12 +287,12 @@ function checkQuoteSettings(b: any) {
 // ---- onboarding and licence (step 97). Verify accepts 123456. Licence is off (enforced:false) unless the URL has ?licence=missing|expired|expiring.
 const flag = new URLSearchParams(location.search).get('licence') ?? ''
 const lic = { status: flag === 'expiring' ? 'expiring' : flag === 'expired' ? 'expired' : flag === 'missing' ? 'missing' : 'active', plan: null as string | null, seats: null as number | null, expires_at: null as string | null, days_left: null as number | null }
-if (flag === 'pro') Object.assign(lic, { plan: 'pro', seats: 10, expires_at: ago(-22), days_left: 22 })
+if (flag === 'pro') Object.assign(lic, { plan: 'pro', seats: null, expires_at: ago(-22), days_left: 22 })
 if (flag === 'free') Object.assign(lic, { status: 'free', plan: 'free', seats: 1 })
-if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
-if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
+if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 15, expires_at: ago(-9), days_left: 9 })
+if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 15, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
-const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 39 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 89 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 169 / month' }]
+const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 39 / month' }, { key: 'standard', name: 'Standard', seats: 15, price: 'RM 89 / month' }, { key: 'pro', name: 'Pro', seats: null, price: 'RM 169 / month' }]
 const NEUTRAL = 'If this email can be used, we sent a 6-digit code'
 const devCode = () => (flag === 'nodev' ? {} : { dev_code: '123456' })
 function mockPublic(method: string, p: string, body: any): unknown {
@@ -323,7 +323,7 @@ function mockLicense(method: string, p: string, owner: boolean, body: any): unkn
     if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
     const key = String(body.key ?? '').trim()
     if (!key.startsWith('LARIS1.') || key.length < 14) throw new ApiError(422, 'invalid_license', 'That licence key is not valid. (not for this email)')
-    Object.assign(lic, { status: 'active', plan: 'standard', seats: 10, expires_at: ago(-365), days_left: 365 })
+    Object.assign(lic, { status: 'active', plan: 'standard', seats: 15, expires_at: ago(-365), days_left: 365 })
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: false, clock: { source: 'system', trusted_at: null, rollback: false } }
   }
   if (p.startsWith('/license/installer/')) {  // ?licence=noemail and ?nokey=1 show the other states

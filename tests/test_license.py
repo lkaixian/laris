@@ -400,6 +400,18 @@ def test_enforcement_402_reads_allowlist_webhooks(env, monkeypatch):
     assert w().status_code == 402 and "expired" in w().json()["error"]["message"]
 
 
+def test_pro_has_no_limit_on_people_whatever_its_key_says(env, on):
+    e = env
+    verified_owner(e)
+    assert activate(e, token(plan="pro", seats=1)).json()["seats"] is None
+    assert e.c.post("/api/users", json={"name": "N", "username": "extra-user", "role": "staff", "password": "a-long-password-1"}, headers=e.O).status_code == 201
+    from src import mailer
+    assert all("no limit on people" in x and "None" not in x for x in mailer.license_mail("Pro", None, "KEY")[1:])
+    for lang in ("en", "ms", "zh", "ta"):
+        said, some = (mailer.licence_asked_mail("Ali", "pro", n, "r1", lang)[1] for n in (None, 7))
+        assert "None" not in said and "{" not in said and "7" not in said and "7" in some
+
+
 def test_seat_limit(env, on):
     e = env
     verified_owner(e)
@@ -440,7 +452,7 @@ def test_request_stored_mailed_isolated_and_throttled(env, on, monkeypatch):
 
 def test_plans_are_public_with_their_prices(env):
     r = env.c.get("/api/license/plans")
-    assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("free", 1), ("starter", 3), ("standard", 10), ("pro", 25), ("enterprise", 100)]
+    assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("free", 1), ("starter", 3), ("standard", 15), ("pro", None), ("enterprise", 100)]
     assert [p["price"] for p in r.json()["plans"]] == ["Free", "RM 39 / month", "RM 89 / month", "RM 169 / month", "Contact us"]
 
 
@@ -467,7 +479,7 @@ def test_script_keygen_issue_inspect_requests(env, on, tmp_path, monkeypatch, ca
     script.main(["issue", "--email", "Buyer@Shop.test", "--plan", "pro", "--days", "30"])
     tok = capsys.readouterr().out.split("\n\n")[1].strip()
     p, why = lic.inspect(tok)
-    assert why is None and p["email"] == "buyer@shop.test" and p["seats"] == 25 and p["expires_at"] - p["issued_at"] == 30 * DAY
+    assert why is None and p["email"] == "buyer@shop.test" and p["seats"] == lic.SEATS_IN_KEY and lic.seats(p) is None and p["expires_at"] - p["issued_at"] == 30 * DAY
     script.main(["inspect", tok])
     assert "buyer@shop.test" in capsys.readouterr().out
     with pytest.raises(SystemExit):

@@ -122,7 +122,7 @@ function OfferCard({ offer, onDone }: { offer: NonNullable<License['offer']>; on
   return (
     <section aria-labelledby="lic-o" className="card mb-4 border-l-4 border-l-accent">
       <h2 id="lic-o" className="font-semibold">{t({ en: 'A licence is ready for your business', ms: 'Lesen sedia untuk perniagaan anda', zh: '您的企业有一个许可证已就绪', ta: 'உங்கள் வணிகத்திற்கான உரிமம் தயாராக உள்ளது' })}</h2>
-      <p className="mt-1">{t({ en: `${offer.name}, ${offer.seats} seats${offer.expires_at ? `, valid until ${fmtDate(offer.expires_at)}` : ', with no end date'}.`, ms: `${offer.name}, ${offer.seats} tempat${offer.expires_at ? `, sah sehingga ${fmtDate(offer.expires_at)}` : ', tanpa tarikh tamat'}.`, zh: `${offer.name}，${offer.seats} 个席位${offer.expires_at ? `，有效期至 ${fmtDate(offer.expires_at)}` : '，永久有效'}。`, ta: `${offer.name}, ${offer.seats} இடங்கள், ${offer.expires_at ? `${fmtDate(offer.expires_at)} வரை செல்லுபடியாகும்` : 'முடிவு தேதி இல்லை'}.` })}</p>
+      <p className="mt-1">{t({ en: `${offer.name}, ${offer.seats ?? 'unlimited'} seats${offer.expires_at ? `, valid until ${fmtDate(offer.expires_at)}` : ', with no end date'}.`, ms: `${offer.name}, ${offer.seats ?? 'tanpa had'} tempat${offer.expires_at ? `, sah sehingga ${fmtDate(offer.expires_at)}` : ', tanpa tarikh tamat'}.`, zh: `${offer.name}，${offer.seats ?? '不限'} 个席位${offer.expires_at ? `，有效期至 ${fmtDate(offer.expires_at)}` : '，永久有效'}。`, ta: `${offer.name}, ${offer.seats ?? 'வரம்பற்ற'} இடங்கள், ${offer.expires_at ? `${fmtDate(offer.expires_at)} வரை செல்லுபடியாகும்` : 'முடிவு தேதி இல்லை'}.` })}</p>
       {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
       <button type="button" className="btn btn-primary mt-3" aria-disabled={busy || undefined} onClick={go}>{busy ? t({ en: 'Activating...', ms: 'Mengaktifkan...', zh: '正在激活...', ta: 'செயல்படுத்துகிறது...' }) : t({ en: 'Activate licence', ms: 'Aktifkan lesen', zh: '激活许可证', ta: 'உரிமத்தைச் செயல்படுத்து' })}</button>
     </section>
@@ -277,7 +277,7 @@ export function LicenceView({ owner }: { owner: boolean }) {
   )
 }
 
-interface Plan { key: string; name: string; seats: number; price: string; slots?: Slots }
+interface Plan { key: string; name: string; seats: number | null; price: string; slots?: Slots }
 let lastPick = ''  // the plan opened last: it stays marked when the owner comes back to the cards
 export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: string }) {
   useLang()
@@ -317,7 +317,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           <ContactUs subject="LARIS Enterprise licence" body={`Business: ${org}\nLicence email: ${getAccount()?.includes('@') ? getAccount() : ''}\nHow many people will use LARIS: \n`} />
         </div>
       ) : s.error ? <Async2 s={s} /> : plan ? (
-        <Checkout key={plan + from} plan={plan} per={asked} region={from} d={pays ? bill.data : undefined} seats={(cur === plan && lic?.seats) || plans.find(p => p.key === plan)?.seats || 1} slots={plans.find(p => p.key === plan)?.slots}
+        <Checkout key={plan + from} plan={plan} per={asked} region={from} d={pays ? bill.data : undefined} seats={(cur === plan && lic?.seats) || plans.find(p => p.key === plan)?.seats || (plan === 'pro' ? 1000 : 1)} slots={plans.find(p => p.key === plan)?.slots}
           onSent={() => setSent(plan)} onFree={plan === 'free' && canFree ? takeFree : undefined} />
       ) : <>
         <PlanSwitches per={per} setPer={setPer} region={region} setRegion={setRegion} />

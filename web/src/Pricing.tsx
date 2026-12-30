@@ -28,7 +28,7 @@ export const S = {
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
   free2: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' }, yearNote: { en: 'Yearly is ten months’ price for twelve.', ms: 'Tahunan ialah harga sepuluh bulan untuk dua belas bulan.', zh: '按年付款：付 10 个月的钱，用 12 个月。' },
-  seats: (n: number): Text => ({ en: `${n} seats`, ms: `${n} tempat`, zh: `${n} 个席位` }),
+  seats: (n: number | null): Text => n === null ? { en: 'Unlimited seats', ms: 'Tempat tanpa had', zh: '席位不限', ta: 'வரம்பற்ற இடங்கள்' } : { en: `${n} seats`, ms: `${n} tempat`, zh: `${n} 个席位` },
   current: { en: 'Your current plan', ms: 'Pelan semasa anda', zh: '您当前的套餐' },
   active: { en: 'Active plan', ms: 'Pelan aktif', zh: '当前套餐', ta: 'செயலில் உள்ள திட்டம்' },
   ended: { en: 'Your plan, not active', ms: 'Pelan anda, tidak aktif', zh: '您的套餐，未生效', ta: 'உங்கள் திட்டம், செயலில் இல்லை' },
@@ -37,7 +37,7 @@ export const S = {
   byTalk: { en: 'On your own server. The price is agreed with you.', ms: 'Di pelayan anda sendiri. Harga dipersetujui bersama anda.', zh: '在您自己的服务器上运行，价格与您商定。', ta: 'உங்கள் சொந்தச் சேவையகத்தில். விலை உங்களுடன் பேசி முடிவு செய்யப்படும்.' },
   popular: { en: 'Most teams', ms: 'Kebanyakan pasukan', zh: '多数团队之选' },
   none: { en: 'Your business is not on a paid plan yet.', ms: 'Perniagaan anda belum mempunyai pelan berbayar.', zh: '您的企业尚未订阅付费套餐。' },
-  more: { en: 'Need more than 25 seats, or several branches? Contact us for a custom plan.', ms: 'Perlukan lebih 25 tempat, atau beberapa cawangan? Hubungi kami untuk pelan khas.', zh: '需要超过 25 个席位或多家分店？联系我们定制套餐。' },
+  more: { en: 'Several branches, or something of your own? Contact us for a custom plan.', ms: 'Beberapa cawangan, atau keperluan sendiri? Hubungi kami untuk pelan khas.', zh: '有多家分店或特殊需求？联系我们定制套餐。' },
   every: { en: 'In every plan, Free too', ms: 'Dalam setiap pelan, termasuk Percuma', zh: '每个套餐都有，包括免费套餐', ta: 'இலவசம் உட்பட ஒவ்வொரு திட்டத்திலும்' },
   statusH: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
   up: { en: 'Service is up', ms: 'Perkhidmatan aktif', zh: '服务正常' },
@@ -50,12 +50,13 @@ export const S = {
 }
 
 // Monthly AI allowance per plan. Keep in step with PLANS in src/license.py (ai_month, photos_month, voice_month: minutes).
-const AI_MONTH = { starter: [800, 300, 500], standard: [3000, 1500, 1500], pro: [10000, 3000, 3000] } as const
+const AI_MONTH = { starter: [800, 300, 500], standard: [3000, 1200, 1500], pro: [8000, 2700, 3000] } as const
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别` } }
 const voice = (min: number): Text => { const n = min.toLocaleString(); return { en: `${n} minutes of customers’ voice notes a month`, ms: `${n} minit nota suara pelanggan sebulan`, zh: `每月 ${n} 分钟客户语音留言`, ta: `மாதம் ${n} நிமிட வாடிக்கையாளர் குரல் பதிவுகள்` } }
 
-// TOOLS_TIMES in src/ai_quota.py: twice the AI messages.
-const tools = (ai: number): Text => { const n = (ai * 2).toLocaleString(); return { en: `${n} lookups a month by your own AI tools (Claude, ChatGPT)`, ms: `${n} carian sebulan oleh alat AI anda sendiri (Claude, ChatGPT)`, zh: `您自己的 AI 工具（Claude、ChatGPT）每月可查询 ${n} 次`, ta: `உங்கள் சொந்த AI கருவிகளால் (Claude, ChatGPT) மாதம் ${n} தேடல்கள்` } }
+// tools_month in src/license.py; Free has twice its AI messages (TOOLS_TIMES in src/ai_quota.py).
+const TOOLS_MONTH: Record<Key, number> = { starter: 2000, standard: 10000, pro: 80000 }
+const tools = (lookups: number): Text => { const n = lookups.toLocaleString(); return { en: `${n} lookups a month by your own AI tools (Claude, ChatGPT)`, ms: `${n} carian sebulan oleh alat AI anda sendiri (Claude, ChatGPT)`, zh: `您自己的 AI 工具（Claude、ChatGPT）每月可查询 ${n} 次`, ta: `உங்கள் சொந்த AI கருவிகளால் (Claude, ChatGPT) மாதம் ${n} தேடல்கள்` } }
 
 // Half of the monthly number, as close_month in src/ai_quota.py.
 const kept = (photos: number): Text => { const n = Math.floor(photos / 2).toLocaleString(); return { en: `Unused photo reads are saved, up to ${n}`, ms: `Bacaan foto yang tidak digunakan disimpan, sehingga ${n}`, zh: `未用完的照片识别次数可保留，最多 ${n} 次`, ta: `பயன்படுத்தாத படம் வாசிப்புகள் சேமிக்கப்படும், ${n} வரை` } }
@@ -64,20 +65,20 @@ const room = (n: string): Text => ({ en: `${n} of storage for your records and p
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别' },
-  voice(30),
-  tools(100),
+  voice(20),
+  tools(200),
   kept(10),
   room('100 MB'),
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 
 const NO_LIMIT: Text = { en: 'No limit on quotes sent', ms: 'Tiada had sebut harga dihantar', zh: '发送报价数量不限', ta: 'அனுப்பும் மேற்கோள்களுக்கு வரம்பு இல்லை' }
-const pts = (k: Key, gb: string): Text[] => [aiLine(k), voice(AI_MONTH[k][2]), tools(AI_MONTH[k][0]), kept(AI_MONTH[k][1]), room(gb), NO_LIMIT]
+const pts = (k: Key, gb: string): Text[] => [aiLine(k), voice(AI_MONTH[k][2]), tools(TOOLS_MONTH[k]), kept(AI_MONTH[k][1]), room(gb), NO_LIMIT]
 // Only what really differs. No feature is held back by plan; the desk lists Pro first (src/api/tickets.py).
-export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
+export const PLANS: { key: Key; name: string; seats: number | null; pop?: boolean; pts: Text[] }[] = [
   { key: 'starter', name: 'LARIS Lite', seats: 3, pts: pts('starter', '1 GB') },
-  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: pts('standard', '3 GB') },
-  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [...pts('pro', '5 GB'),
+  { key: 'standard', name: 'LARIS Standard', seats: 15, pop: true, pts: pts('standard', '3 GB') },
+  { key: 'pro', name: 'LARIS Pro', seats: null, pts: [...pts('pro', '5 GB'),
     { en: 'Priority support: we answer you first', ms: 'Sokongan keutamaan: kami menjawab anda dahulu', zh: '优先支持：我们先答复您', ta: 'முன்னுரிமை ஆதரவு: உங்களுக்கு முதலில் பதிலளிப்போம்' }] },
 ]
 const EVERY: Text[] = [

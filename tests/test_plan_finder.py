@@ -5,7 +5,7 @@ from src.api.plan_finder import recommend
 from support.fixtures import env, pg_url  # noqa: F401
 
 
-@pytest.mark.parametrize("people,quotes,plan", [(1, 10, "free"), (1, 20, "free"), (1, 50, "starter"), (3, 5, "starter"), (4, 5, "standard"), (11, 5, "pro"), (25, 900, "pro"), (26, 5, "custom")])
+@pytest.mark.parametrize("people,quotes,plan", [(1, 10, "free"), (1, 20, "free"), (1, 50, "starter"), (3, 5, "starter"), (4, 5, "standard"), (15, 5, "standard"), (16, 5, "pro"), (900, 900, "pro")])
 def test_recommend(people, quotes, plan):
     assert recommend(people, quotes) == plan
 

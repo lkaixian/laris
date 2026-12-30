@@ -129,14 +129,14 @@ function Bell({ route }: { route: string }) {
   return <a className="tool tool-bell" href="#/alerts" aria-label={label} title={label}><Icon name="bell" />{c.review + c.stale > 0 && <i aria-hidden="true" />}</a>
 }
 
-// Footer card, like the reference's plan card. Shown only when the licence really counts seats.
+// Footer card, like the reference's plan card. Pro has no limit on people: the number in use, without a meter.
 function SeatsCard() {
   const { lic } = useLicense()
-  if (!lic?.seats) return null
+  if (!lic?.seats && lic?.plan !== 'pro') return null
   return (
     <a href="#/licence" className="side-foot">
-      <span><strong>{planName(lic.plan ?? '', lic.custom)}</strong><small>{lic.seats_used} / {lic.seats}</small></span>
-      <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>
+      <span><strong>{planName(lic.plan ?? '', lic.custom)}</strong><small>{lic.seats ? `${lic.seats_used} / ${lic.seats}` : t({ en: `${lic.seats_used} in use`, ms: `${lic.seats_used} digunakan`, zh: `已使用 ${lic.seats_used}`, ta: `${lic.seats_used} பயன்பாட்டில்` })}</small></span>
+      {!!lic.seats && <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>}
     </a>
   )
 }

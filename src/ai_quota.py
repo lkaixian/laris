@@ -11,7 +11,7 @@ PAPER_READ = "paper matched from a photo"  # Match my paper (src/api/chain.py) i
 KL = "at time zone 'Asia/Kuala_Lumpur'"
 MONTH = f"date_trunc('month', now() {KL}) {KL}"
 LABEL = {"ai": "AI messages", "photos": "photo reads", "tools": "AI tool lookups", "voice": "voice note minutes"}
-TOOLS_TIMES = 2  # lookups by the AI tools people connect themselves (Claude, ChatGPT; src/api/mcp.py): that AI does the thinking, we only search. Repeated in web/src/Pricing.tsx
+TOOLS_TIMES = 2  # lookups by the AI tools people connect themselves (Claude, ChatGPT; src/api/mcp.py): that AI does the thinking, we only search. A plan may say its own number (tools_month). Repeated in web/src/Pricing.tsx
 
 VOICE_MAX = 300  # seconds: the longest voice note that is listened to, so one recording cannot use up a month
 
@@ -85,10 +85,11 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
     if meter == "voice":  # whole minutes used; a custom licence has no number for them
         x = conn.execute(f"select coalesce(sum(seconds), 0)::int s, count(*) n from usage_events where tenant_id=%s and kind='voice' and at >= {MONTH}", (tid,)).fetchone()
         return {"used": x["s"] // 60, "limit": plan and plan.get("voice_month"), "seconds": x["s"], "notes": x["n"]}
-    cap = plan and plan["ai_month"]
-    cap = None if cap is None else cap + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1]
+    cap, extra, times = plan and plan["ai_month"], s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1], TOOLS_TIMES if meter == "tools" else 1
+    if cap is not None:
+        cap = (plan.get("tools_month") or cap * times if meter == "tools" else cap) + extra * times
     return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and (kind='mcp')=%s and at >= {MONTH}", (tid, meter == "tools")).fetchone()["n"],
-            "limit": cap * TOOLS_TIMES if cap and meter == "tools" else cap}
+            "limit": cap}
 
 
 def usage(conn, tid) -> dict:

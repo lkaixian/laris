@@ -16,22 +16,22 @@ export const PLAN_NAME: Record<Plan, string> = { free: 'LARIS Free', starter: 'L
 const FOR: Record<Plan, Text> = {
   free: { en: 'One person, up to 20 quotes a month', ms: 'Seorang, sehingga 20 sebut harga sebulan', zh: '一人，每月最多 20 份报价' },
   starter: { en: 'A small team of up to 3', ms: 'Pasukan kecil sehingga 3 orang', zh: '最多 3 人的小团队' },
-  standard: { en: 'A team of up to 10', ms: 'Pasukan sehingga 10 orang', zh: '最多 10 人的团队', ta: '10 பேர் வரையிலான குழு' },
-  pro: { en: 'Up to 25 people, with priority support', ms: 'Sehingga 25 orang, dengan sokongan keutamaan', zh: '最多 25 人，含优先支持', ta: '25 பேர் வரை, முன்னுரிமை ஆதரவுடன்' },
-  custom: { en: 'More than 25 people or several branches', ms: 'Lebih 25 orang atau beberapa cawangan', zh: '超过 25 人或多家分店' },
+  standard: { en: 'A team of up to 15', ms: 'Pasukan sehingga 15 orang', zh: '最多 15 人的团队', ta: '15 பேர் வரையிலான குழு' },
+  pro: { en: 'As many people as you like, with priority support', ms: 'Seberapa ramai orang pun, dengan sokongan keutamaan', zh: '人数不限，含优先支持', ta: 'எத்தனை பேர் வேண்டுமானாலும், முன்னுரிமை ஆதரவுடன்' },
+  custom: { en: 'Several branches, or something of your own', ms: 'Beberapa cawangan, atau keperluan sendiri', zh: '多家分店或特殊需求' },
 }
 const price = (p: Plan) => p === 'free' ? 'RM 0' : p === 'custom' ? t({ en: 'Ask us', ms: 'Tanya kami', zh: '请联系我们' }) : `RM ${PRICE.month[p]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}`
 
 // The answers are ranges: a tap instead of typing. The server gets the top of the range (src/api/plan_finder.py recommend()).
 type Range = [top: number, name: Text]
-const PEOPLE: Range[] = [[1, { en: 'Just me', ms: 'Saya seorang', zh: '只有我' }], [3, { en: '2 to 3 people', ms: '2 hingga 3 orang', zh: '2 至 3 人' }], [10, { en: '4 to 10 people', ms: '4 hingga 10 orang', zh: '4 至 10 人' }],
-  [25, { en: '11 to 25 people', ms: '11 hingga 25 orang', zh: '11 至 25 人' }], [26, { en: 'More than 25 people', ms: 'Lebih 25 orang', zh: '超过 25 人' }]]
+const PEOPLE: Range[] = [[1, { en: 'Just me', ms: 'Saya seorang', zh: '只有我' }], [3, { en: '2 to 3 people', ms: '2 hingga 3 orang', zh: '2 至 3 人' }], [15, { en: '4 to 15 people', ms: '4 hingga 15 orang', zh: '4 至 15 人' }],
+  [16, { en: 'More than 15 people', ms: 'Lebih 15 orang', zh: '超过 15 人' }]]
 const QUOTES: Range[] = [[20, { en: 'Up to 20 quotes a month', ms: 'Hingga 20 sebut harga sebulan', zh: '每月最多 20 份报价' }], [100, { en: '21 to 100 quotes a month', ms: '21 hingga 100 sebut harga sebulan', zh: '每月 21 至 100 份报价' }],
   [500, { en: 'More than 100 quotes a month', ms: 'Lebih 100 sebut harga sebulan', zh: '每月超过 100 份报价' }]]
 const SALES_A_YEAR: [string, Text][] = [['', { en: 'Prefer not to say', ms: 'Tidak mahu nyatakan', zh: '不便透露' }], ['under_300k', { en: 'Under RM 300,000', ms: 'Bawah RM 300,000', zh: '低于 RM 300,000' }],
   ['300k_3m', { en: 'RM 300,000 to 3 million', ms: 'RM 300,000 hingga 3 juta', zh: 'RM 30 万至 300 万' }], ['over_3m', { en: 'Over RM 3 million', ms: 'Lebih RM 3 juta', zh: '超过 RM 300 万' }]]
 const range = (r: Range[], n?: number) => n === undefined ? undefined : r.find(([top]) => n <= top) ?? r[r.length - 1]
-const SEATS: Record<Plan, number> = { free: 1, starter: 3, standard: 10, pro: 25, custom: Infinity }
+const SEATS: Record<Plan, number> = { free: 1, starter: 3, standard: 15, pro: Infinity, custom: Infinity }
 
 /** What the person told us that this plan does not cover. The same limits as recommend() on the server. */
 function gaps(k: Plan, p: Profile): Text[] {

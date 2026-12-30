@@ -45,6 +45,7 @@ export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent
   useLang()
   const priced = plan in PRICE.month && region === 'my', online = priced ? d : undefined, start = online?.subscription?.next ?? online?.subscription
   const [c, setC] = useState<Choice>({ plan: plan as PlanKey, period: start?.plan === plan && first === 'month' ? start.period : first, addons: start?.addons ?? {} })
+  const extras = Object.entries(online?.addons ?? {}).filter(([k]) => k !== 'seats' || plan !== 'pro')  // Pro has no limit on people
   const [q, setQ] = useState<Quote>()
   const [bad, setBad] = useState('')
   const [later, setLater] = useState('')
@@ -86,9 +87,9 @@ export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent
                 {p === 'year' && <span className="block text-sm font-normal text-muted tabular-nums">{rm(Math.round(sen('year') / 12))} {perText('month')}</span>}</span>
               <span className="shrink-0 text-right font-semibold tabular-nums">{rm(sen(p))}</span></label>))}</div>
         </fieldset>}
-        {online && Object.keys(online.addons).length > 0 && <fieldset className="card"><legend className="sr-only">{t(B.extras)}</legend>
+        {extras.length > 0 && <fieldset className="card"><legend className="sr-only">{t(B.extras)}</legend>
           <h2 className="font-semibold" aria-hidden>{t(B.extras)}</h2>
-          <div className="grid gap-2">{Object.entries(online.addons).map(([k, x]) => (
+          <div className="grid gap-2">{extras.map(([k, x]) => (
             <label key={k} className="flex flex-wrap items-center justify-between gap-2 border-b border-soft py-2">
               <span>{t(EXTRA[k]?.(x.unit) ?? { en: k, ms: k })} <span className="text-sm text-muted tabular-nums">{rm(x[c.period])} {perText(c.period)}</span></span>
               <input className="input w-24" type="number" min={0} max={100} inputMode="numeric" value={c.addons[k] || ''} placeholder="0"
@@ -99,7 +100,7 @@ export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent
           <h2 id="co-pay" className="font-semibold">{t(priced ? S.method : S.talk)}</h2>
           <div><p className="font-semibold">{priced ? t(pays ? S.fpx : S.soon) : ''}</p><p className="text-sm text-muted">{t(pays ? B.how : priced ? S.soonP : S.talkP)}</p></div>
           {!pays && <>
-            <label className="grid gap-1 text-sm font-semibold">{t(S.seats)}<input className="input w-32 font-normal" type="number" min={1} max={1000} inputMode="numeric" value={seats} onChange={e => setSeats(e.target.value)} /></label>
+            {plan !== 'pro' && <label className="grid gap-1 text-sm font-semibold">{t(S.seats)}<input className="input w-32 font-normal" type="number" min={1} max={1000} inputMode="numeric" value={seats} onChange={e => setSeats(e.target.value)} /></label>}
             <label className="grid gap-1 text-sm font-semibold">{t(S.note)}<textarea className="input min-h-20 py-2 font-normal" maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label></>}
         </section>}
       </div>
@@ -110,7 +111,7 @@ export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent
         <div aria-live="polite" className="grid gap-3 border-t border-soft pt-4">
           {bad ? <p role="alert" className="text-warn">{bad}</p> : pays && !q ? <p className="text-muted">{t({ en: 'Working out the price...', ms: 'Mengira harga...', zh: '正在计算价格...', ta: 'விலையைக் கணக்கிடுகிறது...' })}</p> : <>
             <dl className="grid gap-1">{priced ? row(t(S.price), `${rm(sen(c.period))} ${perText(c.period)}`, !pays) : plan === 'free' && row(t(S.price), 'RM 0', true)}
-              {online && Object.entries(c.addons).map(([k, n]) => online.addons[k] && <div key={k}>{row(`${t(EXTRA[k]?.(online.addons[k].unit) ?? { en: k, ms: k })} × ${n}`, rm(online.addons[k][c.period] * n))}</div>)}
+              {online && Object.entries(c.addons).map(([k, n]) => extras.some(([x]) => x === k) && <div key={k}>{row(`${t(EXTRA[k]?.(online.addons[k].unit) ?? { en: k, ms: k })} × ${n}`, rm(online.addons[k][c.period] * n))}</div>)}
               {q && row(t(S.due), rm(q.amount_sen), true)}</dl>
             {q && <p className="text-sm">{why(q)}</p>}
             {priced && !pays && <p className="text-sm text-muted">{t(P.indicative)}</p>}

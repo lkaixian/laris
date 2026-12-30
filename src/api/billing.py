@@ -133,7 +133,7 @@ def _bill(c, tid, want: dict, q: dict) -> dict:
 def _licence(c, tid, mail: str, plan: str, addons: dict, end: datetime) -> tuple[str, int]:
     """Sign this business a licence until `end` and put it in place: (licence id, seats)."""
     org = c.execute("select coalesce(display_name, name) n from tenants where id=%s", (tid,)).fetchone()["n"]
-    seats, lid = lic.PLANS[plan]["seats"] + addons.get("seats", 0), str(uuid4())
+    seats, lid = lic.key_seats(plan, addons.get("seats", 0)), str(uuid4())
     token = lic.sign(private_key(), mail, plan, seats, 0, org[:200], lid=lid, expires_at=int(end.timestamp()))
     c.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s, license_expires_at=%s, license_activated_at=now() where id=%s""",
               (token, lid, mail, plan, seats, end, tid))
@@ -231,7 +231,7 @@ def _want(body: Want) -> dict:
     offered = lic.addon_prices()
     if any(k not in offered or not 0 <= n <= lic.ADDON_MAX for k, n in body.addons.items()):
         raise ApiError(422, "bad_addon", f"Choose add-ons from the list, up to {lic.ADDON_MAX} of each.")
-    return {"plan": body.plan, "period": body.period, "addons": {k: n for k, n in body.addons.items() if n}}
+    return {"plan": body.plan, "period": body.period, "addons": {k: n for k, n in body.addons.items() if n and (k != "seats" or lic.PLANS[body.plan]["seats"] is not None)}}  # nobody pays for seats on a plan without a limit
 
 
 def _ready(ctx: Ctx) -> None:
@@ -252,8 +252,8 @@ def _q_out(q: dict) -> dict:
 
 def _fits(ctx: Ctx, want: dict) -> None:
     used = ctx.conn.execute("select count(*) n from users where tenant_id=%s and active", (ctx.tenant_id,)).fetchone()["n"]
-    seats = lic.PLANS[want["plan"]]["seats"] + want["addons"].get("seats", 0)
-    if used > seats:
+    seats = lic.key_seats(want["plan"], want["addons"].get("seats", 0))
+    if used > seats and lic.PLANS[want["plan"]]["seats"] is not None:
         raise ApiError(409, "too_many_users", f"That plan covers {seats} users but {used} accounts are active. Deactivate some, add seats or choose a larger plan.")
 
 

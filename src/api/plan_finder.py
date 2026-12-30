@@ -16,7 +16,7 @@ ORDER = ["free", "starter", "standard", "pro", "custom"]
 
 def recommend(people: int, quotes: int) -> str:
     """The smallest plan that fits: seats, and the Free plan's quotes a month. Every plan has every feature, so what they need or earn changes nothing."""
-    return next((k for k in ORDER[:-1] if people <= lic.PLANS[k]["seats"] and quotes <= (lic.PLANS[k]["quotes_month"] or quotes)), "custom")
+    return next((k for k in ORDER[:-1] if people <= (lic.PLANS[k]["seats"] or people) and quotes <= (lic.PLANS[k]["quotes_month"] or quotes)), "custom")
 
 
 class Answers(BaseModel, extra="forbid"):

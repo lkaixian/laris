@@ -15,7 +15,7 @@ interface Row {
   id: string; org: string; email: string | null; seats_used: number; status: 'none' | 'active' | 'expiring' | 'expired' | 'invalid' | 'revoked'
   plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null; custom?: Custom | null; sent_plan?: { name: string; own_server: boolean } | null
 }
-const PAID = { starter: ['Lite', 3], standard: ['Standard', 10], pro: ['Pro', 25], enterprise: ['Enterprise', 100], custom: ['Custom', 10] } as const
+const PAID = { starter: ['Lite', 3], standard: ['Standard', 15], pro: ['Pro', 1000], enterprise: ['Enterprise', 100], custom: ['Custom', 10] } as const
 const STATUS: Record<Row['status'], Text> = {
   none: { en: 'No licence', ms: 'Tiada lesen', zh: '无许可证' }, active: { en: 'Active', ms: 'Aktif', zh: '有效' },
   expiring: { en: 'Ending soon', ms: 'Hampir tamat', zh: '即将到期' }, expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期' },
@@ -92,7 +92,7 @@ function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: st
       </div>
       <p className="break-all text-sm text-muted">{r.email ?? t({ en: 'No verified email', ms: 'Tiada e-mel disahkan', zh: '无已验证邮箱' })}</p>
       <p className="mt-1 text-sm">
-        {r.plan && <>{planName(r.plan, r.custom)} · {t({ en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
+        {r.plan && <>{planName(r.plan, r.custom)} · {t(r.seats === null ? { en: `${r.seats_used} seats used, no limit`, ms: `${r.seats_used} tempat digunakan, tiada had`, zh: `已用 ${r.seats_used} 席位，不限` } : { en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
           {!r.expires_at && <> · {t({ en: 'no end date', ms: 'tiada tarikh tamat', zh: '永久有效' })}</>}
           {r.expires_at && <> · {t({ en: 'until', ms: 'hingga', zh: '有效期至' })} {new Date(r.expires_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</>}</>}
       </p>

@@ -296,8 +296,8 @@ def report_mail(brand: str, start, end, lang: str | None = None) -> tuple[str, s
     return _mail(say("s"), say("t"), say("p"), [("p", say("a")), *([("button", say("go"), f"{b}/#/performance")] if b else []), ("note", say("n"))], say("f"), brand=brand, lang=lang)
 
 
-def licence_asked_mail(name: str, plan: str, seats: int, rid, lang: str | None = None) -> tuple[str, str, str]:
-    lang, say = words("licence_asked", lang, name=name, plan=plan, seats=seats, rid=rid)
+def licence_asked_mail(name: str, plan: str, seats: int | None, rid, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("licence_asked", lang, name=name, plan=plan, rid=rid, seats=W["licence_asked"][lang if lang in W["licence_asked"] else LANG.get()]["n1"].format(seats=seats) if seats else "")
     return _mail(say("s"), say("t"), say("a"), [("p", say("hi")), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
 
 
@@ -323,9 +323,9 @@ def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[s
                  "You got this email because you joined the opportunity board in LARIS and chose this category.")
 
 
-def license_mail(plan: str, seats: int, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
+def license_mail(plan: str, seats: int | None, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
-    b = base_url()
+    b, n = base_url(), f"{seats} seats" if seats else "no limit on people"
     if own_server:  # entered on the customer's own server, which needs the public key too
         from src import license as lic
         return _mail("Your LARIS Enterprise licence", "Your LARIS licence is ready", f"For your own server, {seats} seats.",
@@ -335,12 +335,12 @@ def license_mail(plan: str, seats: int, token: str, own_server: bool = False, cu
                       ("p", "2. When it runs, sign in there as the owner, open Licence and paste this licence key."), ("mono", token),
                       ("note", "Keep the licence key private: it works for one organisation.")],
                      "You got this email because a LARIS licence was issued for this address.")
-    blocks = [("p", f"Your LARIS licence ({plan}, {seats} seats) is ready."),
+    blocks = [("p", f"Your LARIS licence ({plan}, {n}) is ready."),
               ("p", "Sign in as the owner with this email address, open Licence and accept it, or paste this key.")]
     if b:
         blocks.append(("button", "Open the Licence page", f"{b}/#/licence"))
     blocks += [("mono", token), ("note", "Keep it private: it works for one organisation.")]
-    return _mail("Your LARIS licence key", "Your LARIS licence is ready", f"Your {plan} licence for {seats} seats is ready.", blocks,
+    return _mail("Your LARIS licence key", "Your LARIS licence is ready", f"Your {plan} licence ({n}) is ready.", blocks,
                  "You got this email because a LARIS licence was issued for this address.")
 
 

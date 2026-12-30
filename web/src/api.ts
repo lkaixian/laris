@@ -298,7 +298,7 @@ export interface License {
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
   halts_at?: string | null  // overdue: the day changes pause
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
-  offer?: { plan: string; name: string; seats: number; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
+  offer?: { plan: string; name: string; seats: number | null; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
 }
 const licence402 = (e: unknown) => { if (e instanceof ApiError && e.status === 402 && e.code === 'license_required') window.dispatchEvent(new Event('laris:license402')) }
 

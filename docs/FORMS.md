@@ -52,6 +52,7 @@ Making forms is for the owner. Answers need `manage_contacts`.
 | `PUT /api/forms/{id}` `{draft}` | the form; customers see no change |
 | `POST /api/forms/{id}/publish` | the draft becomes what customers see, and the form opens |
 | `POST /api/forms/{id}/open` `{open}` | takes answers or not; 409 `not_published` before the first publish |
+| `PUT /api/forms/{id}/rules` `{keep_days, day_max}` | how many days answers stay (1 to 3650) and how many may come in 24 hours; null: until deleted, and what the plan allows. Counts at once. 422 `over_plan`. A form also carries `plan_max` (null: no limit) |
 | `DELETE /api/forms/{id}` | the form with its answers and pictures |
 | `POST /api/forms/preview` `{draft}` | `{html}`: the public page drawn from a draft by the same code, for a sandboxed `srcdoc` frame. The parts carry `data-part="top"`, `data-part="contact"` or `data-part="<question id>"`. An unfinished draft is allowed. |
 | `GET /api/forms/{id}/answers?before=<iso>` | `{answers: [{id, at, enquiry_id, name, items: [{label, type, value, files}]}], more}`, newest first, 50 at a time; `value` is text, `files` a list of picture ids |
@@ -65,7 +66,7 @@ An answer keeps the words of the questions as they were when it was sent, so a l
 
 ## Against misuse
 
-As the enquiry form: a hidden box for robots, 30 answers an hour from one address (people in one shop share its Wi-Fi) and 100 a day for one business, a size limit before the body is read. Pictures are written again by the server (nothing else in the file survives), two answers with pictures at a time, never above 40 million pixels (12 for PNG and WebP), and are refused when the business's storage is full. The owner gets one alert when the day's 100 are used up.
+As the enquiry form: a hidden box for robots, 30 answers an hour from one address (people in one shop share its Wi-Fi) and a number in 24 hours for one business by its plan (Free 100, Lite 300, Standard 1,000, Pro 3,000, Enterprise and own servers no limit; `forms_day` in `src/license.py`), a size limit before the body is read. Pictures are written again by the server (nothing else in the file survives), two answers with pictures at a time, never above 40 million pixels (12 for PNG and WebP), and are refused when the business's storage is full. The owner gets one alert when the plan's number is used up.
 
 ## Not in version 1
 

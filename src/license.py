@@ -35,13 +35,14 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # Unused photo reads are saved, up to half of photos_month (src/ai_quota.py).
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "quotes_month": 20, "storage_mb": 100},
-         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "quotes_month": None, "storage_mb": 1024},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "quotes_month": None, "storage_mb": 3072},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 5000, "quotes_month": None, "storage_mb": 5120},
+# forms_day: answers to all Builder forms of a business in 24 hours (src/api/forms.py); an owner may set less for a form. None, and a custom licence: no limit.
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 5000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 20,000 photo reads are the owner's, the 30,000 messages are a placeholder until set.
-         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 20000, "quotes_month": None, "storage_mb": None}}
+         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 20000, "quotes_month": None, "storage_mb": None, "forms_day": None}}
 # A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
 # (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
 CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)

@@ -24,7 +24,7 @@ def _label(ua: str) -> str:
 PHONE = {"enquiry": "A customer is waiting for an answer.", "quote_accepted": "A customer accepted a quote.", "payment": "A payment was recorded.",
          "payment_claim": "A customer says they have paid. Check your account.",
          "mail_failed": "An email to a customer did not arrive.",
-         "form_busy": "Your forms have taken 100 answers in a day, the most allowed."}  # no names, no amounts
+         "form_busy": "Your forms have taken as many answers as your plan allows in a day."}  # no names, no amounts
 
 
 def recipients(c, tenant_id, event: str) -> list[dict]:
@@ -115,7 +115,7 @@ def notify(tenant_id, event: str, **info) -> None:
             elif event == "mail_failed":
                 payload = {"title": "An email did not arrive", "body": "Check the customer's address, then send it again.", "url": info.get("url") or "/#/", "tag": "mail"}
             elif event == "form_busy":
-                payload = {"title": "Your forms are full for today", "body": "They took 100 answers in a day, the most allowed. Look at them for junk.", "url": "/builder", "tag": "form"}
+                payload = {"title": "Your forms are full for today", "body": "They took as many answers as your plan allows in 24 hours.", "url": "/builder", "tag": "form"}
             else:
                 payload = {"title": "Payment received", "body": "", "url": "/#/receivables", "tag": "payment"}
         stores.thread(_deliver, tenant_id, subs, payload)

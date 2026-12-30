@@ -6,7 +6,7 @@ export type QType = typeof TYPES[number]
 export interface Question { id: string; type: QType; label: string; help: string; required: boolean; options?: string[] }
 export interface Draft { title: string; intro: string; thanks: string; button: string; lang: Lang; accent: string; show_logo: boolean; to_enquiry: boolean; questions: Question[] }
 export interface Summary { id: string; title: string; slug: string; url: string; open: boolean; published: boolean; changed: boolean; answers: number; updated_at: string }
-export interface Form extends Omit<Summary, 'title'> { embed: string; qr_svg: string; draft: Draft }
+export interface Form extends Omit<Summary, 'title'> { embed: string; qr_svg: string; draft: Draft; keep_days: number | null; day_max: number | null; plan_max: number | null }
 export interface Answer { id: string; at: string; enquiry_id: string | null; name: string | null; items: { label: string; type: QType; value: string; files?: string[] }[] }
 export const MOST = 40
 

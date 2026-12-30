@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS forms (
   published jsonb,                                               -- the only thing customers see
   published_at timestamptz,
   open boolean NOT NULL DEFAULT false,
+  keep_days int CHECK (keep_days BETWEEN 1 AND 3650),            -- answers older than this are deleted (src/scheduler.py); null: they stay until the owner deletes them
+  day_max int CHECK (day_max > 0),                               -- answers in 24 hours, below what the plan allows; null: what the plan allows
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -22,6 +24,7 @@ CREATE TABLE IF NOT EXISTS form_answers (
   at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS form_answers_newest_idx ON form_answers (form_id, at DESC);
+CREATE INDEX IF NOT EXISTS form_answers_tenant_idx ON form_answers (tenant_id, at);
 CREATE INDEX IF NOT EXISTS form_answers_enquiry_idx ON form_answers (enquiry_id);
 CREATE TABLE IF NOT EXISTS form_files (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

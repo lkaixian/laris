@@ -6,10 +6,10 @@ import type { Answer, Draft, Form } from './logic'
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
 const stamp = (hoursAgo = 0) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString()
-type Held = { draft: Draft; published?: string; open: boolean; updated_at: string; slug: string }
+type Held = { draft: Draft; published?: string; open: boolean; updated_at: string; slug: string; keep_days: number | null; day_max: number | null }
 
 const held: Record<string, Held> = {}
-function add(id: string, draft: Draft, live: boolean) { held[id] = { draft, published: live ? JSON.stringify(draft) : undefined, open: live, updated_at: stamp(5), slug: `sample-${id}` } }
+function add(id: string, draft: Draft, live: boolean) { held[id] = { draft, published: live ? JSON.stringify(draft) : undefined, open: live, updated_at: stamp(5), slug: `sample-${id}`, keep_days: null, day_max: null } }
 const base = { intro: '', thanks: '', button: '', lang: 'en' as const, accent: '#0b6b4a', show_logo: true, to_enquiry: true }
 const size = { ...question('size', [], 'What size?'), required: true }
 add('f1', { ...base, title: 'SAMPLE Banner order', intro: 'Tell us what you need.', questions: [size, question('choice', [size], 'Material?', ['Canvas', 'Vinyl']), question('photo', [], 'A picture of what you want')] }, true)
@@ -26,7 +26,7 @@ const summary = (id: string) => {
   const h = held[id], url = `${location.origin}/f/${h.slug}`
   return { id, slug: h.slug, url, open: h.open, published: !!h.published, changed: !!h.published && changed(h), answers: answers.filter(a => a.form === id).length, updated_at: h.updated_at }
 }
-const full = (id: string): Form => ({ ...summary(id), embed: `<iframe src="${summary(id).url}" style="width:100%;height:700px;border:0"></iframe>`, qr_svg: qr, draft: structuredClone(held[id].draft) })
+const full = (id: string): Form => ({ ...summary(id), embed: `<iframe src="${summary(id).url}" style="width:100%;height:700px;border:0"></iframe>`, qr_svg: qr, draft: structuredClone(held[id].draft), keep_days: held[id].keep_days, day_max: held[id].day_max, plan_max: 100 })
 
 function page(d: Draft) {
   const part = (id: string, inner: string) => `<section data-part="${id}">${inner}</section>`
@@ -62,7 +62,8 @@ export function mockForms(method: string, path: string, body: unknown): unknown 
   } else if (what === 'open') {
     if (!h.published) throw new ApiError(409, 'not_published', 'Publish the form first.')
     h.open = b.open
-  } else if (method === 'DELETE') { delete held[id]; return { ok: true } }
+  } else if (what === 'rules') Object.assign(h, body)
+  else if (method === 'DELETE') { delete held[id]; return { ok: true } }
   else if (method === 'PUT') { h.draft = structuredClone(b.draft); h.updated_at = stamp() }
   return full(id)
 }

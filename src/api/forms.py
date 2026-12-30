@@ -313,7 +313,7 @@ def _find(c, slug: str):
     """The open, published form at this address, leaving the connection narrowed to its business. None otherwise."""
     if not SLUG.fullmatch(slug):
         return None
-    f = c.execute("""select f.id, f.tenant_id, f.published, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo from forms f join tenants t on t.id = f.tenant_id
+    f = c.execute("""select f.id, f.tenant_id, f.published, f.day_max, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo from forms f join tenants t on t.id = f.tenant_id
                      where f.slug=%s and f.open and f.published is not null""", (slug,)).fetchone()
     if f:
         db.enter(c, f["tenant_id"])
@@ -359,6 +359,11 @@ def _picture(data: bytes) -> bytes | None:
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         pass
     return None
+
+
+def _plan_max(c, tid) -> int | None:
+    """Answers the plan allows in 24 hours, all forms together. None = no limit (an own server, Enterprise, a custom licence)."""
+    return (lic.limits(lic.status(c, tid)) or lic.PLANS["free"]).get("forms_day") if lic.configured() else None
 
 
 def _full(c, tid) -> bool:
@@ -466,8 +471,11 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
             return HTMLResponse(draw(d, f["business"], f["logo"], products, slug, got, errors), status_code=422)
         if not hit(f"form-ip:{ip}", 30, 3600):  # people in one shop share its Wi-Fi, and phones share their network's address
             return _wait()
-        if not hit(f"form-shop:{tid}", 100, 86400):
-            if hit(f"form-told:{tid}", 1, 86400):
+        today = c.execute("select count(*) as every, count(*) filter (where form_id=%s) as this from form_answers where tenant_id=%s and at > now() - interval '24 hours'", (f["id"], tid)).fetchone()
+        most = _plan_max(c, tid)
+        spent = most is not None and today["every"] >= most
+        if spent or (f["day_max"] and today["this"] >= f["day_max"]):
+            if spent and hit(f"form-told:{tid}", 1, 86400):
                 push.notify(tid, "form_busy")
             return _plain(f["business"], _say(d.lang, "busy"), 429)
         name, enquiry = None, None
@@ -508,7 +516,12 @@ class OpenIn(BaseModel, extra="forbid"):
     open: bool
 
 
-ROW = """select f.id, f.slug, f.draft, f.open, f.published is not null as published, f.draft is distinct from f.published as changed, f.updated_at,
+class RulesIn(BaseModel, extra="forbid"):
+    keep_days: int | None = Field(ge=1, le=3650)
+    day_max: int | None = Field(ge=1, le=1_000_000)
+
+
+ROW = """select f.id, f.slug, f.draft, f.open, f.published is not null as published, f.draft is distinct from f.published as changed, f.updated_at, f.keep_days, f.day_max,
          (select count(*) from form_answers a where a.form_id = f.id) as answers from forms f where f.tenant_id=%s """
 
 
@@ -526,7 +539,7 @@ def _mine(ctx: Ctx, fid: UUID) -> dict:
 def _one(ctx: Ctx, fid: UUID, request: Request, status: int = 200):
     f = _mine(ctx, fid)
     url = _url(request, f["slug"])
-    return reply(ctx, {**f, "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
+    return reply(ctx, {**f, "plan_max": _plan_max(ctx.conn, ctx.tenant_id), "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
 
 
 @r.get("/api/forms")
@@ -587,6 +600,18 @@ def set_open(fid: UUID, body: OpenIn, request: Request, ctx: Ctx = Depends(write
         raise ApiError(409, "not_published", "Publish the form first.")
     ctx.conn.execute("update forms set open=%s, updated_at=now() where id=%s and tenant_id=%s", (body.open, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, f"form {'opened' if body.open else 'closed'}")
+    return _one(ctx, fid, request)
+
+
+@r.put("/api/forms/{fid}/rules")
+def set_rules(fid: UUID, body: RulesIn, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """How long answers stay and how many a day may come. They count at once, without publishing."""
+    require_owner(ctx)
+    old, most = _mine(ctx, fid), _plan_max(ctx.conn, ctx.tenant_id)
+    if body.day_max and most is not None and body.day_max > most:
+        raise ApiError(422, "over_plan", f"Your plan allows {most} answers a day. Choose a smaller number.")
+    ctx.conn.execute("update forms set keep_days=%s, day_max=%s where id=%s and tenant_id=%s", (body.keep_days, body.day_max, fid, ctx.tenant_id))
+    audit(ctx, "forms", fid, "form rules changed", {k: old[k] for k in ("keep_days", "day_max")}, body.model_dump())
     return _one(ctx, fid, request)
 
 

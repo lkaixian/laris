@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
+from src import db, license as lic, scheduler
 from src.api import deps, forms
 from support.fixtures import env, pg_url  # noqa: F401
 from test_rfq import other_tenant
@@ -136,7 +137,7 @@ def test_a_plain_form_full_storage_limits_and_delete(env, monkeypatch):
     assert 'data-part="contact"' not in page and "Red mug (S, L)" in page and "12.34" not in page and "Hantar" in page
     one = {"q_only": "ya", "q_prod": "Red mug (S, L)"}
     assert send(e, f, one).status_code == 422 and send(e, f, {**one, "q_prod": "Gold mug"}, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))]).status_code == 422
-    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}))
+    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}, limits=lic.limits, PLANS=lic.PLANS))
     monkeypatch.setattr(forms.storage, "limit", lambda s: 10)
     forms.storage._SEEN.clear()
     r = send(e, f, one, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))])
@@ -196,14 +197,36 @@ def test_the_title_and_introduction_may_not_ask_for_a_secret_either(env):
         assert r.status_code == 422 and r.json()["error"]["code"] == "asks_secret", part
 
 
-def test_one_home_counts_once_and_the_owner_hears_that_the_day_is_full(env, monkeypatch):
-    e, told = env, []
+def test_one_home_counts_once():
     at = lambda ip: forms._from(SimpleNamespace(headers={}, client=SimpleNamespace(host=ip)))  # noqa: E731
     assert at("2001:db8:1:2::5") == at("2001:db8:1:2:ffff::9") != at("2001:db8:1:3::5") and at("203.0.113.7") == "203.0.113.7"
+
+
+def test_the_owner_sets_the_day_and_how_long_answers_stay_and_the_plan_is_the_most(env, monkeypatch):
+    e, told, plan = env, [], {"plan": "free"}
+    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: plan, limits=lic.limits, PLANS=lic.PLANS))
     monkeypatch.setattr(forms.push, "notify", lambda tid, event, **k: told.append(event))
-    f = make(e, to_enquiry=False, questions=[q("only", "short")])
-    deps.HITS.clear()
-    tid = e.sql("select tenant_id from forms")[0]["tenant_id"]
-    for _ in range(100):
-        deps.hit(f"form-shop:{tid}", 100, 86400)
-    assert [e.c.post(f"/api/public/form/{f['slug']}", data={"q_only": "x"}).status_code for _ in range(3)] == [429] * 3 and told == ["form_busy"]
+    assert [lic.PLANS[p]["forms_day"] for p in ("free", "starter", "standard", "pro", "enterprise")] == [100, 300, 1000, 3000, None]
+    f, other = (make(e, to_enquiry=False, questions=[q("only", "short")]) for _ in range(2))
+    rules = lambda who=e.O, **k: e.c.put(f"/api/forms/{f['id']}/rules", json={"keep_days": None, "day_max": None, **k}, headers=who)  # noqa: E731
+    post = lambda x: send(e, x, {"q_only": "x"}).status_code  # noqa: E731
+    assert (f["plan_max"], f["day_max"], f["keep_days"]) == (100, None, None) and rules(e.S).status_code == 403
+    assert rules(day_max=101).json()["error"]["code"] == "over_plan" and rules(keep_days=0).status_code == 422 and rules(keep_days=3651).status_code == 422
+    got = rules(day_max=2, keep_days=30).json()
+    assert (got["day_max"], got["keep_days"], got["changed"]) == (2, 30, False), "it counts without publishing"
+    assert [post(f), post(f), post(f), post(other)] == [200, 200, 429, 200] and not told, "a form's own limit stops that form only"
+    fill = lambda n: e.sql("insert into form_answers(tenant_id, form_id, answers) select tenant_id, id, '[]' from forms, generate_series(1, %s) where id=%s", (n, other["id"]))  # noqa: E731
+    fill(97)
+    assert [post(other), e.c.post(f"/api/public/form/{other['slug']}", data={"q_only": "x"}).status_code] == [429, 429] and told == ["form_busy"], "100 for the whole business"
+    plan["plan"] = "starter"
+    assert post(other) == 200
+    fill(300)
+    assert post(other) == 429
+    plan["plan"] = "enterprise"
+    assert post(other) == 200
+    # 31 days later: gone from the form that keeps them 30 days, still there on the other
+    e.sql("update form_answers set at = now() - interval '31 days'")
+    kept = count(e, "form_answers") - 2
+    with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+        scheduler.purge_stale(c)
+    assert count(e, "form_answers") == kept

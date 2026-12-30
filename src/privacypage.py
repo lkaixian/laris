@@ -83,7 +83,7 @@ def privacy(host: str, lang: str = "en") -> str:
         ("Artificial intelligence", """<p>LARIS uses AI to read incoming messages, voice notes, photos and documents, to suggest which catalogue items or services you mean, and to draft replies. AI never sets a price and never sends a quote on its own: prices come from the business's rules, and an owner or authorised staff member reviews and approves quotes before they are sent. Content sent to an AI provider is used to produce the answer for that request. LARIS does not keep voice recordings, only the text. We do not use customers' messages to train models. ILMU states that it does not keep request content or train on it; other providers handle data under their own terms. Tell the business if you would prefer to deal with a person.</p>"""),
         ("How long we keep data", """<table><tr><th>Data</th><th>Kept for</th></tr>
 <tr><td>Chat message text and transcripts</td><td>Blanked automatically after 180 days.</td></tr>
-<tr><td>Answers and pictures people send through a business's own form</td><td>Until the business deletes them, or the form. Ask the business to see, correct or delete yours.</td></tr>
+<tr><td>Answers and pictures people send through a business's own form</td><td>As long as the business chose for that form, or until it deletes them. Ask the business to see, correct or delete yours.</td></tr>
 <tr><td>Supplier reply text, and names and numbers on past appointments</td><td>180 days</td></tr>
 <tr><td>Catalogue photos</td><td>90 days (the catalogue entry stays)</td></tr>
 <tr><td>Sign-ups that were never verified</td><td>7 days</td></tr>

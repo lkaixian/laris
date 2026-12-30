@@ -143,7 +143,9 @@ def no_owner_email(ctx):
 
 def privacy_dpo_missing(ctx):
     if not ctx.conn.execute("select 1 from tenant_privacy where tenant_id=%s and dpo_name <> '' and (dpo_email <> '' or dpo_phone <> '')", (ctx.tenant_id,)).fetchone():
-        return _item("warn", "privacy_dpo_missing", "No data protection officer contact is recorded (the amended PDPA asks for one).", "Owner: add the officer's name and email or phone under Settings, Privacy.")
+        new = ctx.conn.execute("select min(email_verified_at) > now() - interval '7 days' as new from users where tenant_id=%s and role='owner'", (ctx.tenant_id,)).fetchone()["new"]
+        return _item("info" if new else "warn", "privacy_dpo_missing",  # not the first thing a new shop reads: on Home after a week
+                     "No data protection officer contact is recorded (the amended PDPA asks for one).", "Owner: add the officer's name and email or phone under Settings, Privacy.")
 
 
 def breach_overdue(ctx):
@@ -206,7 +208,9 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     def add(key, fn):
         try:
-            out.append(_svc(key, fn()))
+            with ctx.conn.transaction():
+                state = fn()
+            out.append(_svc(key, state))
         except Exception as e:  # a broken probe shows as down, the type only is logged
             log.warning("service probe %s failed: %s", key, type(e).__name__)
             out.append(_svc(key, "down"))
@@ -266,7 +270,9 @@ def report(ctx, live: bool = False, force: bool = False) -> dict:
     items = []
     for chk in CHECKS if runs_server(ctx) else [c for c in CHECKS if c in SHOP]:
         try:
-            if it := chk(ctx):
+            with ctx.conn.transaction():  # a database error in one must not end the others
+                it = chk(ctx)
+            if it:
                 items.append(it)
         except Exception as e:  # one broken check yields no item; the type only, the text could carry a URL or a secret
             log.warning("health check %s failed: %s", chk.__name__, type(e).__name__)

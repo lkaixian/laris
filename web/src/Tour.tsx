@@ -199,7 +199,7 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
   else if (r) pos = { width: W, left: Math.min(Math.max(8, r.x), innerWidth - W - 8),
     top: Math.max(8, Math.min(innerHeight - ch - 8, r.y + r.h + 12 + ch < innerHeight ? r.y + r.h + 12 : r.y - ch - 12 > 8 ? r.y - ch - 12 : innerHeight)) }  // never off screen
   const dim = 'tour-fade tour-glide fixed z-[80] bg-bg/70 backdrop-blur-[6px]'
-  const hint = (k: string) => <span aria-hidden="true" className="ml-1 text-xs">({k})</span>
+  const hint = (k: string) => <span aria-hidden="true" className="ml-1 text-xs [@media(pointer:coarse)]:hidden">({k})</span>
 
   return (
     <>
@@ -232,7 +232,7 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
           {!step.bot && <button type="button" className="btn btn-primary" aria-keyshortcuts="n" onClick={next}>{idx + 1 === total ? t({ en: 'Finish', ms: 'Selesai', zh: '完成', ta: 'முடி' }) : t({ en: 'Next', ms: 'Seterusnya', zh: '下一步', ta: 'அடுத்து' })}{hint('n')}</button>}
           <button type="button" className="link ml-auto min-h-11 px-2" aria-keyshortcuts="s" onClick={() => end('skipped')}>{t({ en: 'Skip tour', ms: 'Langkau lawatan', zh: '跳过导览', ta: 'சுற்றுப்பயணத்தைத் தவிர்' })}{hint('s')}</button>
         </div>
-        <p className="mt-2 text-xs text-muted">{t({ en: 'Keys: n next, p back, s skip, e or Esc close.', ms: 'Kekunci: n seterusnya, p kembali, s langkau, e atau Esc tutup.', zh: '按键：n 下一步，p 上一步，s 跳过，e 或 Esc 关闭。', ta: 'விசைகள்: n அடுத்து, p பின்செல், s தவிர், e அல்லது Esc மூடு.' })}</p>
+        <p className="mt-2 text-xs text-muted [@media(pointer:coarse)]:hidden">{t({ en: 'Keys: n next, p back, s skip, e or Esc close.', ms: 'Kekunci: n seterusnya, p kembali, s langkau, e atau Esc tutup.', zh: '按键：n 下一步，p 上一步，s 跳过，e 或 Esc 关闭。', ta: 'விசைகள்: n அடுத்து, p பின்செல், s தவிர், e அல்லது Esc மூடு.' })}</p>
       </div>
     </>
   )

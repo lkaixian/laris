@@ -120,3 +120,9 @@ def test_on_our_service_a_shop_owner_sees_only_what_a_shop_can_fix(env, monkeypa
     assert not codes(env) & server and "privacy_dpo_missing" in codes(env)
     env.sql("update users set email='admin@example.test', email_verified_at=now() where role='owner'")
     assert "secret_key_unset" in codes(env)
+
+
+def test_a_database_error_in_one_check_leaves_the_others(env, monkeypatch):
+    monkeypatch.setattr(health, "CHECKS", (lambda ctx: ctx.conn.execute("select no_such_column from tenants"), health.privacy_dpo_missing))
+    r = env.c.get("/api/system/health", headers=env.O)
+    assert r.status_code == 200 and [i["code"] for i in r.json()["items"]] == ["privacy_dpo_missing"]

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { publicApi, setNotice, setPrefill, ApiError } from './api'
+import { login, publicApi, setNotice, setPrefill, ApiError } from './api'
 import { AuthPage } from './Login'
 import { NewPlace } from './Door'
 import { msg } from './ui'
@@ -228,7 +228,7 @@ function Avail({ state }: { state: 'idle' | 'checking' | 'ok' }) {
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 const isFree = async (name: string) => (await publicApi<{ available: boolean }>('POST', '/signup/check', { name })).available
 
-export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
+export function Register({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void }) {
   useLang()
   const [freeFull, setFreeFull] = useState(false)  // said before anyone makes an account (src/slots.py)
   useEffect(() => { publicApi<{ plans: { key: string; slots?: { left: number } }[] }>('GET', '/license/plans').then(r => setFreeFull(r.plans.some(p => p.key === 'free' && p.slots?.left === 0)), () => undefined) }, [])
@@ -297,8 +297,10 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     inflight.current = true; setBusy(true); setCodeErr('')
     try {
       const r = await publicApi<{ address?: string; recovery_code?: string }>('POST', '/signup/verify', { email: pending, code: c })
+      if (r.address && r.recovery_code) { toast(t(S.verified)); savePending(null); setPlace({ address: r.address, code: r.recovery_code }); return }
+      // The password typed two steps ago is still in this page: straight in. After a reload it is gone, and the sign-in page asks.
+      if (f.password && await login(pending, f.password).then(() => true, () => false)) { savePending(null); onDone(); return }
       toast(t(S.verified))
-      if (r.address && r.recovery_code) { savePending(null); setPlace({ address: r.address, code: r.recovery_code }); return }
       goSignIn(pending, t(S.ready))
     } catch (x) {
       setCodeErr(x instanceof ApiError && x.status === 400 ? t(S.badCode) : msg(x)); setCode('')

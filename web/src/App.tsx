@@ -799,12 +799,13 @@ function AppShell() {
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
-    if (route === 'register') return <Register dark={dark} setDark={setDark} />
+    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }
+    if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
     if (route === 'recover') return <Recover dark={dark} setDark={setDark} />
     if (route === 'installer') keepCode(codeIn(hash))  // registering, or a link in an email, leads away from here and back
-    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { const held = keptCode(); if (route === 'login') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }} />
+    return <Login dark={dark} setDark={setDark} demo={demo} onDone={onDone} />
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (me && (setUp || me.two_step_needed)) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><TwoStepNeeded org={orgName} onDone={() => { setSetUp(false); setTries(t => t + 1) }} /></Suspense></Frame></OrgCtx>

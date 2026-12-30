@@ -46,7 +46,7 @@ const SH = {
   fold: { en: 'Fold {0}', ms: 'Lipat {0}', zh: '收起{0}', ta: '{0} ஐ மூடு' },
   unfold: { en: 'Show {0}', ms: 'Tunjuk {0}', zh: '展开{0}', ta: '{0} ஐக் காட்டு' },
 } satisfies Record<string, Text>
-export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' }
+export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale'; href?: string }
 // Grouped by what an owner is looking for: today's work, selling, money, buying, then settings; rarely used pages are under Advanced.
 // A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved.
 export const NAV: { label: string; items: NavItem[] }[] = [
@@ -67,6 +67,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'contacts', label: 'Address book', icon: 'contacts' },
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
     { key: 'online-shop', label: 'Online shop', icon: 'camera' },
+    { key: 'forms', label: 'Forms', icon: 'tracker', href: '/builder' },  // LARIS Builder, a page of its own
     { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
   ] },
   { label: 'Money', items: [
@@ -175,7 +176,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
             <ul aria-labelledby={`${idp}-${g.label}`} className="-m-1 grid min-h-0 gap-0.5 overflow-hidden p-1">
               {g.items.map(i => (
                 <li key={i.key} className="group relative" onMouseEnter={e => show(i.key, e.currentTarget)} onMouseLeave={() => setTip(null)} onFocus={e => show(i.key, e.currentTarget)} onBlur={() => setTip(null)}>
-                  <a className={`sidelink ${collapsed ? 'justify-center px-0' : help && (hasGuide(i.key) || articleForNav(i.key)) ? 'pr-10' : ''}`} href={`#/${i.key}`} aria-describedby={collapsed ? (tip?.key === i.key ? `${idp}-tip` : undefined) : NAV_HINTS[i.key] ? `${idp}-d-${i.key}` : undefined} aria-current={here === i.key ? 'page' : undefined} title={collapsed ? txOr(`nav.${i.key}`, i.label) : undefined} onClick={() => onNavigate?.(`#/${i.key}`)}>
+                  <a className={`sidelink ${collapsed ? 'justify-center px-0' : help && (hasGuide(i.key) || articleForNav(i.key)) ? 'pr-10' : ''}`} href={i.href ?? `#/${i.key}`} target={i.href ? '_blank' : undefined} rel={i.href ? 'noopener' : undefined} aria-describedby={collapsed ? (tip?.key === i.key ? `${idp}-tip` : undefined) : NAV_HINTS[i.key] ? `${idp}-d-${i.key}` : undefined} aria-current={here === i.key ? 'page' : undefined} title={collapsed ? txOr(`nav.${i.key}`, i.label) : undefined} onClick={() => onNavigate?.(`#/${i.key}`)}>
                     <Icon name={i.icon} />
                     <span className={collapsed ? 'sr-only' : ''}>{txOr(`nav.${i.key}`, i.label)}</span>
                     {i.badge && counts[i.badge] > 0 && (collapsed

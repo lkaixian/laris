@@ -1,0 +1,67 @@
+/* LARIS Builder. Tokens from theme.css; flat and roomy. In a layer, so the utility classes still win. */
+@layer components {
+  body { background-image: none; background-color: var(--bg); }
+  .b-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-height: 3.5rem; padding: .5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--hairline); }
+  .b-name { flex: 1 1 10rem; min-width: 0; }
+  .b-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .b-banner:empty { display: none; }
+  .b-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.5rem; width: 100%; max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
+  .b-narrow { max-width: 48rem; }
+  .b-list { border: 1px solid var(--hairline); border-radius: var(--radius-card); background: var(--surface); }
+  .b-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1.25rem; }
+  .b-list > li + li { border-top: 1px solid var(--hairline); }
+  .b-list > li.b-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .b-answer dl { display: grid; gap: .75rem; }
+  .b-pic { width: 6rem; height: 6rem; border: 1px solid var(--line); border-radius: var(--radius-ui); overflow: hidden; }
+  .b-pic img { width: 100%; height: 100%; object-fit: cover; }
+
+  .b-editor { display: flex; flex-direction: column; height: 100dvh; }
+  .b-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 19rem minmax(0, 1fr) 21rem; grid-template-rows: minmax(0, 1fr); }
+  .b-pane { display: flex; flex-direction: column; gap: 1rem; min-width: 0; overflow-y: auto; padding: 1.25rem; background: var(--surface); }
+  .b-pane > * { flex: none; }
+  .b-pane:first-child { gap: .5rem; border-right: 1px solid var(--hairline); }
+  .b-pane:last-child { border-left: 1px solid var(--hairline); }
+  .b-h { font-size: .875rem; font-weight: 700; }
+  .b-add { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .b-add .btn { padding: .25rem .5rem; font-weight: 500; line-height: 1.2; }
+  .b-item { display: grid; width: 100%; min-width: 0; min-height: 44px; align-content: center; padding: .35rem .6rem; border-radius: var(--radius-ui); text-align: left; }
+  .b-item:hover { background: var(--tint); }
+  .b-item[aria-current] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+  .b-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .b-questions li { display: flex; align-items: center; min-width: 0; border-top: 2px solid transparent; cursor: grab; }
+  .b-questions li[data-over] { border-top-color: var(--accent); }
+  .b-move { display: grid; flex: none; place-items: center; width: var(--control-h); height: var(--control-h); border-radius: var(--radius-ui); }
+  .b-move:hover { background: var(--tint); }
+  .b-move[aria-disabled] { opacity: .35; }
+
+  .b-view { display: flex; flex-direction: column; gap: .75rem; min-width: 0; padding: 1rem; }
+  .b-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; justify-content: center; }
+  .b-stage iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; box-shadow: 0 0 0 1px var(--hairline); }
+
+  .b-tabs { display: none; background: var(--surface); border-bottom: 1px solid var(--hairline); }
+  .b-tabs button { flex: 1; min-height: 48px; border-bottom: 3px solid transparent; font-weight: 500; }
+  .b-tabs button[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
+
+  .b-dialog { margin: auto; width: calc(100% - 2rem); max-width: 28rem; max-height: calc(100% - 2rem); overflow-y: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-tile); background: var(--surface); color: var(--ink); }
+  .b-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .b-dialog::backdrop, .b-signin::backdrop { background: rgb(18 20 23 / .5); }
+  .b-big { max-width: 60rem; }
+  .b-big img { max-width: 100%; max-height: 75dvh; margin: auto; }
+  .b-signin { margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 1rem; background: var(--bg); color: var(--ink); }
+  .b-signin > div { display: grid; gap: 1rem; max-width: 28rem; margin: 15vh auto 0; }
+}
+
+/* [data-theme]: theme.css sets the small height on :root[data-theme="light"], which a plain :root does not outrank */
+@media (max-width: 1023px), (pointer: coarse) { :root[data-theme] { --control-h: 44px; --control-h-sm: 44px; } }
+@media (max-width: 1023px) {
+  .b-tabs { display: flex; }
+  .b-cols { grid-template-columns: minmax(0, 1fr); }
+  .b-cols > [data-shown="false"] { display: none; }
+  .b-pane, .b-pane:first-child, .b-pane:last-child { border: 0; }
+  .seg-btn { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .b-wide { display: none; }
+  .b-actions { width: 100%; }
+  .b-actions .btn { flex: 1; padding: 0 .5rem; }
+}

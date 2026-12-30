@@ -1,0 +1,68 @@
+// Sample data for `npm run dev:mock` (and practice mode). The preview here is a small stand-in for the server's page.
+import { ApiError } from '../api'
+import { hasOptions, question, unfinished } from './logic'
+import type { Answer, Draft, Form } from './logic'
+
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
+const stamp = (hoursAgo = 0) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString()
+type Held = { draft: Draft; published?: string; open: boolean; updated_at: string; slug: string }
+
+const held: Record<string, Held> = {}
+function add(id: string, draft: Draft, live: boolean) { held[id] = { draft, published: live ? JSON.stringify(draft) : undefined, open: live, updated_at: stamp(5), slug: `sample-${id}` } }
+const base = { intro: '', thanks: '', button: '', lang: 'en' as const, accent: '#0b6b4a', show_logo: true, to_enquiry: true }
+const size = { ...question('size', [], 'What size?'), required: true }
+add('f1', { ...base, title: 'SAMPLE Banner order', intro: 'Tell us what you need.', questions: [size, question('choice', [size], 'Material?', ['Canvas', 'Vinyl']), question('photo', [], 'A picture of what you want')] }, true)
+add('f2', { ...base, title: 'SAMPLE Feedback', to_enquiry: false, questions: [question('long', [], 'What can we do better?')] }, false)
+
+const PICTURE = '../../../brand/laris-mark.png'  // /api/forms/files/<this> is a picture that the mock dev server does have
+let answers: (Answer & { form: string })[] = [
+  { form: 'f1', id: 'a1', at: stamp(2), enquiry_id: 'form-1', name: 'SAMPLE Aina', items: [{ label: 'What size?', type: 'size', value: '3 x 1 m' }, { label: 'Material?', type: 'choice', value: 'Vinyl' }, { label: 'A picture of what you want', type: 'photo', value: '', files: [PICTURE] }] },
+  { form: 'f1', id: 'a2', at: stamp(30), enquiry_id: 'form-2', name: 'SAMPLE Kumar', items: [{ label: 'What size?', type: 'size', value: '6 x 4 ft' }, { label: 'Material?', type: 'choice', value: '' }] },
+]
+
+const changed = (h: Held) => h.published !== JSON.stringify(h.draft)
+const summary = (id: string) => {
+  const h = held[id], url = `${location.origin}/f/${h.slug}`
+  return { id, slug: h.slug, url, open: h.open, published: !!h.published, changed: !!h.published && changed(h), answers: answers.filter(a => a.form === id).length, updated_at: h.updated_at }
+}
+const full = (id: string): Form => ({ ...summary(id), embed: `<iframe src="${summary(id).url}" style="width:100%;height:700px;border:0"></iframe>`, qr_svg: qr, draft: structuredClone(held[id].draft) })
+
+function page(d: Draft) {
+  const part = (id: string, inner: string) => `<section data-part="${id}">${inner}</section>`
+  const field = (label: string) => `<label>${label}<input></label>`
+  return `<!doctype html><html lang="${d.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:36rem;padding:1.5rem}section{margin:0 0 1.5rem}label,input,textarea,select{display:block;font:inherit}input:not([type]),textarea,select{width:100%;box-sizing:border-box;padding:.5rem}label>input[type=radio],label>input[type=checkbox]{display:inline}button{font:inherit;padding:.6rem 1.2rem;border:0;color:#fff;background:${d.accent}}</style></head><body><form>`
+    + part('top', `<h1>${esc(d.title)}</h1><p>${esc(d.intro)}</p>`)
+    + (d.to_enquiry ? part('contact', field('Name') + field('Phone') + field('Email')) : '')
+    + d.questions.map(q => part(q.id, `<p><b>${esc(q.label)}</b>${q.required ? ' *' : ''}<br>${esc(q.help)}</p>`
+      + (hasOptions(q.type) ? (q.options ?? []).map(o => `<label><input type="${q.type === 'choice' ? 'radio' : 'checkbox'}" name="${q.id}"> ${esc(o)}</label>`).join('')
+        : q.type === 'long' ? '<textarea></textarea>' : `<input ${q.type === 'date' ? 'type="date"' : q.type === 'photo' ? 'type="file"' : ''}>`))).join('')
+    + `<button>${esc(d.button || 'Send')}</button></form></body></html>`
+}
+
+let seq = 2
+export function mockForms(method: string, path: string, body: unknown): unknown {
+  const [p, q = ''] = path.split('?')
+  const b = body as { draft: Draft; open: boolean }
+  if (p.startsWith('/inbox/')) return { doc_id: 'd1' }
+  if (p === '/forms/preview') return { html: page(b.draft) }
+  if (p === '/forms' && method === 'GET') return { forms: Object.keys(held).map(id => ({ ...summary(id), title: held[id].draft.title })) }
+  if (p === '/forms') { const id = `f${++seq}`; add(id, b.draft, false); return full(id) }
+  const gone = /^\/forms\/answers\/(.+)$/.exec(p)
+  if (gone) { answers = answers.filter(a => a.id !== gone[1]); return { ok: true } }
+  const [, id, what] = /^\/forms\/([^/]+)(?:\/(.+))?$/.exec(p) ?? []
+  const h = held[id]
+  if (!h) throw new ApiError(404, 'not_found', 'Form not found.')
+  if (what === 'answers') { const before = new URLSearchParams(q).get('before'); return { answers: answers.filter(a => a.form === id && (!before || a.at < before)), more: false } }
+  if (what === 'answers.csv') return new Blob(['name\n' + answers.filter(a => a.form === id).map(a => a.name).join('\n')], { type: 'text/csv' })
+  if (what === 'publish') {
+    const bad = unfinished(h.draft)
+    if (bad) throw new ApiError(422, 'unfinished', `Question ${bad.id} is not finished.`)
+    h.published = JSON.stringify(h.draft); h.open = true
+  } else if (what === 'open') {
+    if (!h.published) throw new ApiError(409, 'not_published', 'Publish the form first.')
+    h.open = b.open
+  } else if (method === 'DELETE') { delete held[id]; return { ok: true } }
+  else if (method === 'PUT') { h.draft = structuredClone(b.draft); h.updated_at = stamp() }
+  return full(id)
+}

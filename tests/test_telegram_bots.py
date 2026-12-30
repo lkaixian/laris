@@ -599,7 +599,7 @@ def test_the_owner_tries_the_shops_own_bot_like_a_customer(tge):
     write("and one more thing", 4, reply_to_message={"message_id": 9, "text": "Hi"})
     write("hi", 5)  # to a person, not to the program
     assert count() == n and len(e.svc.sent) == sent
-    assert [x["body"] for x in e.sql(f"select body from messages where enquiry_id='{eid}' order by id")] == ["yes please", "and one more thing", "hi"]
+    assert [x["body"] for x in e.sql(f"select body from messages where enquiry_id='{eid}' order by created_at")] == ["yes please", "and one more thing", "hi"]
 
 
 def test_plain_words_from_a_linked_person_get_help_and_leave_no_enquiry(tge, monkeypatch):

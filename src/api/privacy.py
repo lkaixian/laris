@@ -190,8 +190,10 @@ def export_data(c, t, pid: UUID) -> dict:
         d["lines"] = [{k: v for k, v in x.items() if k != "document_id"} for x in lines if x["document_id"] == d["id"]]
     replies = c.execute("""select rr.message_text as text, rr.unit_price as price, rr.min_qty, rr.status, rr.created_at from rfq_replies rr
                            join rfq_sends s on s.id = rr.send_id where s.supplier_id=%s and rr.tenant_id=%s order by rr.created_at limit %s""", (pid, t, CAP)).fetchall()
-    return {"party": p, "enquiries": enq, "messages": msgs, "quotes": docs, "replies": replies,
-            "truncated": any(len(x) >= CAP for x in (enq, msgs, docs, replies))}
+    forms = c.execute("""select a.at, a.name, a.answers from form_answers a join enquiries e on e.id = a.enquiry_id
+                         where e.party_id=%s and a.tenant_id=%s order by a.at limit %s""", (pid, t, CAP)).fetchall()
+    return {"party": p, "enquiries": enq, "messages": msgs, "quotes": docs, "replies": replies, "form_answers": forms,
+            "truncated": any(len(x) >= CAP for x in (enq, msgs, docs, replies, forms))}
 
 
 @r.get("/parties/{pid}/export")

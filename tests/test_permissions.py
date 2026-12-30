@@ -58,6 +58,7 @@ OPEN = {
     ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"), ("POST", "/api/login/qr"), ("POST", "/api/app/qr"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
+    ("POST", "/api/public/form/{slug}"),  # a public Builder form, tests/test_forms.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
     ("POST", "/api/public/order/{token}/paid"),  # the customer's own link; a claim, never money: tests/test_payment_claims.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
@@ -128,6 +129,8 @@ REQ = {
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
+    ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
+    ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
     ("POST", "/api/inbox/{eid}/reply"): {"json": {"text": "Hi"}},

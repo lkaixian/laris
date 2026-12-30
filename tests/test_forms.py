@@ -1,0 +1,209 @@
+"""Builder forms (docs/FORMS.md): what customers see, what an answer may be, whose it is, and that nothing of it outlives its owner."""
+import io
+import re
+from types import SimpleNamespace
+
+from PIL import Image
+
+from src.api import deps, forms
+from support.fixtures import env, pg_url  # noqa: F401
+from test_rfq import other_tenant
+from test_roles import member, role
+
+
+def q(ident, kind, label="", **more):
+    return {"id": ident, "type": kind, "label": label or f"About {ident}", **more}
+
+
+EVERY = [q("q000", "short"), q("long", "long"), q("name", "choice", "Which size?", options=["A4", "<b>A3</b>"]), q("many", "choices", options=["Red", "Blue"]),
+         q("date", "date"), q("numb", "number", "=Copies"), q("size", "size"), q("prod", "product"), q("pics", "photo")]
+GOOD = {"q_q000": "hello", "q_long": "one\r\ntwo", "q_name": "<b>A3</b>", "q_many": ["Red", "Blue"], "q_date": "2027-01-31", "q_numb": "-2.5",
+        "q_size_w": "120", "q_size_h": "60", "q_size_u": "cm", "q_prod": "anything", "name": "Aina", "phone": "012-345 6789"}
+
+
+def jpeg() -> bytes:
+    out, exif = io.BytesIO(), Image.Exif()
+    exif[0x010E] = "SECRET-PLACE"
+    Image.new("RGB", (2400, 100), "red").save(out, "JPEG", exif=exif)
+    return out.getvalue()
+
+
+def make(e, publish=True, **draft):
+    r = e.c.post("/api/forms", json={"draft": {"title": "Banner order", "questions": EVERY, **draft}}, headers=e.O)
+    assert r.status_code == 201, r.text
+    f = r.json()
+    return e.c.post(f"/api/forms/{f['id']}/publish", headers=e.O).json() if publish else f
+
+
+def send(e, f, data, files=None):
+    deps.HITS.clear()
+    return e.c.post(f"/api/public/form/{f['slug']}", data=data, files=files or {"q_pics": ("", b"", "application/octet-stream")})
+
+
+def count(e, table):
+    return e.sql(f"select count(*) n from {table}")[0]["n"]
+
+
+def test_customers_see_only_what_is_published_and_only_the_owner_makes_it(env):
+    e = env
+    f = make(e, publish=False)
+    assert f["published"] is False and f["changed"] is True and f["url"].endswith(f"/f/{f['slug']}") and f["qr_svg"] and f["url"] in f["embed"]
+    assert e.c.get(f"/f/{f['slug']}").status_code == 404 and e.c.get("/f/nothing").status_code == 404
+    assert e.c.post(f"/api/forms/{f['id']}/open", json={"open": True}, headers=e.O).json()["error"]["code"] == "not_published"
+    for method, url, body in (("POST", "/api/forms", {"draft": {}}), ("PUT", f"/api/forms/{f['id']}", {"draft": {}}), ("POST", f"/api/forms/{f['id']}/publish", None),
+                              ("DELETE", f"/api/forms/{f['id']}", None), ("POST", "/api/forms/preview", {"draft": {}})):
+        assert e.c.request(method, url, json=body, headers=e.S).status_code == 403, url
+    assert e.c.get("/api/forms", headers=member(e, role(e, "Nothing", []))).status_code == 403
+    assert e.c.post(f"/api/forms/{f['id']}/publish", headers=e.O).json()["changed"] is False
+    page = e.c.get(f"/f/{f['slug']}")
+    assert page.status_code == 200 and "&lt;b&gt;A3&lt;/b&gt;" in page.text and "<b>A3</b>" not in page.text and "<script" not in page.text
+    assert "frame-ancestors *" in page.headers["content-security-policy"] and "x-frame-options" not in page.headers
+    assert f'action="/api/public/form/{f["slug"]}"' in page.text and f"ref=/f/{f['slug']}" in page.text and "uses what you fill in" in page.text and "menggunakan" in page.text
+    got = e.c.put(f"/api/forms/{f['id']}", json={"draft": {"title": "Changed", "accent": "#ffff00"}}, headers=e.O).json()
+    assert got["changed"] is True and "Banner order" in e.c.get(f"/f/{f['slug']}").text
+    assert e.c.get("/api/forms", headers=e.S).json()["forms"][0]["title"] == "Changed"
+    assert e.c.post(f"/api/forms/{f['id']}/open", json={"open": False}, headers=e.O).json()["open"] is False and e.c.get(f"/f/{f['slug']}").status_code == 404
+    # the preview draws an unfinished draft with the same code, and cannot send
+    seen = e.c.post("/api/forms/preview", json={"draft": {"accent": "#ffff00", "questions": [{"id": "abcd", "type": "choice"}]}}, headers=e.O).json()["html"]
+    assert all(x in seen for x in ('data-part="top"', 'data-part="contact"', 'data-part="abcd"', "Question 1", "<button disabled>", "color:#000000"))
+    assert "action=" not in seen
+    # publishing is strict and says which question
+    for bad in ({"id": "abcd", "type": "short"}, {"id": "abcd", "type": "choice", "label": "x"}, {"id": "abcd", "type": "choices", "label": "x", "options": [""]}):
+        e.c.put(f"/api/forms/{f['id']}", json={"draft": {"questions": [bad]}}, headers=e.O)
+        r = e.c.post(f"/api/forms/{f['id']}/publish", headers=e.O)
+        assert r.status_code == 422 and "Question 1" in r.json()["error"]["message"], r.text
+    for bad in ({"accent": "red"}, {"extra": 1}, {"questions": [q("abcd", "short"), q("abcd", "short")]}, {"questions": [q("abcd", "choice", options=["a", "a"])]}):
+        assert e.c.post("/api/forms", json={"draft": bad}, headers=e.O).status_code == 422, bad
+
+
+def test_a_form_may_not_ask_for_a_secret(env):
+    ask = ["Your password", "Enter your PIN", "PIN", "6-digit PIN", "OTP code", "Nombor TAC", "Kata laluan", "Nombor PIN", "No. kad kredit", "CVV码", "请输入密码", "验证码", "银行卡号",
+           "கடவுச்சொல்", "பின் எண்", "Card number", "Credit card details", "One-time code"]
+    fine = ["How many spins?", "Pinggan size", "Pink or blue?", "Business card", "Name card size", "Card", "Name card number of pieces", "Pin badge size", "Do you want a safety pin backing?",
+            "Credit card or cash?", "IC card number", "Saiz kad nama", "名片尺寸", "会员卡号", "一次性杯子", "Tic tac toe", "Share your location pin", "அடையாள அட்டை எண்", "Kad kredit", "Shipping"]
+    missed = [x for x in ask if not forms.asks_secret(forms.Question(id="abcd", type="short", label=x))]
+    wrong = [x for x in fine if forms.asks_secret(forms.Question(id="abcd", type="short", label=x))]
+    assert not missed and not wrong, (missed, wrong)
+    assert forms.asks_secret(forms.Question(id="abcd", type="choice", label="x", options=["Send your OTP"])) and forms.asks_secret(forms.Question(id="abcd", type="short", help="your password"))
+    assert not forms.asks_secret(forms.Question(id="abcd", type="choice", label="Backing", options=["Pin", "Magnet"]))
+    r = env.c.post("/api/forms", json={"draft": {"questions": [q("abcd", "short", "Password")]}}, headers=env.O)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "asks_secret" and "Question 1" in r.json()["error"]["message"]
+
+
+def test_an_answer_becomes_an_enquiry_and_a_forged_one_nothing(env):
+    e = env
+    f = make(e)
+    before = count(e, "enquiries")
+    assert send(e, f, {**GOOD, "website": "spam"}).status_code == 200 and count(e, "form_answers") == 0
+    for key, value in (("q_name", "A5"), ("q_many", ["Red", "Green"]), ("q_date", "2027-02-30"), ("q_numb", "two"), ("q_size_h", ""), ("q_size_u", "km"), ("q_q000", "x" * 201),
+                       ("phone", "abc"), ("name", "")):
+        r = send(e, f, {**GOOD, key: value})
+        assert r.status_code == 422 and 'role="alert"' in r.text and (key == "q_q000" or 'value="hello"' in r.text), (key, r.text[-300:])
+    assert "Choose your pictures again" in r.text and count(e, "form_answers") == 0 and count(e, "enquiries") == before
+    ok = send(e, f, GOOD, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))])
+    assert ok.status_code == 200 and "Thank you" in ok.text, ok.text
+    a = e.c.get(f"/api/forms/{f['id']}/answers", headers=e.S).json()
+    x = a["answers"][0]
+    by = {i["label"]: i for i in x["items"]}
+    assert x["name"] == "Aina" and x["enquiry_id"] and a["more"] is False and by["Phone"]["value"] == "012-345 6789"
+    assert [by[k]["value"] for k in ("About long", "Which size?", "About many", "About size", "About prod")] == ["one\ntwo", "<b>A3</b>", "Red, Blue", "120 x 60 cm", "anything"]
+    text = e.sql("select body from messages where enquiry_id=%s", (x["enquiry_id"],))[0]["body"]
+    assert "Which size?: <b>A3</b>" in text and "About pics: 1 picture(s)" in text and "012" not in text
+    pic = by["About pics"]["files"][0]
+    got = e.c.get(f"/api/forms/files/{pic}", headers=e.S)
+    assert got.headers["content-type"] == "image/webp" and b"SECRET-PLACE" not in got.content and Image.open(io.BytesIO(got.content)).size == (1600, 67)
+    assert e.c.get(f"/api/forms/files/{pic}", headers=member(e, role(e, "Nothing", []))).status_code == 403
+    sheet = e.c.get(f"/api/forms/{f['id']}/answers.csv", headers=e.O).content.decode("utf-8-sig")
+    assert sheet.startswith("Date,Name,") and ",'=Copies," in sheet and ",'-2.5," in sheet
+    for name, data in (("a.gif", b"GIF89a" + b"0" * 20), ("big.jpg", b"0" * (forms.MAX_PICTURE + 1))):
+        assert send(e, f, GOOD, [("q_pics", (name, data, "image/jpeg"))]).status_code == 422, name
+    assert send(e, f, GOOD, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))] * 4).status_code == 422
+    # erasing the customer takes the answer and its picture, and their export showed it first
+    party = e.sql("select party_id from enquiries where id=%s", (x["enquiry_id"],))[0]["party_id"]
+    assert e.c.get(f"/api/parties/{party}/export", headers=e.O).json()["form_answers"][0]["name"] == "Aina"
+    assert e.c.post(f"/api/parties/{party}/erase", headers=e.O).status_code == 200
+    assert count(e, "form_answers") == 0 and count(e, "form_files") == 0
+
+
+def test_a_plain_form_full_storage_limits_and_delete(env, monkeypatch):
+    e = env
+    f = make(e, to_enquiry=False, lang="ms", questions=[q("only", "short", required=True), q("pics", "photo", required=True), q("prod", "product")])
+    tid = e.sql("select tenant_id from users where id=%s", (e.owner,))[0]["tenant_id"]
+    lid = e.sql("insert into listings(tenant_id,image,image_mime) values (%s,%s,'image/png') returning id", (tid, b"x"))[0]["id"]
+    e.sql("""insert into listing_items(listing_id,tenant_id,position,description,price,labels,sku,bbox,crop,crop_mime,status,in_shop,sizes)
+             values (%s,%s,1,'Red mug',12.34,'[]','S','[0,0,1,1]',%s,'image/png','confirmed',true,'["S","L"]')""", (lid, tid, b"x"))
+    page = e.c.get(f"/f/{f['slug']}").text
+    assert 'data-part="contact"' not in page and "Red mug (S, L)" in page and "12.34" not in page and "Hantar" in page
+    one = {"q_only": "ya", "q_prod": "Red mug (S, L)"}
+    assert send(e, f, one).status_code == 422 and send(e, f, {**one, "q_prod": "Gold mug"}, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))]).status_code == 422
+    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}))
+    monkeypatch.setattr(forms.storage, "limit", lambda s: 10)
+    forms.storage._SEEN.clear()
+    r = send(e, f, one, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))])
+    assert r.status_code == 422 and "Gambar tidak dapat diterima" in r.text and count(e, "form_answers") == 0
+    enquiries = count(e, "enquiries")
+    assert send(e, f, one).status_code == 200 and count(e, "enquiries") == enquiries and count(e, "form_answers") == 1
+    deps.HITS.clear()
+    codes = [e.c.post(f"/api/public/form/{f['slug']}", data=one).status_code for _ in range(31)]
+    assert codes == [200] * 30 + [429]
+    assert e.c.post(f"/api/public/form/{f['slug']}", content=b"x" * (forms.MAX_BODY + 1)).status_code == 413
+    aid = e.c.get(f"/api/forms/{f['id']}/answers", headers=e.O).json()["answers"][0]
+    assert aid["name"] == "" and aid["enquiry_id"] is None
+    assert e.c.delete(f"/api/forms/answers/{aid['id']}", headers=e.S).status_code == 200 and count(e, "form_answers") == 30
+    assert e.c.delete(f"/api/forms/{f['id']}", headers=e.O).status_code == 200 and count(e, "form_answers") == 0 and count(e, "forms") == 0
+
+
+def test_another_business_sees_none_of_it(env):
+    e = env
+    f = make(e)
+    assert send(e, f, GOOD, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))]).status_code == 200
+    answer = e.c.get(f"/api/forms/{f['id']}/answers", headers=e.O).json()["answers"][0]
+    pic = next(i for i in answer["items"] if i["files"])["files"][0]
+    them = other_tenant(e)
+    assert e.c.get("/api/forms", headers=them).json() == {"forms": []}
+    for method, url in (("GET", f"/api/forms/{f['id']}"), ("GET", f"/api/forms/{f['id']}/answers"), ("GET", f"/api/forms/{f['id']}/answers.csv"), ("GET", f"/api/forms/files/{pic}"),
+                        ("DELETE", f"/api/forms/answers/{answer['id']}"), ("DELETE", f"/api/forms/{f['id']}")):
+        assert e.c.request(method, url, headers=them).status_code == 404, url
+    assert count(e, "form_answers") == 1 and re.fullmatch(forms.SLUG, f["slug"])
+
+
+def test_a_picture_made_to_hurt_the_server_is_refused_before_it_is_read(monkeypatch):
+    def made(kind, w, h, mode="L"):
+        out = io.BytesIO()
+        Image.new(mode, (w, h)).save(out, kind)
+        return out.getvalue()
+    real = Image.Image.load
+    big = []
+    monkeypatch.setattr(Image.Image, "load", lambda im: (big.append(im.size), real(im))[1])
+    for bad in (made("PNG", 6000, 6000), made("WEBP", 4000, 3100, "RGB"), made("JPEG", 7000, 6000), made("JPEG", 50, 50) + b"\xff\xda" * 101):
+        big.clear()
+        assert forms._picture(bad) is None and not big
+    kept = Image.open(io.BytesIO(forms._picture(made("JPEG", 6000, 4000))))
+    assert kept.format == "WEBP" and kept.size == (1600, 1067)
+    assert forms._picture(made("PNG", 3000, 2000)) and forms.DECODING.total_tokens == 2
+
+
+def test_pictures_are_not_read_when_the_answer_is_wrong_anyway(monkeypatch):
+    monkeypatch.setattr(forms, "_picture", lambda data: 1 / 0)
+    d = forms.Draft(questions=[q("pics", "photo", required=True), q("q000", "short", required=True)])
+    _, items, pictures, errors = forms._read(d, {}, {"q_pics": [SimpleNamespace(file=io.BytesIO(jpeg()))]}, [], False)
+    assert set(errors) == {"c_name", "c_phone", "q000"} and not pictures
+
+
+def test_the_title_and_introduction_may_not_ask_for_a_secret_either(env):
+    for part in ("title", "intro", "thanks", "button"):
+        r = env.c.post("/api/forms", json={"draft": {part: "Type your pass\u200bword below"}}, headers=env.O)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "asks_secret", part
+
+
+def test_one_home_counts_once_and_the_owner_hears_that_the_day_is_full(env, monkeypatch):
+    e, told = env, []
+    at = lambda ip: forms._from(SimpleNamespace(headers={}, client=SimpleNamespace(host=ip)))  # noqa: E731
+    assert at("2001:db8:1:2::5") == at("2001:db8:1:2:ffff::9") != at("2001:db8:1:3::5") and at("203.0.113.7") == "203.0.113.7"
+    monkeypatch.setattr(forms.push, "notify", lambda tid, event, **k: told.append(event))
+    f = make(e, to_enquiry=False, questions=[q("only", "short")])
+    deps.HITS.clear()
+    tid = e.sql("select tenant_id from forms")[0]["tenant_id"]
+    for _ in range(100):
+        deps.hit(f"form-shop:{tid}", 100, 86400)
+    assert [e.c.post(f"/api/public/form/{f['slug']}", data={"q_only": "x"}).status_code for _ in range(3)] == [429] * 3 and told == ["form_busy"]

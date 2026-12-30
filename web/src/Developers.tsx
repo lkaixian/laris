@@ -224,6 +224,7 @@ const MORE: Page[] = [
     <Part id="list" h={S.ev}>
       <p>{t(S.events1)}</p>
       <DocTable head={[t(S.ev), t(S.when)]} rows={[
+        [<C>enquiry.created</C>, t(S.eEnq)],
         [<C>job.created</C>, t(S.eNew)], [<C>job.done</C>, t(S.eDone)],
         [<><C>proforma.issued</C> <C>delivery_order.issued</C> <C>invoice.issued</C> <C>receipt.issued</C> <C>credit_note.issued</C></>, t(S.eDoc)],
         [<C>payment.recorded</C>, t(S.ePay)], [<C>delivery.signed</C>, t(S.eSign)]]} />
@@ -238,6 +239,20 @@ const MORE: Page[] = [
       <Segments label={t(S.lang)} name="dev-sign" of={[['Python', 'Python'], ['Node.js', 'Node.js']]} value={code === 'Node.js' ? 'Node.js' : 'Python'} set={setCode} />
       <Code name={code === 'Node.js' ? 'Node.js' : 'Python'}>{code === 'Node.js' ? JS : PY}</Code>
     </Part>
+  </>) },
+  { id: 'n8n', name: S.n8n, lead: S.n8nP, body: ({ host }) => (<>
+    <Part id="files" h={S.n8nT}>
+      <p>{t(S.n8nT1)}</p>
+      <DocTable head={[t(S.n8nW), t(S.n8nF)]} rows={([[S.n8nA, 'laris-new-enquiry'], [S.n8nB, 'laris-payment-recorded'], [S.n8nC, 'laris-assistant']] as const).map(([what, f]) => [t(what), <a className="link" href={`/n8n/${f}.json`} download aria-label={`${t(S.n8nD)}: ${t(what)}`}>{f}.json</a>])} />
+      <p><a className="btn min-h-11" href="#/support/n8n">{t(S.tplGuide)}</a></p>
+    </Part>
+    <Part id="nodes" h={S.n8nN}>
+      <DocTable head={[t(S.want), t(S.n8nNode), t(S.n8nSet)]} rows={[
+        [<Go to="events">{t(S.events)}</Go>, <C>Webhook, Crypto</C>, t(S.n8nS1)],
+        [<Go to="read">{t(S.read)}</Go>, <C>HTTP Request</C>, t(S.n8nS2)],
+        [<Go to="ai">{t(S.ai)}</Go>, <><C>MCP Client</C> <C>{`${host}/api/mcp`}</C></>, t(S.n8nS3)]]} />
+    </Part>
+    <Part id="know" h={S.n8nK}><List of={[S.n8nK1, S.n8nK2, S.n8nK3, S.n8nK4, S.n8nK5]} /></Part>
   </>) },
   { id: 'ai', name: S.ai, lead: S.p3, body: ({ host }) => (<>
     <Part id="connect" h={S.conn} side={<Connect host={host} />}>

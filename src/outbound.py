@@ -55,6 +55,7 @@ def post(url: str, body: bytes, headers: dict) -> None:
 EVENTS = """
 select * from (
   select 'job.created' as event, id, coalesce(title, '') as ref, created_at as at from jobs where tenant_id = %(t)s
+  union all select 'enquiry.created', id, channel::text, created_at from enquiries where tenant_id = %(t)s  -- the channel only: never who asked or what they wrote
   union all select 'job.done', id, coalesce(title, ''), done_at from jobs where tenant_id = %(t)s and status = 'done'
   union all select kind || '.issued', id, doc_no, issued_at from deal_docs where tenant_id = %(t)s
   union all select 'payment.recorded', id, coalesce(reference, ''), created_at from payments where tenant_id = %(t)s

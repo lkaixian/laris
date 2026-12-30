@@ -657,6 +657,25 @@ export const SUPPORT: Article[] = [
         ['Uninstall: the Repair and Uninstall page, or Windows Settings, Apps. Choose whether to keep the data. Linux: laris uninstall.', 'Nyahpasang: halaman Repair and Uninstall, atau Windows Settings, Apps. Pilih sama ada mahu mengekalkan data. Linux: laris uninstall.', '卸载：Repair and Uninstall 页面，或 Windows 设置 > 应用，并选择是否保留数据。Linux：laris uninstall。']),
       note('If you delete the data, a last backup is saved in your user folder first. It holds secrets, so keep it private.', 'Jika anda memadam data, sandaran terakhir disimpan dalam folder pengguna anda dahulu. Ia mengandungi rahsia, jadi simpan dengan selamat.', '如果选择删除数据，会先在您的用户文件夹中保存最后一次备份。其中含有敏感信息，请妥善保管。'),
     ], ['enterprise-backups', 'enterprise-choose'], 'move|migrate|uninstall|remove|new computer', 'pindah|nyahpasang|buang', '迁移|卸载|新电脑'),
+  art('n8n', ['Connect LARIS to n8n', 'Sambungkan LARIS ke n8n', '将 LARIS 连接到 n8n'],
+    ['For a shop that uses n8n, or wants to: LARIS tells it what happened, and it does the next step.', 'Untuk kedai yang menggunakan n8n, atau mahu: LARIS memberitahu apa yang berlaku, dan n8n melakukan langkah seterusnya.', '适合已使用或想使用 n8n 的店铺：LARIS 告诉它发生了什么，由它完成下一步。'], [
+      p('You need your own n8n: n8n Cloud, or n8n on your own server with a public https address. The page n8n workflows, under Support, For developers, has three ready-made workflows: a message for each new enquiry, a row in Google Sheets for each payment, and an AI assistant for your staff.', 'Anda memerlukan n8n sendiri: n8n Cloud, atau n8n pada pelayan anda dengan alamat https awam. Halaman Aliran kerja n8n, di bawah Sokongan, Untuk pembangun, ada tiga aliran kerja sedia ada: mesej untuk setiap pertanyaan baharu, baris dalam Google Sheets untuk setiap bayaran, dan pembantu AI untuk staf anda.', '您需要自己的 n8n：n8n Cloud，或在您自己服务器上且有公开 https 地址的 n8n。“支持 > 开发者”中的“n8n 工作流”页面有三个现成的工作流：每个新询价发一条消息、每笔付款在 Google Sheets 中加一行、以及给员工用的 AI 助手。'),
+      h('A message or a row when something happens', 'Mesej atau baris apabila sesuatu berlaku', '有事发生时发消息或加一行'),
+      steps(
+        ['Download the workflow and choose Import from file in n8n.', 'Muat turun aliran kerja dan pilih Import from file dalam n8n.', '下载工作流，并在 n8n 中选择 Import from file。'],
+        ['Open the node LARIS and copy its Production URL.', 'Buka nod LARIS dan salin Production URL.', '打开节点 LARIS，复制它的 Production URL。'],
+        ['In LARIS open Settings, Advanced, Webhooks, and add that address. Copy the signing secret: it is shown once.', 'Dalam LARIS buka Tetapan, Lanjutan, Webhook, dan tambah alamat itu. Salin rahsia tandatangan: ia dipaparkan sekali.', '在 LARIS 中打开“设置 > 高级 > Webhook”，添加该地址。复制签名密钥：它只显示一次。'],
+        ['In n8n open the node Work out the signature, create a credential and paste the secret under Hmac Secret.', 'Dalam n8n buka nod Work out the signature, cipta kelayakan dan tampal rahsia di bawah Hmac Secret.', '在 n8n 中打开节点 Work out the signature，创建凭据，并把密钥粘贴到 Hmac Secret。'],
+        ['Fill in the last nodes: your Telegram chat, your Google sheet. Then publish the workflow.', 'Isi nod terakhir: sembang Telegram anda, helaian Google anda. Kemudian terbitkan aliran kerja.', '填写最后几个节点：您的 Telegram 聊天、您的 Google 表格。然后发布工作流。'],
+        ['Press Send a test in LARIS. It should say that your system answered.', 'Tekan Hantar ujian dalam LARIS. Ia sepatutnya menyatakan sistem anda menjawab.', '在 LARIS 中点“发送测试”。应显示您的系统已应答。']),
+      note('The test sends no message and adds no row: the workflow stops anything that is not a real enquiry or payment.', 'Ujian tidak menghantar mesej atau menambah baris: aliran kerja menghentikan apa sahaja yang bukan pertanyaan atau bayaran sebenar.', '测试不会发送消息，也不会添加行：工作流会拦下所有不是真实询价或付款的内容。'),
+      h('The AI assistant', 'Pembantu AI', 'AI 助手'),
+      steps(
+        ['Import the workflow, open the node LARIS records and create a credential with the Server URL https://larisniaga.com/api/mcp. Connect it: LARIS opens in the browser.', 'Import aliran kerja, buka nod LARIS records dan cipta kelayakan dengan Server URL https://larisniaga.com/api/mcp. Sambungkannya: LARIS dibuka dalam pelayar.', '导入工作流，打开节点 LARIS records，创建凭据，Server URL 填 https://larisniaga.com/api/mcp。连接后，LARIS 会在浏览器中打开。'],
+        ['Sign in as the owner, choose what it may read, and press Allow.', 'Log masuk sebagai pemilik, pilih apa yang boleh dibaca, dan tekan Benarkan.', '以负责人身份登录，选择它可以读取的内容，然后点“允许”。'],
+        ['Open the node Your AI model and choose your own AI key. Then press Open chat and ask something.', 'Buka nod Your AI model dan pilih kunci AI anda sendiri. Kemudian tekan Open chat dan tanya sesuatu.', '打开节点 Your AI model，选择您自己的 AI 密钥。然后点 Open chat 提问。']),
+      warn('Keep the chat private. Whoever can open it can ask about your records. It reads and drafts: it cannot send, approve or change a quote.', 'Pastikan sembang itu peribadi. Sesiapa yang boleh membukanya boleh bertanya tentang rekod anda. Ia membaca dan merangka: ia tidak boleh menghantar, meluluskan atau mengubah sebut harga.', '请勿公开该聊天。能打开它的人就能询问您的记录。它只读取和起草，不能发送、批准或更改报价单。'),
+    ], ['api-access', 'privacy-basics'], 'n8n|automation|workflow|zapier|make|webhook|google sheets|slack|ai agent|integration', 'automasi|aliran kerja|integrasi|ejen ai', '自动化|工作流|集成|AI 代理|智能体'),
 
   // ---- fixing problems
   art('cannot-reach-laris', ['"Cannot reach LARIS"', '"Tidak dapat sambung ke LARIS"', '"无法连接到 LARIS"'],
@@ -748,7 +767,7 @@ export const TOPICS: Topic[] = [
     'ask-suppliers-and-catalog stale-costs bills-to-pay orders-from-another-shop buy-overseas'),
   topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
     { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
-    'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
+    'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access n8n'),
   topic('desktop', 'home', { en: 'Desktop app', ms: 'Aplikasi desktop', zh: '桌面版', ta: 'டெஸ்க்டாப் செயலி' },
     { en: 'Windows and Linux, beta.', ms: 'Windows dan Linux, beta.', zh: 'Windows 和 Linux，测试版。', ta: 'Windows, Linux, பீட்டா.' },
     'desktop-install desktop-first-steps desktop-lock-and-offline desktop-or-browser desktop-own-server desktop-update-remove'),

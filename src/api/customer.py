@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, numbering, pipeline, quote_doc, quote_pdf, shop_design
+from .. import auth, db, duitnow, mailer, numbering, ocr, pipeline, quote_doc, quote_pdf, shop_design
 from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -842,9 +842,7 @@ def add_shop_picture(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)
     if ctx.conn.execute("select count(*) as n from shop_pictures where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_PICTURES:
         raise ApiError(422, "too_many", f"at most {MAX_PICTURES} pictures: save the page to clear the ones you no longer use, or try again tomorrow")
     try:
-        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
-        if im.width * im.height > 40_000_000:
-            raise OSError
+        im = ocr.open_picture(data)
         im = ImageOps.exif_transpose(im)
         im.thumbnail((PICTURE_SIDE, PICTURE_SIDE))
         out = io.BytesIO()

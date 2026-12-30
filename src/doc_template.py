@@ -228,11 +228,8 @@ def _logo_png(url: str | None):
     if not m:
         return None
     try:
-        from PIL import Image
-        im = Image.open(io.BytesIO(base64.b64decode(m.group(1), validate=True)))
-        w, h = im.size
-        if not (0 < w * h <= LOGO_MAX_PIXELS):
-            return None
+        from . import ocr
+        im = ocr.open_picture(base64.b64decode(m.group(1), validate=True), LOGO_MAX_PIXELS)
         im.thumbnail((1200, 450))
         buf = io.BytesIO()
         im.convert("RGBA").save(buf, "PNG")

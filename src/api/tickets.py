@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, download_notify, mailer, pipeline, tgbots, ticket_mail, two_step_reset, worktime
+from .. import auth, db, download_notify, mailer, ocr, pipeline, tgbots, ticket_mail, two_step_reset, worktime
 from ..channels import telegram
 from ..errors import ApiError
 from .app_auth import Proof, prove
@@ -270,9 +270,7 @@ def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
     if not plain:
         from PIL import Image, ImageOps
         try:
-            im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
-            if im.width * im.height > 40_000_000:
-                raise OSError
+            im = ocr.open_picture(data)
             im = ImageOps.exif_transpose(im)
             im.thumbnail((SIDE, SIDE))
             out = io.BytesIO()

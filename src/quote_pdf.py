@@ -44,11 +44,9 @@ def _logo(url, box=LOGO_BOX):
     if not m:
         return None
     try:
-        from PIL import Image as PIL
-        im = PIL.open(io.BytesIO(base64.b64decode(m.group(1), validate=True)))
+        from . import ocr
+        im = ocr.open_picture(base64.b64decode(m.group(1), validate=True), LOGO_MAX_PIXELS)
         w, h = im.size
-        if not (0 < w * h <= LOGO_MAX_PIXELS):
-            return None
         im.thumbnail((box[0] * 4, box[1] * 4))  # plenty for print, keeps the PDF small
         buf = io.BytesIO()
         im.convert("RGBA").save(buf, "PNG")

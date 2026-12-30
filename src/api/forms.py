@@ -24,7 +24,7 @@ from pydantic import AfterValidator, BaseModel, Field, model_validator
 from reportlab.lib.units import mm
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, push, quote_pdf, shop_design, watch
+from .. import auth, db, duitnow, mailer, ocr, push, quote_pdf, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
@@ -473,8 +473,8 @@ def _picture(data: bytes) -> bytes | None:
     """The picture made smaller and written again as WebP: whatever else was in the file (a phone's location) is gone. None = not a picture we take."""
     from PIL import Image, ImageOps
     try:
-        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
-        if im.width * im.height > (40_000_000 if im.format == "JPEG" else 12_000_000) or im.format == "JPEG" and data.count(b"\xff\xda") > 100:  # a JPEG can hold thousands of tiny passes
+        im = ocr.open_picture(data)
+        if im.format != "JPEG" and im.width * im.height > 12_000_000:
             return None
         im.draft("RGB", (PICTURE_SIDE, PICTURE_SIDE))  # a large JPEG is read at a smaller size from the start
         im = ImageOps.exif_transpose(im)

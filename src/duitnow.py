@@ -4,7 +4,6 @@ Format: PayNet, DuitNow QR, Merchant Presented Mode, QR Data Object V1.5 (docs.p
 a merchant number that bank gave out, so LARIS cannot make a code from a phone or SSM number: it starts from the bank's code and changes only
 01 (one payment), 54 (amount), 62-01 (bill number) and 63 (checksum). A code with field 82 carries the bank's own hash of its content and is never changed.
 PayNet does not say every bank accepts a code changed this way: the owner scans one first, and can choose to show the bank's code as it is."""
-import io
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -135,9 +134,11 @@ def for_order(payload: str, amount, reference: str | None = None) -> str:
 def read_picture(data: bytes) -> str:
     """The payment QR in a photo, screenshot or saved poster, a DuitNow one first. Raises QrError in words the owner can act on."""
     import zxingcpp
-    from PIL import Image, ImageOps
+    from PIL import ImageOps
+
+    from . import ocr
     try:
-        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+        im = ocr.open_picture(data, most=1 << 40)  # its size gets a message of its own
         if im.width * im.height > MAX_PIXELS:
             raise QrError("the picture is too large. Send a smaller one or a screenshot")
         im = ImageOps.exif_transpose(im).convert("L")

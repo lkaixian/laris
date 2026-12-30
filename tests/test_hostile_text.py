@@ -43,3 +43,21 @@ def test_ordinary_text_reads_as_before():
         assert doc_template._slot(xml) == (m and (m.start(), m.end(), m[1]))
         found += m is not None
     assert found
+
+
+def test_a_picture_of_thousands_of_passes_is_refused():
+    import io
+
+    import pytest
+    from PIL import Image
+
+    from src import ocr
+    out = io.BytesIO()
+    Image.effect_noise((400, 300), 60).convert("RGB").save(out, "JPEG", progressive=True)
+    good = out.getvalue()
+    assert ocr.open_picture(good).size == ocr._open_image(good).size == (400, 300)
+    i = good.rindex(b"\xff\xda")
+    bad = good[:i] + good[i:-2] * 200 + good[-2:]  # the last pass again and again
+    for f, e in ((ocr.open_picture, OSError), (ocr._open_image, ocr.OcrError)):
+        with pytest.raises(e):
+            f(bad)

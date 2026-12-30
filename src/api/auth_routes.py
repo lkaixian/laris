@@ -11,7 +11,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, own, stores, tgbots, totp, two_step_reset
+from .. import auth, db, duitnow, mailer, ocr, own, stores, tgbots, totp, two_step_reset
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -145,9 +145,7 @@ def set_photo(body: Picture, ctx: Ctx = Depends(write_ctx)):
     if body.photo:
         data = base64.b64decode(logo_ok(body.photo, 2_000_000, "picture").partition(",")[2])
         try:
-            im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
-            if im.width * im.height > 40_000_000:
-                raise OSError
+            im = ocr.open_picture(data)
             im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"), (192, 192))
             flat = Image.new("RGB", im.size, "white")
             flat.paste(im, mask=im.getchannel("A"))

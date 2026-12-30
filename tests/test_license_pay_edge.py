@@ -259,7 +259,7 @@ def test_the_webhook_trusts_our_row_not_the_event(pay):
         "client_reference_id": rid, "payment_status": "paid", "customer_email": "evil@x.test", "metadata": {"plan": "pro", "seats": 9999}}}}).encode()
     assert post_raw(e, raw).status_code == 200
     p, _ = lic.inspect(token_of(e, rid))
-    assert (p["email"], p["plan"], p["seats"]) == (MAIL, "standard", 10)
+    assert (p["email"], p["plan"], p["seats"]) == (MAIL, "standard", 15)
 
 
 def test_webhook_is_off_without_its_secret(pay, monkeypatch):

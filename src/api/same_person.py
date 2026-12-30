@@ -6,12 +6,12 @@ a payment) stays with its own customer, so what was issued to a name never chang
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg import sql
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from .deps import ApiError, Ctx, audit, read_ctx, reply, require_perm, write_ctx
+from .deps import ApiError, Ctx, Depends, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 # taken over when the kept customer has none; prices and credit terms are the owner's own decisions about a customer and are not

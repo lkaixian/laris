@@ -619,6 +619,9 @@ function PageWait() {
   return <Skeleton rows={4} />
 }
 
+// Firefox shows an empty window in the middle of this animation (seen in Firefox 162), so there the pages just change.
+const GECKO = CSS.supports('-moz-appearance', 'none')
+
 // A malformed escape in the hash (#/search/%E0%A4%A) must not throw: treat it as empty.
 const safeDecode = (s = '') => { try { return decodeURIComponent(s) } catch { return '' } }
 const NOT_ENFORCED: License = { status: 'active', plan: null, seats: null, seats_used: 0, expires_at: null, days_left: null, enforced: false, read_only: false, clock: null }
@@ -666,7 +669,7 @@ function AppShell() {
       // Sign-in <-> register <-> forgot: the card slides the way you are going (view transition; see .auth-card in theme.css).
       // Any other change of page: the old page lifts away and the next one settles in (html[data-page-move] in theme.css). The old page stays up while
       // the next one's file loads (startTransition); the transition ends when it has rendered, or after 1.5 s at the latest.
-      const a = AUTH_ORDER[was], b = AUTH_ORDER[to], move = was !== to && !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      const a = AUTH_ORDER[was], b = AUTH_ORDER[to], move = was !== to && !!document.startViewTransition && !GECKO && !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (move && (a === undefined || b === undefined)) {
         const root = document.documentElement, next = location.hash
         root.dataset.pageMove = ''

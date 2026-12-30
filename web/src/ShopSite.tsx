@@ -17,6 +17,7 @@ const S = {
     'Sudah ada halaman web, atau seseorang yang membuatnya? Muat naik sebagai satu .zip dan LARIS memaparkannya di alamat kedai anda, dengan produk anda diisi. HTML, CSS, JavaScript, gambar dan fon. Ia dikira sebagai storan pelan anda.',
     '已有网页，或有人为您制作？将它们打包成一个 .zip 上传，LARIS 会在您的店面网址上显示，并填入您的产品。支持 HTML、CSS、JavaScript、图片和字体，计入您套餐的存储空间。',
     'ஏற்கனவே இணையப் பக்கங்கள் உள்ளனவா, அல்லது அவற்றை உருவாக்குபவர் உள்ளாரா? ஒரே .zip ஆகப் பதிவேற்றினால், உங்கள் பொருட்களை நிரப்பி LARIS உங்கள் கடை முகவரியில் காட்டும். HTML, CSS, JavaScript, படங்கள், எழுத்துருக்கள். இது உங்கள் திட்டத்தின் சேமிப்பிடத்தில் கணக்கிடப்படும்.'),
+  one: x('On the Free plan it is one page, index.html, with as many styles and pictures as fit.', 'Pada pelan Free, ia satu halaman, index.html, dengan gaya dan gambar seberapa banyak yang muat.', '免费套餐只能有一个页面 index.html，样式和图片放得下即可。', 'Free திட்டத்தில் index.html என்ற ஒரே பக்கம்; பாணிகளும் படங்களும் இடம் உள்ளவரை.'),
   starter: x('Get a starter website', 'Dapatkan laman web permulaan', '下载示例网站', 'தொடக்க இணையதளத்தைப் பெறு'), guide: x('How to make one', 'Cara membuatnya', '制作方法', 'எப்படி உருவாக்குவது'),
   up: x('Upload .zip', 'Muat naik .zip', '上传 .zip', '.zip பதிவேற்று'), again: x('Replace', 'Ganti', '替换', 'மாற்று'), remove: x('Remove', 'Buang', '删除', 'நீக்கு'),
   files: x('{0} files, {1}', '{0} fail, {1}', '{0} 个文件，{1}', '{0} கோப்புகள், {1}'), look: x('Look at it', 'Lihat', '查看', 'பார்'),
@@ -38,7 +39,7 @@ const LISTS = ['left_out', 'unknown', 'outside', 'rooted', 'not_utf8'] as const
 export function ShopSite() {
   useLang()
   const toast = useToast()
-  const s = useFetch<{ site: Site | null }>('/shop/site')
+  const s = useFetch<{ site: Site | null; pages?: number | null }>('/shop/site')
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
@@ -51,7 +52,7 @@ export function ShopSite() {
   return (
     <section className="card mt-4 grid gap-3" aria-labelledby="own-site" data-guide="shop-own-site">
       <h2 id="own-site" className="text-base font-semibold">{t(S.h)}</h2>
-      <p className="max-w-prose text-sm">{t(S.p)} <a className="link" href="#/support/own-shop-website">{t(S.guide)}</a></p>
+      <p className="max-w-prose text-sm">{t(S.p)} {s.data?.pages === 1 && <strong>{t(S.one)} </strong>}<a className="link" href="#/support/own-shop-website">{t(S.guide)}</a></p>
       <input ref={pick} type="file" hidden accept=".zip,application/zip" onChange={e => { const f = e.target.files?.[0]; if (f) send(f) }} />
       <Async s={s} empty={!s.data} rows={2}>{s.data && <Body site={s.data.site} busy={busy} pick={() => pick.current?.click()} starter={() => void starter()} remove={() => setAsk(true)}
         live={v => void run(() => api('POST', '/shop/site/live', { live: v }))} />}</Async>

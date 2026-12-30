@@ -186,11 +186,16 @@ def _picture(c, t: dict, item: str) -> Response:
 
 
 # ---------- the owner's side ----------
+def _most_pages(ctx: Ctx) -> int | None:
+    """How many pages this plan takes in one upload; None = no limit. A bigger website that is already here stays when the plan becomes Free."""
+    return (lic.limits(lic.status(ctx.conn, ctx.tenant_id)) or {}).get("site_pages") if lic.configured() else None
+
+
 def _state(ctx: Ctx) -> dict:
     s = ctx.conn.execute("""select s.live, s.preview, s.notes, s.uploaded_at, t.shop_token is not null as shop_open, coalesce(t.shop_slug, t.shop_token) as name,
                             (select count(*) from shop_site_files f where f.tenant_id = s.tenant_id) as files, (select coalesce(sum(octet_length(content)), 0)::bigint from shop_site_files f where f.tenant_id = s.tenant_id) as bytes
                             from shop_sites s join tenants t on t.id = s.tenant_id where s.tenant_id=%s""", (ctx.tenant_id,)).fetchone()
-    return {"site": s and {**{k: s[k] for k in ("live", "shop_open", "notes", "uploaded_at", "files", "bytes")}, "preview": f"/shop/{s['preview']}/", "address": f"/shop/{s['name']}/" if s["name"] else None}}
+    return {"site": s and {**{k: s[k] for k in ("live", "shop_open", "notes", "uploaded_at", "files", "bytes")}, "preview": f"/shop/{s['preview']}/", "address": f"/shop/{s['name']}/" if s["name"] else None}, "pages": _most_pages(ctx)}
 
 
 @r.get("/api/shop/site")
@@ -215,6 +220,9 @@ def upload_site(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
     """Owner only. The whole website, in place of the one before. The first one waits until the owner shows it to customers."""
     require_owner(ctx)
     files, left = unpack(read_capped(file, MAX_ZIP, "the zip is over 10 MB"))
+    pages, most = sum(n.lower().endswith((".html", ".htm")) for n in files), _most_pages(ctx)
+    if most is not None and pages > most:
+        raise ApiError(422, "plan_pages", f"The Free plan takes a website of one page, and this one has {pages}. Put everything on index.html, or choose a bigger plan.")
     size = sum(map(len, files.values()))
     room = storage.limit(lic.status(ctx.conn, ctx.tenant_id)) if lic.configured() else None
     if room is not None:

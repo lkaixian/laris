@@ -69,6 +69,7 @@ export const FREE_PTS: Text[] = [
   tools(200),
   kept(10),
   room('100 MB'),
+  { en: 'Online shop, or your own website of one page', ms: 'Kedai dalam talian, atau laman web sendiri satu halaman', zh: '网上店面，或自己的单页网站', ta: 'ஆன்லைன் கடை, அல்லது ஒரு பக்கச் சொந்த இணையதளம்' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 

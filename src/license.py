@@ -39,7 +39,8 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
 # forms_day: answers to all Builder forms of a business in 24 hours (src/api/forms.py); an owner may set less for a form. None, and a custom licence: no limit.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 20, "quotes_month": 20, "storage_mb": 100, "forms_day": 100},
+# site_pages: web pages in a shop's own uploaded website (src/api/shop_site.py). Only Free has a number: every plan can have a website, Free a small one.
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 20, "quotes_month": 20, "storage_mb": 100, "forms_day": 100, "site_pages": 1},
          "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "tools_month": 2000, "photos_month": 300, "voice_month": 500, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
          "standard": {"name": "Standard", "seats": 15, "ai_month": 3000, "tools_month": 10000, "photos_month": 1200, "voice_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
          "pro": {"name": "Pro", "seats": None, "ai_month": 8000, "tools_month": 80000, "photos_month": 2700, "voice_month": 3000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},

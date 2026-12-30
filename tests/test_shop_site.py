@@ -46,7 +46,7 @@ def test_words_are_filled_in_once_and_cannot_carry_markup():
 
 def test_customers_see_it_only_when_the_owner_says_so(env):
     e = env
-    assert e.c.get("/api/shop/site", headers=e.O).json() == {"site": None}
+    assert e.c.get("/api/shop/site", headers=e.O).json() == {"site": None, "pages": None}
     assert send(e, pack(**{"index.html": HOME}), who=e.S).status_code == 403
     got = send(e, pack(**{"index.html": HOME, "about.html": "About", "a.css": "@import 'https://fonts.test/x.css'", "old.php": "x", "404.html": "Gone fishing"}))
     assert got.status_code == 201, got.text
@@ -75,7 +75,7 @@ def test_customers_see_it_only_when_the_owner_says_so(env):
     assert go(f"/shop/{name}/").status_code == 307 and go(s["preview"]).status_code == 200
     # a new upload takes the place of the old one as a whole
     assert send(e, pack(**{"index.html": "New"})).json()["site"]["preview"] == s["preview"] and go(s["preview"] + "about").status_code == 404
-    assert e.c.delete("/api/shop/site", headers=e.O).json() == {"site": None} and e.sql("select count(*) n from shop_site_files")[0]["n"] == 0
+    assert e.c.delete("/api/shop/site", headers=e.O).json() == {"site": None, "pages": None} and e.sql("select count(*) n from shop_site_files")[0]["n"] == 0
 
 
 def test_a_product_shows_its_picture_and_only_while_it_is_in_the_shop(env):
@@ -99,9 +99,25 @@ def test_the_starter_is_a_website_with_nothing_to_correct(env):
     assert set(ss.TOKEN.findall((ss.STARTER / "index.html").read_text(encoding="utf-8"))) <= {*ss.WORDS, *ss.PRODUCT}
 
 
+def test_free_takes_one_page_and_keeps_a_bigger_one_it_already_has(env, monkeypatch):
+    two = pack(**{"index.html": "a", "About.HTM": "b", "style.css": "c"})
+    assert send(env, two).json()["pages"] is None  # no licence key on this server: no limit
+    monkeypatch.setattr(ss.lic, "configured", lambda: True)
+    plan = {"plan": "free", "custom": None, "enforced": True, "read_only": False}
+    monkeypatch.setattr(ss.lic, "status", lambda *a: plan)
+    r = send(env, two)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "plan_pages" and "has 2" in r.json()["error"]["message"], r.text
+    now = env.c.get("/api/shop/site", headers=env.O).json()
+    assert now["pages"] == 1 and now["site"]["files"] == 3
+    assert send(env, pack(**{"index.html": "a", "style.css": "c", "more.js": "d"})).status_code == 201
+    assert send(env, env.c.get("/api/shop/site/starter", headers=env.O).content).status_code == 201
+    plan["plan"] = "starter"
+    assert send(env, two).status_code == 201
+
+
 def test_a_full_plan_refuses_it(env, monkeypatch):
     from types import SimpleNamespace
-    monkeypatch.setattr(ss, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}))
+    monkeypatch.setattr(ss, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}, limits=lambda s: None))
     monkeypatch.setattr(ss.storage, "limit", lambda s: 10)
     r = send(env, pack(**{"index.html": "x"}))
     assert r.status_code == 413 and r.json()["error"]["code"] == "storage_full", r.text

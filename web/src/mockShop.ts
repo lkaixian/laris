@@ -34,7 +34,7 @@ export function mockShop(method: string, p: string, body: Record<string, unknown
   if (p.startsWith('/shop/site')) {
     if (method === 'PUT' || p.endsWith('/live')) site = { live: p.endsWith('/live') && !!body.live, shop_open: shop.enabled, preview: '#sample-preview', address: '/shop/sample-signs/', files: 12, bytes: 820_000, uploaded_at: new Date().toISOString(), notes: { left_out: ['contact.php'], outside: ['fonts.example.com'], no_enquiry: true } }
     if (method === 'DELETE') site = null
-    return { site }
+    return { site, pages: new URLSearchParams(location.search).get('licence') === 'free' ? 1 : null }
   }
   if (p.startsWith('/public/shop/')) return { business: shop.business, items: products.map(x => ({ ...x, picture: false })), enquiry_url: '#', logo_url: shop.page.show_logo ? shop.logo_url : null, banner: shop.banner, ...shop.page }
   if (p === '/shop/pictures') return { id: `mock-${++n}` }

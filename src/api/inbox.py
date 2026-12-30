@@ -78,7 +78,7 @@ def _form(shop: str, error: str = "", status: int = 200, **v) -> HTMLResponse:
 
 @r.get("/public/enquire/{token}", response_class=HTMLResponse)
 def form(token: str, request: Request, about: str = Query("", max_length=200)):
-    if not hit(f"enq-get:{auth.client_ip(request)}", 60, 60):
+    if not hit(f"enq-get:{auth.caller(request)}", 60, 60):
         return _page("Please wait", "<p>Too many requests. Try again in a minute.</p>", 429)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         t = _shop(c, token)
@@ -88,7 +88,7 @@ def form(token: str, request: Request, about: str = Query("", max_length=200)):
 @r.post("/public/enquire/{token}", response_class=HTMLResponse)
 def submit(token: str, request: Request, name: str = Form(""), phone: str = Form(""), email: str = Form(""), message: str = Form(""),
            website: str = Form("")):
-    if not hit(f"enq-ip:{auth.client_ip(request)}", 5, 3600):
+    if not hit(f"enq-ip:{auth.caller(request)}", 5, 3600):
         return _page("Please wait", "<p>Too many enquiries from this connection. Try again later, or contact the business directly.</p>", 429)
     name, phone, email, message = " ".join(_clean(name, 80).split()), _clean(phone, 20), _clean(email, 254), _clean(message, 2000)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:

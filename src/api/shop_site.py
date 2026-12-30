@@ -141,7 +141,7 @@ def slash(key: str):
 
 @r.api_route("/shop/{key}/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def page(key: str, path: str, request: Request):
-    throttle(f"shopsite:{auth.client_ip(request)}", 1500, 600, "Too many requests. Try again later.")
+    throttle(f"shopsite:{auth.caller(request)}", 1500, 600, "Too many requests. Try again later.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", key):
         return RedirectResponse("/#/shop/")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:

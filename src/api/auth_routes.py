@@ -67,7 +67,7 @@ class Login(BaseModel, extra="forbid"):
 @r.post("/login")
 def login(body: Login, request: Request, bg: BackgroundTasks):
     who = body.username[:255]  # (the request body size is capped elsewhere)
-    name, ip = who.lower(), auth.client_ip(request)
+    name, ip = who.lower(), auth.caller(request)
     key = f"{name}|{ip}"  # locked per address, so a stranger's wrong guesses do not lock the owner out; `name` carries a higher ceiling
     locked = ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
     if auth.throttled(key, ip, name):

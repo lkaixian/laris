@@ -102,7 +102,7 @@ async def page(path: str, request: Request):
             raise HTTPException(405, "Method Not Allowed")
         return FileResponse(file, media_type=KINDS[file.suffix[1:].lower()], headers={"Cache-Control": "no-cache"})
     ip, query = auth.client_ip(request), request.url.query
-    throttle(f"site:{ip}", 60, 60, "Too many requests. Slow down.")
+    throttle(f"site:{auth.caller(request)}", 60, 60, "Too many requests. Slow down.")
     if "=" not in query and unquote_plus(query).lstrip().startswith("-"):
         raise HTTPException(400, "Bad Request")
     body = await request.body()

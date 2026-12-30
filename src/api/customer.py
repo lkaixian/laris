@@ -93,7 +93,7 @@ def drop_track_link(job_id: UUID, ctx: Ctx = Depends(write_ctx)):
 # ---------- the customer's side: no account; the secret in the address is the credential ----------
 @contextmanager
 def _public(request: Request, token: str, col: str, write: bool = False):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"cust{'w' if write else ''}:{ip}", 20 if write else 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
         link = c.execute(f"""select l.id, l.tenant_id, l.{col} as ref, l.with_documents, coalesce(t.display_name, t.name) as business
@@ -361,7 +361,7 @@ def remove_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
 @contextmanager
 def _by_slug(request: Request, col: str, token: str, write: bool = False):
     """A business's own public address (booking, storefront): nothing behind it belongs to any one customer."""
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"slug{'w' if write else ''}:{ip}", 10 if write else 60, 3600 if write else 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         find = "select id, coalesce(display_name, name) as business, web_form_token from tenants where "
@@ -907,7 +907,7 @@ def public_shop(token: str, request: Request):
 @r.get("/public/shop/{token}/picture/{pic_id}")
 def public_shop_picture(token: str, pic_id: UUID, request: Request):
     """Only a picture the saved page shows, and only while the shop is open."""
-    throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
+    throttle(f"shopimg:{auth.caller(request)}", 600, 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         x = c.execute("""select p.data, t.shop_page from shop_pictures p join tenants t on t.id=p.tenant_id
                          where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and p.id=%s""", (token, token, pic_id)).fetchone() if len(token) <= 64 else None
@@ -918,7 +918,7 @@ def public_shop_picture(token: str, pic_id: UUID, request: Request):
 
 @r.get("/public/shop/{token}/image/{item_id}")
 def public_shop_image(token: str, item_id: UUID, request: Request):
-    throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
+    throttle(f"shopimg:{auth.caller(request)}", 600, 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         x = c.execute(f"""select i.cutout, i.crop, i.crop_mime from listing_items i join tenants t on t.id=i.tenant_id
                           where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and i.id=%s and {SHOWN}""", (token, token, item_id)).fetchone() if len(token) <= 64 else None

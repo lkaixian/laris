@@ -74,7 +74,7 @@ def _open(c, token: str):
 
 @r.get("/public/quote/{token}")
 def view(token: str, request: Request):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     if bad := _slow(f"pq-get:ip:{ip}", 30, 60):
         return bad
     if not TOKEN.fullmatch(token):
@@ -145,7 +145,7 @@ class Decline(BaseModel, extra="forbid"):
 
 
 def _decide(request: Request, token: str, decision: str, name: str | None, reason: str | None, chosen: list[str] | None = None):
-    ip, cl = auth.client_ip(request), request.headers.get("content-length") or "0"
+    ip, cl = auth.caller(request), request.headers.get("content-length") or "0"
     if not cl.isdigit() or int(cl) > MAX_BODY:
         return _err(413, "too_large", "request body too large")
     h = auth.token_hash(token)

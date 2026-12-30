@@ -197,7 +197,7 @@ def desk(request: Request):
 @r.post("/tickets", status_code=201)
 def create(body: New, request: Request, tasks: BackgroundTasks):
     here()
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"ticket:{ip}", 6, 3600, SLOW)
     throttle("ticket", 300, 86400, "The help desk is very busy. Write to us by email instead.")
     if body.website:
@@ -218,14 +218,14 @@ def create(body: New, request: Request, tasks: BackgroundTasks):
 
 @r.get("/tickets/{tid}")
 def read(tid: UUID, request: Request):
-    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
+    throttle(f"ticket-read:{auth.caller(request)}", 300, 3600, SLOW)
     with _tx() as c:
         return JR(_view(c, _get(c, tid)), headers={"Cache-Control": "no-store"})
 
 
 @r.post("/tickets/{tid}/messages", status_code=201)
 def add(tid: UUID, body: Words, request: Request, tasks: BackgroundTasks):
-    throttle(f"ticket-say:{auth.client_ip(request)}", 30, 3600, SLOW)
+    throttle(f"ticket-say:{auth.caller(request)}", 30, 3600, SLOW)
     with _tx() as c:
         t = _get(c, tid, lock=True)
         _say(c, t, "sender", body.text, "open")  # also opens a closed one again
@@ -241,7 +241,7 @@ class Helped(BaseModel, extra="forbid"):
 @r.post("/tickets/{tid}/helped")
 def helped(tid: UUID, body: Helped, request: Request, tasks: BackgroundTasks):
     """Did our answer help? A no opens the report again and tells the team."""
-    throttle(f"ticket-say:{auth.client_ip(request)}", 30, 3600, SLOW)
+    throttle(f"ticket-say:{auth.caller(request)}", 30, 3600, SLOW)
     with _tx() as c:
         t = _get(c, tid, lock=True)
         if not c.execute("select 1 from ticket_messages where ticket_id=%s and author='team'", (tid,)).fetchone():
@@ -259,7 +259,7 @@ def helped(tid: UUID, body: Helped, request: Request, tasks: BackgroundTasks):
 @r.post("/tickets/{tid}/files", status_code=201)
 def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
     """A picture is made smaller and written again, which drops the place and phone details inside it. The support files of LARIS Enterprise (.zip, .txt, .log) are kept as they are."""
-    throttle(f"ticket-file:{auth.client_ip(request)}", 30, 3600, SLOW)
+    throttle(f"ticket-file:{auth.caller(request)}", 30, 3600, SLOW)
     name = re.sub(r"[^\w. -]", "", os.path.basename((file.filename or "").replace("\\", "/")))[-80:].strip(". ") or "file"
     plain = name.lower().endswith((".zip", ".txt", ".log"))
     with _tx() as c:
@@ -292,7 +292,7 @@ def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
 @r.get("/tickets/{tid}/files/{fid}")
 def file_(tid: UUID, fid: UUID, request: Request):
     """Also what the team's page shows: a picture tag cannot send a session."""
-    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
+    throttle(f"ticket-read:{auth.caller(request)}", 300, 3600, SLOW)
     with _tx() as c:
         f = c.execute("select name, picture, data from ticket_files where id=%s and ticket_id=%s", (fid, tid)).fetchone()
     if not f:

@@ -12,7 +12,7 @@ r = APIRouter(prefix="/api")
 @r.get("/door/{name}")
 def door(name: str, request: Request):
     """Where a business's LARIS is. The address is public anyway (its customers use it); whether it runs with us or on its own server is not said."""
-    throttle(f"door:{auth.client_ip(request)}", 30, 600, "Too many tries. Wait a few minutes and try again.")
+    throttle(f"door:{auth.caller(request)}", 30, 600, "Too many tries. Wait a few minutes and try again.")
     slug = name.strip().lower()
     row = stores.find(slug) if stores.domain() and stores.SLUG.fullmatch(slug) else None
     if not row:
@@ -36,7 +36,7 @@ class Recover(BaseModel, extra="forbid"):
 @r.post("/store/recover")
 def recover(body: Recover, request: Request):
     """Everybody forgot, or LARIS restarted and nobody who signed in before is at hand: the owner's recovery code opens the store and sets a password."""
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"recover:{ip}", 8, 3600, "Too many tries. Try again in an hour.")
     if not stores.here():
         raise ApiError(404, "no_store", "This page belongs to a business's own address.")

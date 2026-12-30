@@ -146,7 +146,7 @@ def _open(c, token: str):
 
 @r.get("/public/delivery/{token}")
 def view(token: str, request: Request):
-    if bad := _slow(f"pd-get:ip:{auth.client_ip(request)}", 30, 60):
+    if bad := _slow(f"pd-get:ip:{auth.caller(request)}", 30, 60):
         return bad
     if not TOKEN.fullmatch(token):
         return _gone()
@@ -205,7 +205,7 @@ def mark_ok(v: str) -> str:
 
 @r.post("/public/delivery/{token}/sign")
 def sign(token: str, body: Sign, request: Request):
-    ip, cl = auth.client_ip(request), request.headers.get("content-length") or "0"
+    ip, cl = auth.caller(request), request.headers.get("content-length") or "0"
     if not cl.isdigit() or int(cl) > MAX_BODY + 2048:
         return _err(413, "too_large", "request body too large")
     h = auth.token_hash(token)
@@ -242,7 +242,7 @@ class Feedback(BaseModel, extra="forbid"):
 @r.post("/public/delivery/{token}/feedback")
 def feedback(token: str, body: Feedback, request: Request):
     """The customer's rating, from the same link, once the delivery is signed for. The first answer stands."""
-    if bad := _slow(f"pd-fb:ip:{auth.client_ip(request)}", 10, 3600):
+    if bad := _slow(f"pd-fb:ip:{auth.caller(request)}", 10, 3600):
         return bad
     if not TOKEN.fullmatch(token):
         return _gone()

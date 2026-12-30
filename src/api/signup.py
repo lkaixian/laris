@@ -105,7 +105,7 @@ def _echo(code: str) -> dict:
 
 
 def _guard(request: Request, what: str, email: str, n_ip: int, n_email: int, window: int):
-    throttle(f"{what}:ip:{auth.client_ip(request)}", n_ip, window, "Too many requests. Try again later.")
+    throttle(f"{what}:ip:{auth.caller(request)}", n_ip, window, "Too many requests. Try again later.")
     throttle(f"{what}:{email}", n_email, window, "Too many requests for this email. Try again later.")
 
 
@@ -132,7 +132,7 @@ class Check(BaseModel, extra="forbid"):
 def check(body: Check, request: Request):
     """Is this business name free? Taken = a business with an active account has it; an unverified attempt does not block.
     Only names are checked: one email may own several businesses, so an email is never "taken" (and this must not tell who has an account)."""
-    throttle(f"check:ip:{auth.client_ip(request)}", 10, 300, "Too many checks. Try again in a few minutes.")
+    throttle(f"check:ip:{auth.caller(request)}", 10, 300, "Too many checks. Try again in a few minutes.")
     throttle("check:all", 2000, 86400, "Too many checks today. Try again tomorrow.")
     with db.tx("staff", "signup", tenant=db.ALL_TENANTS) as c:
         return {"available": not c.execute(
@@ -173,7 +173,7 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
 
 @r.post("/signup/verify")
 def verify(body: Verify, request: Request):
-    throttle(f"verify:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"verify:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
         us = c.execute("select id from users where lower(email)=%s and not active and email_verified_at is null for update", (body.email,)).fetchall()
         hit = _redeem(c, us, "verify", body.code)  # bound to its own user: another pending account of this email stays pending
@@ -246,7 +246,7 @@ def forgot(body: EmailOnly, request: Request, bg: BackgroundTasks):
 
 @r.post("/password/reset")
 def reset(body: Reset, request: Request):
-    throttle(f"reset:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"reset:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     if why := auth.weak_password(body.new_password, body.email.split("@")[0]):
         raise ApiError(422, "weak_password", why)  # before the code is spent
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:

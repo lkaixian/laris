@@ -111,7 +111,7 @@ def directory(view: str = "recommended", ctx: Ctx = Depends(read_ctx)):
 # ------------------------------------------------------------------ the public application
 @r.post("/public/shipping/apply", status_code=202)
 def apply(body: ApplyIn, request: Request):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"ship-ip:{ip}", 3, 86400, "Too many applications from this network. Try again tomorrow.")
     throttle("ship-all", 100, 86400, "Applications are busy. Try again later.")
     throttle(f"ship-mail:{auth.token_hash(body.contact_email)}", 2, 86400, "Too many applications for this email address today.")

@@ -51,7 +51,7 @@ def _clean(s: str) -> str:
 def start(body: Start, request: Request):
     _on()
     ip = auth.client_ip(request)
-    throttle(f"installer:{ip}", 20, 3600, "Too many tries. Wait an hour, or paste the licence key instead.")
+    throttle(f"installer:{auth.caller(request)}", 20, 3600, "Too many tries. Wait an hour, or paste the licence key instead.")
     now, device = time.time(), secrets.token_urlsafe(32)
     with _LOCK:
         for k in [k for k, w in _WAIT.items() if w["until"] < now]:
@@ -68,7 +68,7 @@ def start(body: Start, request: Request):
 @r.post("/cloud/signin/answer")
 def answer(body: Device, request: Request):
     _on()
-    throttle(f"installer-ask:{auth.client_ip(request)}", 120, 60, "Too many tries. Wait a minute.")
+    throttle(f"installer-ask:{auth.caller(request)}", 120, 60, "Too many tries. Wait a minute.")
     me = auth.token_hash(body.device)
     with _LOCK:
         code = next((k for k, w in _WAIT.items() if w["device"] == me and w["until"] > time.time()), None)

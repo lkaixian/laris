@@ -131,7 +131,7 @@ def _review(c, token: str):
 
 @r.get("/public/shipping/reply/{token}")
 def public_review(token: str, request: Request):
-    throttle(f"shiprv:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"shiprv:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "shipping:reply", tenant=db.ALL_TENANTS) as c:
         v = _review(c, token)
     return JR({"company": v["company"], "rating": v["rating"], "text": v["body"], "answered": bool(v["reply"])})  # no business, no person
@@ -148,7 +148,7 @@ class Reply(BaseModel, extra="forbid"):
 
 @r.post("/public/shipping/reply/{token}", status_code=201)
 def public_reply(token: str, body: Reply, request: Request):
-    throttle(f"shiprvw:{auth.client_ip(request)}", 20, 600, "Too many requests. Try again later.")
+    throttle(f"shiprvw:{auth.caller(request)}", 20, 600, "Too many requests. Try again later.")
     with db.tx("staff", "shipping:reply", tenant=db.ALL_TENANTS) as c:
         v = _review(c, token)
         if c.execute("update shipment_reviews set reply=%s, replied_at=now() where id=%s and reply is null returning id", (body.text, v["id"])).fetchone() is None:

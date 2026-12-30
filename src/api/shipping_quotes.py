@@ -223,7 +223,7 @@ def _target(c, token: str):
 
 @r.get("/public/shipping/quote/{token}")
 def public_view(token: str, request: Request):
-    throttle(f"shipq:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"shipq:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "shipping:link", tenant=db.ALL_TENANTS) as c:
         t = _target(c, token)
         q = c.execute("""select service, origin, destination, incoterm, weight_kg, cbm, packages, goods_description, hs_code, dangerous_goods, ready_on, needs_clearance, chosen_at
@@ -234,7 +234,7 @@ def public_view(token: str, request: Request):
 
 @r.post("/public/shipping/quote/{token}", status_code=201)
 def public_quote(token: str, body: QuoteIn, request: Request):
-    throttle(f"shipqw:{auth.client_ip(request)}", 20, 600, "Too many requests. Try again later.")
+    throttle(f"shipqw:{auth.caller(request)}", 20, 600, "Too many requests. Try again later.")
     today = pipeline.today_my()
     if body.valid_until < today or body.valid_until > today + timedelta(days=120):
         raise ApiError(422, "bad_validity", "the quote must be valid from today, for at most 120 days")

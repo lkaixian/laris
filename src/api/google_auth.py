@@ -82,7 +82,7 @@ def unlink(body: Password, ctx: Ctx = Depends(write_ctx)):
 @r.post("/login/google/device")
 def device_start(request: Request):
     _on()
-    throttle(f"google-device:{auth.client_ip(request)}", 10, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
+    throttle(f"google-device:{auth.caller(request)}", 10, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
     code, secret = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8)), secrets.token_urlsafe(24)
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         c.execute("delete from google_device_logins where expires_at < now() - interval '1 hour'")
@@ -100,7 +100,7 @@ class Approve(BaseModel, extra="forbid"):
 def device_approve(body: Approve, request: Request):
     """Called by the web page after Google sign-in: ties the code to the one account linked to that Google account (not yet a session)."""
     _on()
-    throttle(f"google-approve:{auth.client_ip(request)}", 20, 600, "Too many attempts. Wait a few minutes and try again.")
+    throttle(f"google-approve:{auth.caller(request)}", 20, 600, "Too many attempts. Wait a few minutes and try again.")
     g = _who(body.id_token)
     code = body.code.strip().upper().replace("-", "").replace(" ", "")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
@@ -135,7 +135,7 @@ class GoogleLogin(BaseModel, extra="forbid"):
 @r.post("/login/google")
 def login(body: GoogleLogin, request: Request):
     _on()
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     key = f"google|{ip}"
     throttle(f"google-login:{ip}", 20, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
     sub = _who(body.id_token)["sub"] if body.id_token else None

@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import ai_log, clock, db, pipeline, scheduler
+from src.channels import telegram
 from src.api import deps, webhooks
 from src.api.deps import Services
 from src.app import app
@@ -51,7 +52,7 @@ class FakeSvc(Services):
         self.ilmu = httpx.Client(transport=httpx.MockTransport(handler))
 
     def send(self, channel, to, text, phone_id=None):
-        self.sent.append((channel, to, text))
+        self.sent.append((channel, to, telegram._rich(text)["text"] if channel == "telegram" else text))  # as the reader sees it
         self.via = getattr(self, "via", []) + [phone_id]
         return f"wamid.{len(self.sent)}"
 

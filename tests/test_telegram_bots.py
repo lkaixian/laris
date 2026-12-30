@@ -27,7 +27,7 @@ class TG:
     """Records (token, method, json) and answers like Telegram. `down` = network failure."""
 
     def __init__(self):
-        self.url = "https://x"
+        self.url, self.svc, self.may = "https://x", None, []
         self.calls, self.down, self.manage, self.mtoken = [], False, True, BOT_B  # manage: the helper's can_manage_bots; mtoken: what getManagedBotToken returns
         self.client = httpx.Client(transport=httpx.MockTransport(self))
 
@@ -38,8 +38,12 @@ class TG:
             raise httpx.ConnectError("down")
         if tok.startswith("999999"):
             return httpx.Response(401, json={"ok": False})
+        if meth == "sendMessage" and self.svc:  # a message with buttons goes straight to Telegram: in the tests it counts as sent like the others
+            b = self.calls[-1][2]
+            self.svc.sent.append(("telegram", b["chat_id"], b["text"]))
+            self.svc.via = [*getattr(self.svc, "via", []), tok]
         bid = int(tok.split(":")[0])
-        res = {"getMe": {"id": bid, "username": f"bot{bid}", "first_name": "Shop", "can_manage_bots": self.manage}, "getWebhookInfo": {"url": self.url},
+        res = {"getMe": {"id": bid, "username": f"bot{bid}", "first_name": "Shop", "can_manage_bots": self.manage}, "getWebhookInfo": {"url": self.url, "allowed_updates": self.may}, "getMyDescription": {"description": ""}, "getMyShortDescription": {"short_description": "by hand"},
                "sendMessage": {"chat": {"id": 1}, "message_id": 1}, "getManagedBotToken": self.mtoken, "replaceManagedBotToken": self.mtoken}.get(meth, True)
         return httpx.Response(200, json={"ok": True, "result": res})
 
@@ -58,6 +62,7 @@ def tge(env, monkeypatch):
     telegram_bots._LIVE.clear()
     telegram_bots._HELPER.clear()
     e.tg = TG()
+    e.tg.svc = e.svc
     e.svc.http = e.tg.client
     e.seed_t = str(e.sql("select id from tenants")[0]["id"])
     e.att = str(e.sql("insert into tenants(name, trade_template, min_margin_pct) values ('Other Shop','made_to_order',20) returning id")[0]["id"])
@@ -302,6 +307,7 @@ def test_the_bots_follow_the_server_to_its_new_address(tge, monkeypatch):
     e = tge
     monkeypatch.delenv("LARIS_HELPER_WEBHOOK_SECRET")  # then one is made from SECRET_KEY
     tghook._right.clear()
+    tghook._menu.clear()
     assert connect(e).status_code == 200
     path = e.tg.of("setWebhook")[0][1]["url"].removeprefix("https://laris.test")
     e.tg.calls.clear()
@@ -321,6 +327,13 @@ def test_the_bots_follow_the_server_to_its_new_address(tge, monkeypatch):
     assert tghook.point(e.svc.http) == 1
     (tok, b), = e.tg.of("setWebhook")
     assert tok == HELPER and b["url"] == "https://new.test/webhooks/telegram/helper" and "managed_bot" in b["allowed_updates"]
+    e.tg.url, e.tg.may = b["url"], ["message", "managed_bot"]  # set before the bot had buttons: asked again for those, once
+    tghook._right.clear()
+    assert tghook.point(e.svc.http) == 1 and "callback_query" in e.tg.of("setWebhook")[-1][1]["allowed_updates"]
+    e.tg.may = e.tg.of("setWebhook")[-1][1]["allowed_updates"]
+    tghook._right.clear()
+    assert tghook.point(e.svc.http) == 0
+    assert {(t, x["language_code"]) for t, x in e.tg.of("setMyCommands")} >= {(HELPER, ""), (HELPER, "ms")} and len(e.tg.of("setMyDescription")) == 2
     assert helper(e, "/start", secret=b["secret_token"]).status_code == 200 and helper(e, "/start", secret="").status_code == 403
     tghook._right.clear()
     monkeypatch.setenv("APP_PUBLIC_URL", "http://127.0.0.1:5000")
@@ -373,6 +386,7 @@ def test_a_linked_staff_catalog_photo_through_the_helper_reaches_the_catalog_pat
         monkeypatch.delenv(k, raising=False)
     telegram_bots._HELPER.clear()
     e.tg = TG()
+    e.tg.svc = e.svc
     e.svc.http = e.tg.client
     e.svc.media["P"] = (photo(), "image/jpeg")
     helper(e, f"/start link_{newcode(e, e.staff)['code']}")
@@ -464,7 +478,7 @@ def test_words_to_the_laris_bot_reach_the_desk_and_the_answer_goes_back(tge, mon
     helper(e, f"/start link_{newcode(e)['code']}", chat=6100, mid=1)
     e.tg.calls.clear()
     helper(e, "/support", chat=6100, mid=2)
-    assert e.tg.of("sendMessage")[0][1]["reply_markup"] == {"force_reply": True}
+    assert e.tg.of("sendMessage")[0][1]["reply_markup"]["force_reply"] is True
     helper(e, "My invoice looks wrong", chat=6100, mid=3, reply_to_message={"message_id": 2, "text": "LARIS support\nWhat would you like to ask?"})
     helper(e, "/support and one more thing", chat=6100, mid=4)
     assert [x["body"] for x in e.sql("select m.body from ticket_messages m join tickets t on t.id=m.ticket_id where t.tg_chat='6100' order by m.id")] == ["My invoice looks wrong", "and one more thing"]
@@ -558,7 +572,7 @@ def test_reports_and_unlinking_from_telegram(tge, monkeypatch):
     e.tg.calls.clear()
     helper(e, "/tickets", mid=5)
     (_, b), = e.tg.of("sendMessage")
-    assert len(b["reply_markup"]["inline_keyboard"]) == 2 and "/#/ticket/" in b["reply_markup"]["inline_keyboard"][0][0]["url"]
+    assert len(b["reply_markup"]["inline_keyboard"]) == 3 and b["reply_markup"]["inline_keyboard"][0][0]["text"].startswith("🕒 ") and "/#/ticket/" in b["reply_markup"]["inline_keyboard"][0][0]["url"]
     assert app(chat=9901).json()["tickets"] == []
     helper(e, f"/start link_{newcode(e)['code']}", mid=6)
     assert app("/unlink", chat=9901).json()["linked"] is False and handle(e, e.owner) == "tg:5551"  # only the chat that Telegram signed
@@ -590,7 +604,7 @@ def test_the_owner_tries_the_shops_own_bot_like_a_customer(tge):
     write("/start", 1)
     assert "Staff:" not in e.tg.of("sendMessage")[-1][1]["text"]
     write("hi", 2)
-    assert e.svc.sent[-1][2].startswith("Hi! Send what you need") and "Staff:" not in e.svc.sent[-1][2] and count() == before
+    assert e.svc.sent[-1][2].startswith("👋 Hi! Send what you need") and "Staff:" not in e.svc.sent[-1][2] and count() == before
     # the shop answers from the app: what is written next, also as an answer to it, goes on in the same enquiry
     p = e.sql("select id from parties where contact='5551' or contact='tg:5551'")[0]["id"]
     eid = e.sql(f"insert into enquiries(tenant_id,party_id,channel,status,person_at) values ('{e.seed_t}','{p}','telegram','new',now()) returning id")[0]["id"]
@@ -602,6 +616,42 @@ def test_the_owner_tries_the_shops_own_bot_like_a_customer(tge):
     assert [x["body"] for x in e.sql(f"select body from messages where enquiry_id='{eid}' order by created_at")] == ["yes please", "and one more thing", "hi"]
 
 
+def press(e, data, chat=5551, at=None, lang="en"):
+    upd = {"callback_query": {"id": "77", "from": {"id": chat, "language_code": lang}, "data": data, "message": {"message_id": 9, "chat": {"id": at or chat}}}}
+    return e.c.post("/webhooks/telegram/helper", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": HSECRET})
+
+
+def test_a_button_of_the_laris_bot_is_the_command_it_stands_for(tge, monkeypatch):
+    e = tge
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.example")
+    helper(e, "hi")
+    (ask, mine), (sign,) = e.tg.of("sendMessage")[-1][1]["reply_markup"]["inline_keyboard"]
+    assert ask["callback_data"] == "/support" and mine["callback_data"] == "/tickets" and sign["url"] == "https://laris.test/#/account/telegram"
+    assert press(e, "/support").status_code == 200
+    assert e.tg.of("answerCallbackQuery")[-1][1] == {"callback_query_id": "77"} and e.tg.of("sendMessage")[-1][1]["reply_markup"]["force_reply"] is True
+    press(e, "/tickets", lang="ms")
+    assert "belum bertanya" in e.svc.sent[-1][2] and [x[0]["callback_data"] for x in e.tg.of("sendMessage")[-1][1]["reply_markup"]["inline_keyboard"]] == ["/support"]
+    n = len(e.svc.sent)
+    for bad in ("/unlink", "/link abc", "hello", None, 5):  # only what our own buttons say
+        assert press(e, bad).status_code == 200
+    press(e, "/support", at=-100123)  # in a group: whoever pressed is not the chat
+    for junk in ("x", {}, {"data": "/support"}, {"data": "/support", "from": {"id": 5551}, "message": None}):
+        assert e.c.post("/webhooks/telegram/helper", json={"callback_query": junk}, headers={"X-Telegram-Bot-Api-Secret-Token": HSECRET}).status_code == 200
+    assert len(e.svc.sent) == n and e.c.post("/webhooks/telegram/helper", json={"callback_query": {}}).status_code == 403
+
+
+def test_linking_is_told_in_the_readers_language_and_names_stay_as_written(tge):
+    e = tge
+    e.sql("update tenants set name='A <b>_*&' where id=%s returning id", (e.seed_t,))
+    helper(e, f"/start link_{newcode(e)['code']}", **{"from": {"id": 5551, "language_code": "ms"}})
+    b = e.tg.of("sendMessage")[-1][1]
+    assert b["text"].startswith("✅ Dipautkan kepada A <b>_*& sebagai") and b["entities"][0] == {"type": "bold", "offset": 2, "length": len("Dipautkan kepada A <b>_*&")} and "parse_mode" not in b
+    from src.api import helper_bot
+    en, ms = helper_bot.T["en"], helper_bot.T["ms"]
+    import re
+    assert en.keys() == ms.keys() and all(sorted(re.findall(r"{\w+}", en[k])) == sorted(re.findall(r"{\w+}", ms[k])) and en[k].count("\x02") == en[k].count("\x03") == ms[k].count("\x02") == ms[k].count("\x03") for k in en)
+
+
 def test_plain_words_from_a_linked_person_get_help_and_leave_no_enquiry(tge, monkeypatch):
     e = tge
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.example")
@@ -611,7 +661,9 @@ def test_plain_words_from_a_linked_person_get_help_and_leave_no_enquiry(tge, mon
     for i, words in enumerate(("hi", "/help", "How do I change my plan?")):
         helper(e, words, mid=10 + i)
         b = e.tg.of("sendMessage")[-1][1]
-        assert b["text"].startswith("You are linked to LARIS (") and "/newbot" in b["text"] and "/support" in b["text"] and b["reply_markup"]["inline_keyboard"][0][0]["web_app"]
+        assert b["text"].startswith("✅ You are linked to LARIS (") and b["entities"][0]["type"] == "bold"
+        rows = b["reply_markup"]["inline_keyboard"]
+        assert rows[0][0]["web_app"] and rows[1][0]["url"].startswith("https://t.me/newbot/") and [x["callback_data"] for x in rows[2]] == ["/support", "/tickets"]
     helper(e, "see you at 5", mid=20)
     assert "no prices" in e.svc.sent[-1][2] and "/support" in e.svc.sent[-1][2] and count() == n
     managed(e)

@@ -14,6 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, 
 from pydantic import BaseModel, Field, field_validator
 
 from .. import auth, db, download_notify, mailer, pipeline, tgbots, ticket_mail, two_step_reset, worktime
+from ..channels import telegram
 from ..errors import ApiError
 from .app_auth import Proof, prove
 from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
@@ -107,16 +108,16 @@ def from_chat(svc, chat: str, text: str, lang: str, no: int | None = None, fresh
     if not new:
         return None
     h = {"days": worktime.REPLY_DAYS, "open": worktime.SUPPORT["open"], "close": worktime.SUPPORT["close"], "link": _link(t["id"])}
-    return (f"{CHAT_HEAD} ({t['no']})\n" + ("Terima kasih. Mesej anda telah sampai kepada kami. Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
-            "Untuk menambah gambar atau memadam laporan: {link}\nPautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
-            "Thank you. Your message has reached us. We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
-            "To add a picture or delete the report: {link}\nThe link is private. We never ask for a password or a code.").format(**h))
+    return (telegram.bold(f"{CHAT_HEAD} ({t['no']})") + "\n\n" + ("✅ Terima kasih. Mesej anda telah sampai kepada kami. Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
+            "📎 Untuk menambah gambar atau memadam laporan: {link}\n\n🔒 Pautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
+            "✅ Thank you. Your message has reached us. We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
+            "📎 To add a picture or delete the report: {link}\n\n🔒 The link is private. We never ask for a password or a code.").format(**h))
 
 
 def _to_chat(svc, t: dict, text: str, closed: bool) -> None:
     ms = t["lang"] == "ms"
-    end = "" if not closed else "\n\nLaporan ini ditutup. Jika belum selesai, tulis di sini dan ia akan dibuka semula." if ms else "\n\nThis report is closed. If it is not solved, write here and it opens again."
-    whole = f"{CHAT_HEAD} ({t['no']})\n{text}{end}"
+    end = "" if not closed else "\n\n✅ Laporan ini ditutup. Jika belum selesai, tulis di sini dan ia akan dibuka semula." if ms else "\n\n✅ This report is closed. If it is not solved, write here and it opens again."
+    whole = telegram.bold(f"{CHAT_HEAD} ({t['no']})") + f"\n\n{text}{end}"
     try:
         for i in range(0, len(whole), 4000):  # Telegram takes 4096 characters in one message
             svc.send("telegram", t["tg_chat"], whole[i:i + 4000], tgbots.helper())

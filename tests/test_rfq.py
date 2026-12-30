@@ -211,7 +211,7 @@ def test_reply_links_by_reply_to_then_falls_back(env, monkeypatch):
     assert reply_in(e, "RM3", mid="wamid.r2").status_code == 200  # no quote: the newest still-waiting ask
     by = {i["id"]: i["replies"][0] for i in listing(e)}
     assert by[second]["status"] == "ready"
-    assert e.svc.sent[-1][2] == "Thanks, we have your reply."
+    assert e.svc.sent[-1][2] == "👍 Thanks, we have your reply."
     ai = e.ai.calls
     assert reply_in(e, "RM3", mid="wamid.r2").status_code == 200  # provider retry
     assert e.ai.calls == ai and e.sql("select count(*) n from rfq_replies")[0]["n"] == 2
@@ -435,7 +435,7 @@ def test_telegram_reply_links_by_reply_to_then_fallback(env, monkeypatch):
     assert tg_in(e, "RM3 first", reply_to_message={"message_id": int(w1.split(":")[1])}).status_code == 200
     by = {i["id"]: i["replies"][0] for i in listing(e)}
     assert by[first]["status"] == "ready" and D(by[first]["unit_price"]) == 3 and by[second]["status"] == "waiting"
-    assert e.svc.sent[-1] == ("telegram", "5551", "Thanks, we have your reply.")  # acknowledged on the same channel
+    assert e.svc.sent[-1] == ("telegram", "5551", "👍 Thanks, we have your reply.")  # acknowledged on the same channel
     assert tg_in(e, "RM3", mid=2).status_code == 200  # no quote: newest waiting ask
     assert {i["id"]: i["replies"][0]["status"] for i in listing(e)}[second] == "ready"
     ai = e.ai.calls

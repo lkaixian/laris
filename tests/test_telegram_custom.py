@@ -46,7 +46,8 @@ def test_managed_bot_is_connected_for_the_linked_owner_only(tge, caplog):
     assert e.tg.of("getManagedBotToken") == [(HELPER, {"user_id": 222222})]
     (tok, hook), = e.tg.of("setWebhook")
     assert tok == BOT_B and hook["url"].startswith("https://laris.test/webhooks/telegram/b/") and e.tg.of("setMyCommands")
-    assert e.svc.sent[-1] == ("telegram", "5551", "Your bot @bot222222 is connected. Customers can message it now.") and e.svc.via[-1] == HELPER
+    assert e.svc.sent[-1][:2] == ("telegram", "5551") and "Your bot @bot222222 is connected." in e.svc.sent[-1][2] and e.svc.via[-1] == HELPER
+    assert e.tg.of("sendMessage")[-1][1]["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://t.me/bot222222"
     assert "telegram bot connected" in json.dumps(e.sql("select event from audit_log"))
     assert tg_get(e)["connected"] is True
     for blob in (caplog.text, json.dumps(e.sql("select event, before, after from audit_log"), default=str), e.svc.sent[-1][2]):
@@ -100,7 +101,7 @@ def test_helper_webhook_registration_asks_for_managed_bot_updates(monkeypatch, c
     monkeypatch.setenv("LARIS_HELPER_WEBHOOK_SECRET", "s")
     monkeypatch.setenv("LARIS_HELPER_BOT_TOKEN", HELPER)
     setup_channels.main(["helper-webhook", "https://x.test/webhooks/telegram/helper"])
-    assert dict(seen)["setWebhook"]["allowed_updates"] == ["message", "managed_bot"]
+    assert dict(seen)["setWebhook"]["allowed_updates"] == ["message", "managed_bot", "callback_query"]
 
 
 def test_create_link_and_blocked_states(tge, monkeypatch):
@@ -189,13 +190,13 @@ def test_start_sends_the_welcome_with_a_persistent_keyboard_and_help_the_help_te
     assert tg_b(e, key, "/start", sec).status_code == 200
     (_, sent), = e.tg.of("sendMessage")
     assert sent["text"] == "Welcome to the shop" and "parse_mode" not in sent
-    assert sent["reply_markup"] == {"keyboard": [[{"text": "Price list"}], [{"text": "Talk to us"}], [{"text": "Check JS-SEZ readiness"}]], "resize_keyboard": True, "is_persistent": True}  # the owner's buttons, then the JS-SEZ check
+    assert sent["reply_markup"] == {"keyboard": [[{"text": "Price list"}], [{"text": "Talk to us"}], [{"text": "📋 Check JS-SEZ readiness"}]], "resize_keyboard": True, "is_persistent": True}  # the owner's buttons, then the JS-SEZ check
     tg_b(e, key, "/help", sec, mid=2)
     assert e.svc.sent[-1][2] == "Send a list" and len(e.tg.of("sendMessage")) == 1  # /help has no keyboard
     put(e, {"quick_replies": []})
     tg_b(e, key, "/start", sec, mid=3)
     (_, sent), = e.tg.of("sendMessage")[1:]
-    assert sent["text"] == "Welcome to the shop" and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # no owner buttons: the check button alone
+    assert sent["text"] == "Welcome to the shop" and sent["reply_markup"]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]  # no owner buttons: the check button alone
 
 
 def test_start_for_a_business_without_settings_and_isolation_between_businesses(tge):
@@ -204,7 +205,7 @@ def test_start_for_a_business_without_settings_and_isolation_between_businesses(
     key, sec = biz(e, BOT_A, e.AO)  # the other business's bot
     tg_b(e, key, "/start", sec)
     (_, sent), = e.tg.of("sendMessage")
-    assert sent["text"] == webhooks.HELP.split("\n")[0] and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
+    assert sent["text"] == webhooks.HELP.split("\n\n")[0] and sent["reply_markup"]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
 
 
 def test_legacy_env_bot_uses_the_same_settings(tge, monkeypatch):
@@ -216,7 +217,7 @@ def test_legacy_env_bot_uses_the_same_settings(tge, monkeypatch):
     upd = {"message": {"message_id": 1, "chat": {"id": 5}, "date": 1700000000, "text": "/start"}}
     assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "legacy"}).status_code == 200
     (tok, sent), = e.tg.of("sendMessage")
-    assert tok.startswith("333333") and sent["text"] == "Legacy welcome" and sent["reply_markup"]["keyboard"] == [[{"text": "Menu"}], [{"text": "Check JS-SEZ readiness"}]]
+    assert tok.startswith("333333") and sent["text"] == "Legacy welcome" and sent["reply_markup"]["keyboard"] == [[{"text": "Menu"}], [{"text": "📋 Check JS-SEZ readiness"}]]
 
 
 def test_after_hours_note_is_appended_only_outside_hours(tge, monkeypatch):
@@ -229,7 +230,7 @@ def test_after_hours_note_is_appended_only_outside_hours(tge, monkeypatch):
         monkeypatch.setattr(webhooks, "_now", lambda now=now: now)
         tg_b(e, key, "10 small parts", sec, mid=i + 1)
         out = e.svc.sent[-1][2]
-        assert out.startswith("Thanks, we received your enquiry") and out.endswith("\n\nWe are closed, back at 9.") == late, out
+        assert out.startswith("✅ Thanks, we received your enquiry") and out.endswith("\n\nWe are closed, back at 9.") == late, out
     put(e, {"after_hours": {"enabled": False}})
     monkeypatch.setattr(webhooks, "_now", lambda: WED_NIGHT)
     tg_b(e, key, "10 small parts", sec, mid=9)
@@ -248,7 +249,7 @@ def test_language_choice(tge, lang, text, word):
     put(e, {"language": lang})
     key, sec = biz(e)
     tg_b(e, key, text, sec)
-    assert e.svc.sent[-1][2].startswith(word)
+    assert e.svc.sent[-1][2].startswith("✅ " + word)
 
 
 def test_malay_clarify_welcome_and_apology(tge):
@@ -257,12 +258,12 @@ def test_malay_clarify_welcome_and_apology(tge):
     put(e, {"language": "auto"})
     key, sec = biz(e)
     tg_b(e, key, "tolong beri harga", sec)
-    assert e.svc.sent[-1][2].startswith("Maaf, kami tidak pasti") and "Sila balas" in e.svc.sent[-1][2]
+    assert e.svc.sent[-1][2].startswith("🤔 Maaf, kami tidak pasti") and "Sila balas" in e.svc.sent[-1][2]
     tg_b(e, key, "/start", sec, mid=2)
-    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"].split("\n")[0]  # nothing in "/start" says Malay
+    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"].split("\n\n")[0]  # nothing in "/start" says Malay
     put(e, {"language": "ms"})
     tg_b(e, key, "/start", sec, mid=3)
-    assert e.tg.of("sendMessage")[-1][1]["text"].startswith("Hai!")
+    assert e.tg.of("sendMessage")[-1][1]["text"].startswith("👋 Hai!")
     assert webhooks.T["en"].keys() == webhooks.T["ms"].keys() and all(webhooks.T["ms"].values())
     e.ai.fail = True
     e.ai.payload = {"items": [PART]}

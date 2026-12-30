@@ -1121,7 +1121,7 @@ def test_telegram_start_replies_with_help_and_records_nothing(env, monkeypatch):
     monkeypatch.setattr(webhooks.telegram, "send_message", lambda to, text, reply_markup=None, **k: shown.append((to, text, reply_markup)))
     upd = {"update_id": 9, "message": {"message_id": 9, "date": 1700000000, "chat": {"id": 5151}, "text": "/start"}}
     assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": TG_SECRET}).status_code == 200
-    assert shown[-1][0] == "5151" and "how much" in shown[-1][1] and shown[-1][2]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]
+    assert shown[-1][0] == "5151" and "how much" in shown[-1][1] and shown[-1][2]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]
     assert e.sql("select count(*) n from enquiries")[0]["n"] == n
 
 

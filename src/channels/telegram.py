@@ -56,9 +56,29 @@ def parse_update(update: dict) -> InboundMessage | None:
     return msg
 
 
+def bold(words: str) -> str:
+    return f"\x02{words}\x03"
+
+
+def _rich(text: str) -> dict:
+    """What bold() marked goes out bold: as places in the text and not as HTML, so that a name or a message with < or * in it stays as it was written."""
+    out, places, at = "", [], None
+    for part in re.split("([\x02\x03])", text):
+        here = len(out.encode("utf-16-le")) // 2  # Telegram counts so
+        if part == "\x02":
+            at = here
+        elif part == "\x03":
+            if at is not None and here > at:
+                places.append({"type": "bold", "offset": at, "length": here - at})
+            at = None
+        else:
+            out += part
+    return {"text": out, **({"entities": places} if places else {})}
+
+
 def send_message(chat_id, text, *, client=None, token=None, reply_markup=None) -> str:
     r = (client or httpx.Client(timeout=20)).post(
-        _api("sendMessage", token), json={"chat_id": chat_id, "text": text, **({"reply_markup": reply_markup} if reply_markup else {})}
+        _api("sendMessage", token), json={"chat_id": chat_id, **_rich(text), **({"reply_markup": reply_markup} if reply_markup else {})}
     )
     _ok(r, "sendMessage")
     res = r.json()["result"]
@@ -71,6 +91,11 @@ def react(chat_id, message_id, emoji, *, client=None, token=None) -> None:
         _api("setMessageReaction", token),
         json={"chat_id": chat_id, "message_id": int(message_id), "reaction": [{"type": "emoji", "emoji": emoji}]})
     _ok(r, "setMessageReaction")
+
+
+def answer_button(query_id, *, client=None, token=None) -> None:
+    """A press on a button is received; without this the button goes on turning."""
+    _ok((client or httpx.Client(timeout=10)).post(_api("answerCallbackQuery", token), json={"callback_query_id": query_id}), "answerCallbackQuery")
 
 
 def chat_action(chat_id, action="typing", *, client=None, token=None) -> None:
@@ -127,16 +152,40 @@ def set_webhook(url, secret, *, client=None, token=None, updates=("message",), d
     return r.json()
 
 
-COMMANDS = [{"command": "start", "description": "How to use this bot"}, {"command": "help", "description": "What you can send"},
-            {"command": "person", "description": "Talk to a person"},
-            {"command": "ready", "description": "JS-SEZ readiness check (English)"},
-            {"command": "siap", "description": "Semakan kesediaan JS-SEZ (Bahasa Melayu)"},
-            {"command": "catalog", "description": "Staff: caption a product photo with this"}]
+COMMANDS = [{"command": "start", "description": "👋 How to use this bot"}, {"command": "help", "description": "💡 What you can send"},
+            {"command": "person", "description": "🙋 Talk to a person"},
+            {"command": "ready", "description": "📋 JS-SEZ readiness check (English)"},
+            {"command": "siap", "description": "📋 Semakan kesediaan JS-SEZ (Bahasa Melayu)"},
+            {"command": "catalog", "description": "📸 Staff: caption a product photo with this"}]
+MENUS = {"": COMMANDS, "ms": [{"command": "start", "description": "👋 Cara menggunakan bot ini"}, {"command": "help", "description": "💡 Apa yang boleh dihantar"},
+                              {"command": "person", "description": "🙋 Bercakap dengan orang"}, *COMMANDS[3:5], {"command": "catalog", "description": "📸 Staf: jadikan ini kapsyen gambar produk"}]}  # by the language of the reader's Telegram
+HELPER_UPDATES = ("message", "managed_bot", "callback_query")  # managed_bot: one-tap creation of a shop's bot; callback_query: a press on a button
 
 
-HELPER_COMMANDS = [{"command": "newbot", "description": "Create a Telegram bot for my shop"}, {"command": "support", "description": "Ask the LARIS team"},
-                   {"command": "tickets", "description": "My questions and their answers"}, {"command": "link", "description": "Link my LARIS account"},
-                   {"command": "help", "description": "What this bot can do"}, {"command": "unlink", "description": "Disconnect my LARIS account"}]
+def _menu(**names) -> list[dict]:
+    return [{"command": c, "description": d} for c, d in names.items()]
+
+
+HELPER_COMMANDS = {"": _menu(newbot="🤖 Create a Telegram bot for my shop", support="💬 Ask the LARIS team", tickets="🎫 My questions and their answers",
+                             link="🔗 Link my LARIS account", help="💡 What this bot can do", unlink="🔓 Disconnect my LARIS account"),
+                   "ms": _menu(newbot="🤖 Cipta bot Telegram untuk kedai saya", support="💬 Tanya pasukan LARIS", tickets="🎫 Soalan saya dan jawapannya",
+                               link="🔗 Pautkan akaun LARIS saya", help="💡 Apa yang bot ini boleh buat", unlink="🔓 Putuskan akaun LARIS saya")}
+# What Telegram shows in the empty chat before Start (512 characters at most), and on the bot's profile (120)
+ABOUT = {"": ("👋 Welcome to LARIS!\n\n💬 Ask our team anything\n🤖 Create a Telegram bot for your shop\n📸 Add products by photo\n📄 Forward supplier price lists\n\nPress Start to begin.",
+              "Help, and a Telegram bot for your shop. By LARIS, quotes and orders for small businesses. larisniaga.com"),
+         "ms": ("👋 Selamat datang ke LARIS!\n\n💬 Tanya pasukan kami apa sahaja\n🤖 Cipta bot Telegram untuk kedai anda\n📸 Tambah produk melalui gambar\n📄 Majukan senarai harga pembekal\n\nTekan Start untuk bermula.",
+                "Bantuan, dan bot Telegram untuk kedai anda. Oleh LARIS, sebut harga dan pesanan untuk perniagaan kecil. larisniaga.com")}
+
+
+def about(*, client=None, token=None) -> None:
+    """Fills in ABOUT where BotFather has nothing yet: what somebody wrote there by hand stays."""
+    c = client or httpx.Client(timeout=20)
+    for lang in sorted(ABOUT, reverse=True):  # the default last: Telegram shows it for every language without words of its own
+        for name, key, words in zip(("MyDescription", "MyShortDescription"), ("description", "short_description"), ABOUT[lang]):
+            r = c.post(_api("get" + name, token), json={"language_code": lang})
+            _ok(r, "get" + name)
+            if not (r.json()["result"] or {}).get(key):
+                _ok(c.post(_api("set" + name, token), json={key: words, "language_code": lang}), "set" + name)
 
 
 def menu_button(url, *, client=None, token=None) -> None:
@@ -145,11 +194,10 @@ def menu_button(url, *, client=None, token=None) -> None:
     _ok(r, "setChatMenuButton")
 
 
-def set_commands(commands=COMMANDS, *, client=None, token=None) -> dict:
+def set_commands(menus=MENUS, *, client=None, token=None) -> None:
     """The blue Menu button next to the message box."""
-    r = (client or httpx.Client(timeout=20)).post(_api("setMyCommands", token), json={"commands": commands})
-    _ok(r, "setMyCommands")
-    return r.json()
+    for lang, commands in menus.items():
+        _ok((client or httpx.Client(timeout=20)).post(_api("setMyCommands", token), json={"commands": commands, "language_code": lang}), "setMyCommands")
 
 
 def webhook_info(*, client=None, token=None) -> dict:

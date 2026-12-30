@@ -45,7 +45,7 @@ def test_notice_is_sent_once_before_the_reply_and_the_message_is_still_processed
     e = tge
     key, sec = setup(e)
     assert tg_b(e, key, "10 small parts", sec, chat=CHAT).status_code == 200
-    assert [x[2][:14] for x in e.svc.sent] == [NOTICE, "Thanks, we rec"]  # the notice is its own message, then the normal reply
+    assert [x[2][:14] for x in e.svc.sent] == [NOTICE, "✅ Thanks, we r"]  # the notice is its own message, then the normal reply
     n = e.sql("select notice_version, basis, notice_shown_at is not null as shown, channel, withdrawn_at from customer_consent")
     assert n == [{"notice_version": 1, "basis": "notice_shown", "shown": True, "channel": "telegram", "withdrawn_at": None}]
     assert e.sql("select count(*) n from enquiries")[0]["n"] == 1 and e.sql("select count(*) n from documents where direction='out'")[0]["n"] >= 1

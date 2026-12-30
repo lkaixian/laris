@@ -48,7 +48,7 @@ def ask(svc, token: str, offset: int | None, wait: int) -> tuple[int | None, flo
     """One question to Telegram and the work it brings -> (where to go on, seconds to rest)."""
     from .api import webhooks
     try:
-        got = telegram.get_updates(offset, wait, client=svc.http, token=token, updates=("message", "managed_bot"))
+        got = telegram.get_updates(offset, wait, client=svc.http, token=token, updates=telegram.HELPER_UPDATES)
     except (RuntimeError, httpx.HTTPError, OSError, ValueError, KeyError) as e:
         code = str(e)[-3:] if isinstance(e, RuntimeError) else ""
         if code == "409":  # a web address from before is still set, or somebody else asks with the same token

@@ -196,7 +196,7 @@ def _profile_answer(conn, tid, pid, text, lang):
             new = f"{name} {secrets.token_hex(2)}"
         # the contact (the chat id) stays the routing key; the name and number are for people
         conn.execute("update parties set phone=%s, name=%s, pending_enquiry=null where id=%s", (phone, new, pid))
-        return None, (pe["text"], pe["ext"], T[lang]["profile_ok"].format(name=name) + " " if name else "")
+        return None, (pe["text"], pe["ext"], T[lang]["profile_ok"].format(name=name) + "\n" if name else "")
     if row["n"] + 1 < PROFILE_TRIES:
         conn.execute("update parties set profile_tries=profile_tries+1 where id=%s", (pid,))
         return T[lang]["ask_profile_again"], None
@@ -340,7 +340,7 @@ def _handle(conn, s, m):
         if start and (who := conn.execute(PARTY_Q + " limit 1", args).fetchone()):  # back to automatic answers
             conn.execute("update enquiries set person_at=null where party_id=%s and person_at is not null", (who["id"],))
         std = T[lang]["welcome" if start else "help"]
-        out = Reply(cfg["welcome" if start else "help"] or (std.split("\n")[0] if _customers_only(m) else std))  # its second line is for staff
+        out = Reply(cfg["welcome" if start else "help"] or (std.split("\n\n")[0] if _customers_only(m) else std))  # its last part is for staff
         if start and m.channel == "telegram":  # a tap on a button sends its label as text: no callback handling. The last button starts the readiness check
             out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]] + [[{"text": CHECK["ms" if lang == "ms" else "en"]["button"]}]],
                           "resize_keyboard": True, "is_persistent": True}
@@ -383,11 +383,11 @@ def _handle(conn, s, m):
         return out
     if p["role"] == "customer" and m.text and not m.media_kind and GREET.match(m.text) \
             and not conn.execute("select 1 from parties where id=%s and (pending_enquiry is not null or pending_info is not null)", (p["id"],)).fetchone():
-        return cfg["welcome"] or T[_lang(cfg, m.text)]["welcome"].split("\n")[0]
+        return cfg["welcome"] or T[_lang(cfg, m.text)]["welcome"].split("\n\n")[0]
     if p["role"] == "supplier":
         if actor is None and (send := pipeline.rfq_send_for(conn, p["id"], m.reply_to, m.media_kind)) and send["tenant_id"] == tid:
             pipeline.record_rfq_reply(conn, send, m, s.ilmu)  # an answer to "how much for this photo?", not a document
-            return "Thanks, we have your reply."
+            return "👍 Thanks, we have your reply."
         if m.media_kind == "image" and CATALOG.match(m.text or ""):  # a caption "/catalog" or "catalog": a many-product photo, not a document
             try:
                 ai_quota.check(conn, tid, "photos")
@@ -487,7 +487,7 @@ def _ask_text(lang: str, missing: list[dict]) -> str:
     """The question for what the enquiry left out: the size, the details a recipe asks for, or both."""
     sizes = [g["name"] for g in missing if g["needs"] == "size"]
     details = [f'{g["name"]}: {", ".join(g["details"])}' for g in missing if g["needs"] == "detail"]
-    return " ".join(([T[lang]["ask_info"].format(items=", ".join(sizes))] if sizes else []) + ([T[lang]["ask_detail"].format(items="; ".join(details))] if details else []))
+    return "\n\n".join(([T[lang]["ask_info"].format(items=", ".join(sizes))] if sizes else []) + ([T[lang]["ask_detail"].format(items="; ".join(details))] if details else []))
 
 
 def _catalog(s, j: Catalog) -> str | None:
@@ -496,7 +496,7 @@ def _catalog(s, j: Catalog) -> str | None:
         d = listings.describe(j.data, http=getattr(s, "vision", None), ocr=s.ocr)
         with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
             res = listings.store(conn, j.tid, j.actor, d, party_id=j.party_id, note=j.m.text.strip()[:300], channel=j.m.channel)
-        return f"Received your catalog photo: {res['item_count']} product(s) are queued for review."
+        return f"📸 Received your catalog photo: {res['item_count']} product(s) are queued for review."
     except Exception as e:
         what = e.code if isinstance(e, ApiError) else "vision_unavailable" if isinstance(e, VisionError) else type(e).__name__
         if isinstance(e, (ApiError, VisionError)):
@@ -774,6 +774,8 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
     from . import helper_bot  # here, not at the top: helper_bot imports this module
     if kind == "helper" and isinstance(upd, dict) and "managed_bot" in upd:
         return await run_in_threadpool(helper_bot._managed_bot, s, upd["managed_bot"], token)
+    if kind == "helper" and isinstance(upd, dict) and "callback_query" in upd:
+        return await run_in_threadpool(helper_bot.pressed, s, upd["callback_query"], token)
     if not (m := _tg_message(upd)):
         return
     if kind == "helper":
@@ -792,9 +794,9 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
 LINK_HOW = re.compile(r"\s*/(?:start(?:@\w+)?\s+)?/?(?:link|login)(?:@\w+)?\s*$", re.I)
 LINK_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+link_|link(?:@\w+)?\s+)(\S{1,64})\s*$", re.I)
 UNLINK_CMD = re.compile(r"\s*/unlink(@\w+)?\s*$", re.I)
-BAD_CODE = "That link did not work. Ask for a new one in the LARIS dashboard (Team, Link Telegram)."
-NOT_LINKED = "Ask your business owner to send you a link from the LARIS dashboard."
-HELPER_HELP = ("You are linked to LARIS. Send a product photo with the caption /catalog, or forward a supplier price list or PDF "
+BAD_CODE = "⚠️ That link did not work. Ask for a new one in the LARIS dashboard (Team, Link Telegram)."
+NOT_LINKED = "🔗 Ask your business owner to send you a link from the LARIS dashboard."
+HELPER_HELP = ("✅ You are linked to LARIS. Send a product photo with the caption /catalog, or forward a supplier price list or PDF "
                "to record its prices. Send /unlink to disconnect.")
 HANDLE_Q = "(lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s) and (telegram_until is null or telegram_until > now()))"
 
@@ -803,7 +805,7 @@ HANDLE_Q = "(lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'tele
 
 
 
-NOT_OWNER = ("We could not connect your new bot. Link your Telegram as the business owner from the LARIS dashboard (Team, Link Telegram), "
+NOT_OWNER = ("⚠️ We could not connect your new bot. Link your Telegram as the business owner from the LARIS dashboard (Team, Link Telegram), "
              "then create the bot again.")
 
 

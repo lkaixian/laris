@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from './api'
 import { sandboxOn, setSandbox } from './sandbox'
-import { ActionError, PageHeader, useAction, useFetch } from './ui'
+import { Async, ActionError, PageHeader, useAction, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import { T, fill } from './Finance'
 
@@ -52,7 +52,7 @@ export function SetupWizard() {
   return (
     <>
       <PageHeader title={t(S.h)} description={t(S.lead)} />
-      {s.data && (x ? (
+      <Async s={s}>{s.data && (x ? (
         <form key={step} onSubmit={submit} className="card grid max-w-xl gap-3">
           <p className="text-muted text-sm" role="status">{fill(S.step, String(step + 1), String(steps.length))}</p>
           <h2 className="text-lg font-semibold">{t(x.title)}</h2>
@@ -64,7 +64,7 @@ export function SetupWizard() {
           </div>
           <ActionError err={a.err} onRetry={() => undefined} label="" />
         </form>
-      ) : <div className="card grid max-w-xl gap-3"><p>{t(S.done)}</p><div><a className="btn btn-primary" href="#/tracker">{t(S.quote)}</a></div></div>)}
+      ) : <div className="card grid max-w-xl gap-3"><p>{t(S.done)}</p><div><a className="btn btn-primary" href="#/tracker">{t(S.quote)}</a></div></div>)}</Async>
     </>
   )
 }

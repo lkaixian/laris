@@ -71,7 +71,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     rows = "".join(group if l == "Product" else f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))
     foot = "".join(f'<a href="{h}">{l}</a>' for h, l in kept(FOOT))
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/brand/laris-{"enterprise" if own() else "mark"}.png">{head}'
-            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js?v=3"></script>'
+            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js?v=4"></script>'
             f'<header><div class="sc-bar"><a class="brand" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'
             f'<nav class="sc-nav" aria-label="Pages">{nav}</nav><a class="sc-cta" href="/#/login">Sign in</a>'
             f'<details class="sc-menu"><summary>Menu</summary><nav class="sc-sheet" aria-label="Pages">{rows}<a class="sc-row sign" href="/#/login">Sign in</a></nav></details></div></header>'

@@ -1,5 +1,7 @@
 // The server pages (/status, /privacy, ...) follow the background and panel tint saved in Settings (web/src/skin.ts). Styles: src/sitepage.py.
 try { for (const k of ['bg', 'glass']) { const v = localStorage.getItem('laris.' + k); if (v) document.documentElement.dataset[k] = v } } catch {}
+// The download pages in the language chosen in LARIS (web/src/i18n.ts) rather than the browser's; a language picked on the page itself (?lang=) wins.
+try { const l = localStorage.getItem('laris.lang'), u = new URL(location); if (l && l !== document.documentElement.lang && /^\/download(\/android)?$/.test(u.pathname) && !u.searchParams.has('lang')) { u.searchParams.set('lang', l); location.replace(u) } } catch {}
 // light look on a weak computer unless chosen otherwise (web/src/skin.ts)
 try { const l = localStorage.getItem('laris.lite'); if (l === '1' || (l === null && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4))) document.documentElement.dataset.lite = '' } catch {}
 // Signed in (web/src/api.ts getToken): the way back into LARIS instead of "Sign in", as in web/src/SiteChrome.tsx. The server cannot see the session, so it always writes "Sign in".

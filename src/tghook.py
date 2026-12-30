@@ -10,6 +10,7 @@ from . import db, mailer, tgbots, tgpoll
 from .channels import telegram
 
 log = logging.getLogger("laris")
+_menu: set[str] = set()  # helper tokens whose commands and menu button were set since the start
 _right: dict[str, str] = {}  # token -> the address it was seen to have
 
 
@@ -46,6 +47,13 @@ def point(http=None) -> int:
             _right[token] = want
         except (RuntimeError, httpx.HTTPError, OSError, ValueError) as e:  # never its text: it can hold the token
             log.warning("a Telegram bot's address could not be checked: %s", type(e).__name__)
+    if (h := tgbots.helper()) and h not in _menu:
+        _menu.add(h)
+        try:
+            telegram.set_commands(telegram.HELPER_COMMANDS, client=http, token=h)
+            telegram.menu_button(f"{base}/telegram.html", client=http, token=h)
+        except (RuntimeError, httpx.HTTPError, OSError, ValueError) as e:  # the commands work without the menu
+            log.warning("the LARIS bot's menu could not be set: %s", type(e).__name__)
     if n:
         log.warning("Telegram now sends the messages of %s bot(s) to this server's address", n)
     return n

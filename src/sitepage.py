@@ -42,7 +42,7 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Product"), ("/#/pricing", "Pricing"), ("/#/developers", "Developers"), ("/download", "Downloads"), ("/#/support", "Support"))
+NAV = (("/#/welcome", "Product"), ("/#/pricing", "Pricing"), ("/#/developers", "Developers"), ("/download", "Downloads"), ("/status", "Status"), ("/#/support", "Support"))
 # What the Product button opens; /skin.js opens and closes it. The same list as PRODUCTS in web/src/SiteChrome.tsx: change both together.
 PRODUCTS = (
     ("/#/welcome?at=features", "LARIS on the web", "Quotes, orders, invoices and payments in your browser", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18"),
@@ -59,7 +59,7 @@ SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "https://g
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:
-    cur = lambda h: ' aria-current="page"' if h == path else ' aria-current="true"' if h == "/#/support" and path in (*PAPERS, "/status") else ""  # noqa: E731
+    cur = lambda h: ' aria-current="page"' if h == path else ' aria-current="true"' if h == "/#/support" and path in PAPERS else ""  # noqa: E731
     if path in PAPERS:
         body = '<p><a class="chip" href="/#/support?at=legal">&larr; Support</a></p>' + body
     kept = lambda links: [x for x in links if not (own() and x[0] in SOLD)]  # noqa: E731

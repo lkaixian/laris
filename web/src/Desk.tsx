@@ -37,6 +37,7 @@ const S = {
   readyNone: { en: 'None yet. Write an answer in the box, name it below and keep it.', ms: 'Belum ada. Tulis jawapan dalam kotak, namakan di bawah dan simpan.', zh: '暂无。在文本框写好答复，在下方命名并保存。', ta: 'இன்னும் இல்லை. பெட்டியில் பதிலை எழுதி, கீழே பெயரிட்டுச் சேமிக்கவும்.' },
   readyName: { en: 'Name for the text in the box', ms: 'Nama untuk teks dalam kotak', zh: '为文本框内容命名', ta: 'பெட்டியில் உள்ள உரைக்குப் பெயர்' },
   keep: { en: 'Keep it', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
+  tg: { en: 'The sender wrote on Telegram and gets this answer in that chat.', ms: 'Penghantar menulis di Telegram dan menerima jawapan ini dalam sembang itu.', zh: '发送人来自 Telegram，会在该聊天中收到此答复。', ta: 'அனுப்பியவர் Telegram இல் எழுதினார்; இந்தப் பதில் அந்த அரட்டையில் கிடைக்கும்.' },
   noMail: { en: 'No email address: the sender sees the answer when they open their link.', ms: 'Tiada e-mel: penghantar melihat jawapan apabila membuka pautan.', zh: '没有邮箱：发送人打开链接时才能看到答复。', ta: 'மின்னஞ்சல் இல்லை: இணைப்பைத் திறக்கும்போது பதிலைப் பார்ப்பார்.' },
   send: { en: 'Send the answer', ms: 'Hantar jawapan', zh: '发送答复', ta: 'பதிலை அனுப்பு' }, save: { en: 'Save the note', ms: 'Simpan nota', zh: '保存备注', ta: 'குறிப்பைச் சேமி' },
   close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' }, reopen: { en: 'Open again', ms: 'Buka semula', zh: '重新打开', ta: 'மீண்டும் திற' },
@@ -156,7 +157,7 @@ function One({ no }: { no: string }) {
             <textarea id="d-text" className="input w-full py-2" rows={5} required maxLength={5000} value={text} onChange={e => setText(e.target.value)} />
             <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={note} onChange={e => setNote(e.target.checked)} />{t(S.asNote)}</label>
             {!note && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={shut} onChange={e => setShut(e.target.checked)} />{t(S.andClose)}</label>
-              <p className="text-sm text-muted">{t(x.answers_by_email ? S.mail : S.noMail)}</p></>}
+              <p className="text-sm text-muted">{t(x.answers_by_telegram ? S.tg : x.answers_by_email ? S.mail : S.noMail)}</p></>}
             <ActionError err={a.err} onRetry={send} label={t(S.retry)} />
             <div className="flex flex-wrap gap-3"><button className="btn btn-primary min-h-11" disabled={a.busy}>{t(note ? S.save : S.send)}</button>
               <button type="button" className="btn min-h-11" disabled={a.busy} onClick={() => void post('status', { status: x.status === 'closed' ? 'open' : 'closed' })}>{t(x.status === 'closed' ? S.reopen : S.close)}</button>

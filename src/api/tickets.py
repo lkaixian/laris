@@ -3,6 +3,7 @@ A person needs no account, because "I cannot sign in" is a common problem. The t
 Tickets hold what people choose to send to us, never a business's own records. The desk exists only on the server the LARIS team runs (LICENSE_ISSUER_EMAIL is set);
 a customer's own Enterprise server says where the desk is and sends nothing by itself."""
 import io
+import logging
 import os
 import re
 from datetime import datetime
@@ -12,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, download_notify, mailer, pipeline, ticket_mail, two_step_reset, worktime
+from .. import auth, db, download_notify, mailer, pipeline, tgbots, ticket_mail, two_step_reset, worktime
 from ..errors import ApiError
 from .app_auth import Proof, prove
 from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
@@ -20,6 +21,7 @@ from .license_routes import _admin, _all_tenants
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")
+log = logging.getLogger("laris")
 HOME = "https://larisniaga.com"
 MAX_FILES, MAX_PICTURE, MAX_FILE, SIDE = 6, 8_000_000, 2_000_000, 1800
 MAX_MESSAGES = 200
@@ -55,10 +57,58 @@ def first(c, tid) -> bool:
 
 
 def _tell_team(tasks: BackgroundTasks, request: Request, no: int, app: str, what: str, priority: bool = False):
+    tasks.add_task(_team_mail, request.app.state.svc, no, app, what, priority)
+
+
+def _team_mail(svc, no: int, app: str, what: str, priority: bool = False):
     """Number and app only: the words stay on the desk."""
     what = f"Priority support. {what}" if priority else what
     if mailer.enabled() and hit("ticket-team", 40, 86400):
-        tasks.add_task(request.app.state.svc.mail, _team(), *mailer.ticket_team_mail(no, app, what, f"{mailer.base_url() or HOME}/#/tickets/{no}"), category="ticket")
+        svc.mail(_team(), *mailer.ticket_team_mail(no, app, what, f"{mailer.base_url() or HOME}/#/tickets/{no}"), category="ticket")
+
+
+# ---- questions sent to the LARIS bot on Telegram (src/api/helper_bot.py)
+CHAT_HEAD = "LARIS support"  # every message of ours that may be answered starts with this
+
+
+def chatting(conn, chat: str) -> bool:
+    return bool(conn.execute("select 1 from tickets where tg_chat=%s and status <> 'closed'", (chat,)).fetchone())
+
+
+def from_chat(svc, chat: str, text: str, lang: str) -> str | None:
+    """Words from a Telegram chat become a report, or go on in the one that is not finished. What to say back, or None (the bot's thumbs-up is enough)."""
+    ms = lang == "ms"
+    if not hit(f"ticket-tg:{chat}", 20, 3600):
+        return "Terlalu banyak mesej. Cuba lagi dalam satu jam." if ms else "Too many messages. Try again in an hour."
+    with _tx() as c:
+        t = c.execute("""select id, no from tickets where tg_chat=%s and (status <> 'closed' or updated_at > now() - interval '14 days')
+                         order by no desc limit 1 for update""", (chat,)).fetchone()
+        new = not t
+        if new:
+            if not hit("ticket", 300, 86400):
+                return f"The help desk is very busy. Write to us at {HOME}/#/report instead."
+            t = c.execute("insert into tickets(app, kind, title, lang, tg_chat) values ('other','question',%s,%s,%s) returning id, no",
+                          (" ".join(text.split())[:140], "ms" if ms else "en", chat)).fetchone()
+        _say(c, t, "sender", text[:5000], "open")
+    _team_mail(svc, t["no"], "Telegram", "A new report" if new else "The sender wrote again")
+    if not new:
+        return None
+    h = {"no": t["no"], "days": worktime.REPLY_DAYS, "open": worktime.SUPPORT["open"], "close": worktime.SUPPORT["close"], "link": _link(t["id"])}
+    return (f"{CHAT_HEAD}\n" + ("Terima kasih. Mesej anda telah sampai kepada kami (laporan {no}). Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
+            "Untuk menambah gambar atau memadam laporan: {link}\nPautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
+            "Thank you. Your message has reached us (report {no}). We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
+            "To add a picture or delete the report: {link}\nThe link is private. We never ask for a password or a code.").format(**h))
+
+
+def _to_chat(svc, t: dict, text: str, closed: bool) -> None:
+    ms = t["lang"] == "ms"
+    end = "" if not closed else "\n\nLaporan ini ditutup. Jika belum selesai, tulis di sini dan ia akan dibuka semula." if ms else "\n\nThis report is closed. If it is not solved, write here and it opens again."
+    whole = f"{CHAT_HEAD} ({t['no']})\n{text}{end}"
+    try:
+        for i in range(0, len(whole), 4000):  # Telegram takes 4096 characters in one message
+            svc.send("telegram", t["tg_chat"], whole[i:i + 4000], tgbots.helper())
+    except Exception as e:  # noqa: BLE001  the answer is on the desk and on the report's page; never the text: it can hold a token
+        log.warning("an answer to a Telegram chat failed: %s", type(e).__name__)
 
 
 class New(BaseModel, extra="forbid"):
@@ -100,7 +150,7 @@ def _view(c, t: dict, team: bool = False) -> dict:
     m = c.execute("select id, author, body, by_mail, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
     f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
     keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
-    return {**{k: t[k] for k in keys}, "helped": t["helped"], "answers_by_email": bool(t["email"]), "messages": m, "files": f}
+    return {**{k: t[k] for k in keys}, "helped": t["helped"], "answers_by_email": bool(t["email"]), "answers_by_telegram": bool(t["tg_chat"]), "messages": m, "files": f}
 
 
 def _get(c, tid, lock=False) -> dict:
@@ -117,11 +167,16 @@ def _say(c, t: dict, author: str, text: str, status: str | None, by_mail: bool =
     c.execute("update tickets set status=coalesce(%s, status), updated_at=now() where id=%s", (status, t["id"]))
 
 
+def _bot_name(request: Request) -> str | None:
+    from .telegram_bots import _username  # here, not at the top: it brings the chat pipeline with it
+    return _username(tgbots.helper(), request) if tgbots.helper() else None
+
+
 @r.get("/ticket-desk")
-def desk():
+def desk(request: Request):
     """Is the desk on this server? A customer's own Enterprise server sends its people to ours."""
     wa = re.sub(r"\D", "", os.environ.get("SUPPORT_WHATSAPP", ""))
-    return {"here": bool(_team()), "url": f"{HOME}/#/report", "email": mailer.enabled(), "whatsapp": wa if 8 <= len(wa) <= 15 else None,
+    return {"here": bool(_team()), "url": f"{HOME}/#/report", "email": mailer.enabled(), "whatsapp": wa if 8 <= len(wa) <= 15 else None, "telegram": _bot_name(request) if _team() else None,
             "hours": worktime.SUPPORT, "reply_days": worktime.REPLY_DAYS, "priority_hours": worktime.PRIORITY_HOURS}
 
 
@@ -297,6 +352,8 @@ def admin_reply(no: int, body: Answer, request: Request, tasks: BackgroundTasks,
         if not body.note:
             ctx.conn.execute("update tickets set helped=null where id=%s", (t["id"],))  # a new answer asks again
         out = _view(ctx.conn, _by_no(ctx.conn, no), team=True)
+    if not body.note and t["tg_chat"] and tgbots.helper():
+        tasks.add_task(_to_chat, request.app.state.svc, t, body.text, body.close)
     if not body.note and t["email"] and mailer.enabled():
         tasks.add_task(request.app.state.svc.mail, t["email"], *ticket_mail.mail(t, _link(t["id"]), body.text, body.close), category="ticket", reply_to=ticket_mail.address())
     return reply(ctx, out, 201)

@@ -37,13 +37,13 @@ def _http(request):
     return svc(request).http
 
 
-def _me(tok, request) -> dict:
+def _me(tok, http) -> dict:
     """The bot's getMe, cached 1 h (a failure, or a helper that cannot manage bots yet, is retried after a minute); {} when Telegram cannot be asked."""
     hit = _HELPER.get(tok)  # not (0, {}): a machine up for under an hour has monotonic() < 3600, which would pass an empty entry off as fresh
     at, me = hit if hit else (0, {})
     if hit is None or time.monotonic() - at > 3600:
         try:
-            me = telegram.get_me(tok, client=_http(request))
+            me = telegram.get_me(tok, client=http)
         except Exception as e:
             log.warning("telegram getMe failed: %s", type(e).__name__)
             me = {}
@@ -53,7 +53,7 @@ def _me(tok, request) -> dict:
 
 
 def _username(tok, request):
-    return _me(tok, request).get("username")
+    return _me(tok, _http(request)).get("username")
 
 
 def _helper(ctx: Ctx, request) -> dict:
@@ -61,24 +61,47 @@ def _helper(ctx: Ctx, request) -> dict:
     name = _username(tok, request) if tok else None
     if not tok:  # one bot is enough: the business's own links its staff as well
         row = ctx.conn.execute("select username from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()
-        shared = None if row else tgbots.shared_for(ctx.tenant_id)
+        shared = None if row else tgbots.shared_for(ctx.conn, ctx.tenant_id)
         tok = name = row["username"] if row else _username(shared, request) if shared else None
     return {"configured": bool(tok), "username": name, "link": f"https://t.me/{name}" if name else None}
 
 
 def _create(ctx: Ctx, request) -> dict:
     """One-tap creation: a t.me/newbot link through the helper (the manager bot), with a suggested username and name."""
-    tok = os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
-    me = _me(tok, request) if tok else {}
-    if not me.get("username") or not me.get("can_manage_bots"):
+    if not (manager := _manager(_http(request))):
         return {"create_link": None, "create_blocked": "unavailable"}
     if not ctx.conn.execute("select 1 from users where id=%s and channel_handle ~* %s", (ctx.user_id, TG_HANDLE)).fetchone():
         return {"create_link": None, "create_blocked": "link_first"}  # the managed_bot update is matched to the business by the creator's linked chat
     name = ctx.conn.execute("select name from tenants where id=%s", (ctx.tenant_id,)).fetchone()["name"]
+    return {"create_link": _create_url(manager, name), "create_blocked": None}
+
+
+def _manager(http) -> str | None:
+    """The helper's username, when Telegram lets it create bots for other people."""
+    me = _me(tgbots.helper(), http) if tgbots.helper() else {}
+    return me.get("username") if me.get("can_manage_bots") else None
+
+
+def _create_url(manager: str, name: str) -> str:
     slug = re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()).lstrip("0123456789")
     suffix = "_laris_bot"
     uname = (slug[:32 - len(suffix)] or "shop") + suffix
-    return {"create_link": f"https://t.me/newbot/{me['username']}/{uname}?{urlencode({'name': name[:64]})}", "create_blocked": None}
+    return f"https://t.me/newbot/{manager}/{uname}?{urlencode({'name': name[:64]})}"
+
+
+def mine(conn, chat: str, http) -> dict:
+    """What the person behind this Telegram chat can do about their shop's bot: for /newbot and for the page inside Telegram (src/api/telegram_app.py).
+    Only the owner of exactly one business gets the link, the same rule as when Telegram reports the new bot (helper_bot._managed_bot)."""
+    who = conn.execute(f"""select u.role, u.tenant_id, t.name, b.username bot from users u join tenants t on t.id = u.tenant_id
+                           left join tenant_telegram_bots b on b.tenant_id = u.tenant_id where u.active and {webhooks.HANDLE_Q}""", {"s": chat}).fetchall()
+    owns = [x for x in who if x["role"] == "owner"]
+    out = {"linked": bool(who), "business": None, "bot": None, "link": None, "why": None}
+    if len(owns) != 1:
+        return {**out, "why": "several" if owns else "not_owner" if who else "not_linked"}
+    o = owns[0]
+    bot = o["bot"] or ((tok := tgbots.shared_for(conn, o["tenant_id"])) and (_me(tok, http).get("username") or "?")) or None
+    manager = None if bot else _manager(http)
+    return {**out, "business": o["name"], "bot": bot, "link": manager and _create_url(manager, o["name"]), "why": "has_bot" if bot else None if manager else "unavailable"}
 
 
 def _live(tid, token, request) -> tuple:
@@ -91,6 +114,9 @@ def _live(tid, token, request) -> tuple:
             i = telegram.webhook_info(client=_http(request), token=token)
             recent = bool(i.get("last_error_date")) and time.time() - i["last_error_date"] < 3600  # Telegram never clears the last error
             val = (bool(i.get("url")) and not recent, (i.get("last_error_message") or None) if recent else None)
+        except RuntimeError as e:
+            log.warning("telegram getWebhookInfo failed: %s", type(e).__name__)
+            val = (False, "Telegram no longer accepts this bot's token. Paste its new token below.") if str(e).endswith(("401", "404")) else (None, None)
         except Exception as e:
             log.warning("telegram getWebhookInfo failed: %s", type(e).__name__)
             val = (None, None)
@@ -107,12 +133,13 @@ def _bot_view(ctx: Ctx, request) -> dict:
         except Exception:  # SECRET_KEY changed or unset: the bot cannot be used until it is connected again
             tok = None
         ok, err = _live(ctx.tenant_id, tok, request) if tok else (None, "The saved token cannot be read. Connect the bot again.")
-        return {"connected": True, "username": row["username"], "name": row["name"], "webhook_ok": ok, "last_error": err, "source": "dashboard"}
+        return {"connected": True, "username": row["username"], "name": row["name"], "webhook_ok": ok, "last_error": err, "source": "dashboard", "new_token": bool(tgbots.helper())}
     v = channel_settings._view(ctx)
-    if env and (v["telegram_mapped"] or not v["tenants_total_hint"]):  # the one env bot belongs to the TELEGRAM_TENANT_ID business, or the only one
+    off = tgbots.server_bot_off(ctx.conn, ctx.tenant_id)
+    if env and not off and (v["telegram_mapped"] or not v["tenants_total_hint"]):  # the one env bot belongs to the TELEGRAM_TENANT_ID business, or the only one
         ok, err = _live(ctx.tenant_id, env, request)
         return {"connected": True, "username": _username(env, request), "name": None, "webhook_ok": ok, "last_error": err, "source": "environment"}
-    return {"connected": False, "username": None, "name": None, "webhook_ok": None, "last_error": None, "source": None}
+    return {"connected": False, "username": None, "name": None, "webhook_ok": None, "last_error": None, "source": None, "server_bot": bool(env and off)}
 
 
 @r.get("/settings/telegram")
@@ -185,7 +212,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
         except Exception as e:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
     _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
-    audit(ctx, "tenants", ctx.tenant_id, "telegram bot connected", None, {"bot": me.get("username")})
+    audit(ctx, "tenants", ctx.tenant_id, "telegram bot connected", None, {"bot": me.get("username"), "bot_id": me["id"]})
     tgpoll.look()
     return me
 
@@ -198,21 +225,74 @@ def connect(body: Connect, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 
 def drop_bot(ctx: Ctx, http) -> None:
-    old = ctx.conn.execute("delete from tenant_telegram_bots where tenant_id=%s returning username, token_enc", (ctx.tenant_id,)).fetchone()
+    old = ctx.conn.execute("delete from tenant_telegram_bots where tenant_id=%s returning username, bot_id, token_enc", (ctx.tenant_id,)).fetchone()
     if old:
         try:
             telegram.delete_webhook(tgbots.decrypt(old["token_enc"]), client=http)
         except Exception as e:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
         _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
-        audit(ctx, "tenants", ctx.tenant_id, "telegram bot disconnected", {"bot": old["username"]}, None)
+        audit(ctx, "tenants", ctx.tenant_id, "telegram bot disconnected", {"bot": old["username"], "bot_id": old["bot_id"]}, None)
         tgpoll.look()
+
+
+def _server_bot(ctx: Ctx, http, off: bool) -> None:
+    """Takes the bot of the server's own settings away from this business, or gives it back. Those settings stay as they are."""
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    try:
+        if off:
+            telegram.delete_webhook(tok, client=http)
+        elif not tgpoll.on():
+            base, secret = mailer.base_url(), os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
+            if not base or not secret:
+                raise ApiError(422, "public_url_unset", "This server does not know its public web address yet, so Telegram cannot be told where to send messages. Ask whoever runs this server to set APP_PUBLIC_URL.")
+            telegram.set_webhook(f"{base}/webhooks/telegram", secret, client=http, token=tok)
+    except (RuntimeError, httpx.HTTPError, OSError) as e:
+        log.warning("telegram webhook of the server's bot failed: %s", type(e).__name__)
+        if not str(e).endswith(("401", "404")):  # a token that was revoked cannot bring messages any more: nothing left to switch off
+            raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+        if not off:
+            raise ApiError(422, "bad_token", "Telegram does not accept that token. Check it in BotFather and try again.") from None
+    ctx.conn.execute("update tenants set server_bot_off=%s where id=%s", (off, ctx.tenant_id))
+    _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
+    audit(ctx, "tenants", ctx.tenant_id, "telegram bot disconnected" if off else "telegram bot connected")
+    tgpoll.look()
 
 
 @r.post("/settings/telegram/disconnect")
 def disconnect(request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
+    if _bot_view(ctx, request)["source"] == "environment":
+        _server_bot(ctx, _http(request), True)
     drop_bot(ctx, _http(request))
+    return reply(ctx, _bot_view(ctx, request))
+
+
+@r.post("/settings/telegram/server-bot")
+def server_bot(request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Connects the server's own bot again after the owner disconnected it."""
+    require_owner(ctx)
+    if not _bot_view(ctx, request).get("server_bot"):
+        raise ApiError(409, "no_server_bot", "There is no bot to connect again. Create one, or paste a bot token.")
+    _server_bot(ctx, _http(request), False)
+    return reply(ctx, _bot_view(ctx, request))
+
+
+@r.post("/settings/telegram/new-token")
+def new_token(request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Telegram revokes the bot's token and gives a new one, which LARIS uses at once. Works for a bot that was made through the LARIS bot."""
+    require_owner(ctx)
+    row = ctx.conn.execute("select bot_id from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()
+    try:
+        if not row or not tgbots.helper():
+            raise RuntimeError("no managed bot")
+        fresh = telegram.replace_managed_bot_token(row["bot_id"], client=_http(request), token=tgbots.helper())
+    except RuntimeError as e:  # Telegram answered no: this bot was made by hand in BotFather
+        log.warning("telegram replaceManagedBotToken failed: %s", type(e).__name__)
+        raise ApiError(409, "not_managed", "LARIS did not create this bot, so only you can change its token: send /revoke to BotFather, then paste the new token here.") from None
+    except (httpx.HTTPError, OSError):
+        raise ApiError(502, "telegram_unreachable", "Telegram could not be reached. Try again in a minute.") from None
+    connect_bot(ctx, fresh, _http(request))
     return reply(ctx, _bot_view(ctx, request))
 
 

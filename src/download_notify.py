@@ -70,6 +70,12 @@ def remove(token: str) -> None:
         c.execute("delete from download_notify where id=%s", (_id(token),))
 
 
+def leave(email: str) -> bool:
+    """Off the outage list, asked for on the status page. True when the address was on it."""
+    with _tx() as c:
+        return c.execute("delete from download_notify where email=%s and topic='status'", (email,)).rowcount > 0
+
+
 def run() -> int:
     """Scheduler: drop the unconfirmed, and once this server holds a Mac build send each person their one email. Returns how many were sent."""
     with _tx() as c:

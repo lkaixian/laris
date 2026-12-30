@@ -180,7 +180,7 @@ def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
     chrome, support = ((WEB / n).read_text(encoding="utf-8") for n in ("SiteChrome.tsx", "Support.tsx"))
     nav = re.findall(r"href: '([^']+)' \}", chrome.split("SITE_NAV", 1)[1].split("].filter", 1)[0])
     server = [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.NAV]
-    assert nav == server and len(nav) == 5 and not {"/privacy", "/status"} & set(nav)
+    assert nav == server and len(nav) == 6 and "/status" in nav and "/privacy" not in nav
     products = re.findall(r"to: '([^']+)', name: \{ en: '([^']+)'.*?line: \{ en: '([^']+)'", chrome.split("PRODUCTS: ", 1)[1].split("\n]", 1)[0])
     assert len(products) == 6 and products == [(h.removeprefix("/") if h.startswith("/#") else h, n, x) for h, n, x, _ in sitepage.PRODUCTS]
     foot = re.findall(r"\['([^']+)', ", chrome.split("const FOOT", 1)[1].split("] as [", 1)[0])

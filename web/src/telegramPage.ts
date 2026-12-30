@@ -1,0 +1,73 @@
+// The page of the LARIS bot inside Telegram (/telegram.html, a Mini App). It holds no LARIS session: Telegram's signed initData says who opened it, and
+// POST /api/telegram/app (src/api/telegram_app.py) answers what that person can do. Its own page, because only here Telegram's script may run.
+import type { Text } from './i18n'
+
+const W: Record<string, Text> = {
+  title: { en: 'Your shop on Telegram', ms: 'Kedai anda di Telegram', zh: '您在 Telegram 上的店铺', ta: 'Telegram இல் உங்கள் கடை' },
+  wait: { en: 'Loading...', ms: 'Memuatkan...', zh: '加载中...', ta: 'ஏற்றுகிறது...' },
+  link: { en: 'First, link your LARIS account', ms: 'Mula-mula, pautkan akaun LARIS anda', zh: '第一步：关联您的 LARIS 账户', ta: 'முதலில், உங்கள் LARIS கணக்கை இணைக்கவும்' },
+  linkP: { en: 'Then we know which shop the bot belongs to.', ms: 'Dengan itu kami tahu bot itu milik kedai yang mana.', zh: '这样我们才知道机器人属于哪家店。', ta: 'அப்போதுதான் bot எந்தக் கடைக்கு என்று எங்களுக்குத் தெரியும்.' },
+  s1: { en: 'Open LARIS and sign in.', ms: 'Buka LARIS dan log masuk.', zh: '打开 LARIS 并登录。', ta: 'LARIS ஐத் திறந்து உள்நுழையவும்.' },
+  s2: { en: 'Go to Settings, Channels and press "Link my Telegram".', ms: 'Pergi ke Tetapan, Saluran dan tekan "Pautkan Telegram saya".', zh: '进入设置 > 渠道，点“链接我的 Telegram”。', ta: 'அமைப்புகள், சேனல்கள் சென்று "என் Telegram ஐ இணை" என்பதை அழுத்தவும்.' },
+  s3: { en: 'Come back here.', ms: 'Kembali ke sini.', zh: '回到这里。', ta: 'இங்கே திரும்பி வாருங்கள்.' },
+  open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS', ta: 'LARIS ஐத் திற' },
+  make: { en: 'Create the bot of {shop}', ms: 'Cipta bot {shop}', zh: '创建 {shop} 的机器人', ta: '{shop} இன் bot ஐ உருவாக்கு' },
+  makeP: { en: 'Customers write to it and LARIS answers. Telegram asks you to confirm the name; LARIS does the rest.', ms: 'Pelanggan menulis kepadanya dan LARIS menjawab. Telegram meminta anda mengesahkan nama; LARIS menguruskan selebihnya.', zh: '客户给它发消息，LARIS 会回复。Telegram 会请您确认名称，其余由 LARIS 完成。', ta: 'வாடிக்கையாளர்கள் அதற்கு எழுதுவார்கள், LARIS பதிலளிக்கும். பெயரை உறுதிப்படுத்த Telegram கேட்கும்; மீதியை LARIS செய்யும்.' },
+  makeB: { en: 'Create my bot', ms: 'Cipta bot saya', zh: '创建我的机器人', ta: 'என் bot ஐ உருவாக்கு' },
+  after: { en: 'Waiting for Telegram. This page changes when your bot works.', ms: 'Menunggu Telegram. Halaman ini berubah apabila bot anda berfungsi.', zh: '等待 Telegram。机器人可用后，本页会自动更新。', ta: 'Telegram க்காகக் காத்திருக்கிறது. உங்கள் bot செயல்பட்டதும் இந்தப் பக்கம் மாறும்.' },
+  has: { en: 'The bot of {shop} is connected', ms: 'Bot {shop} telah disambungkan', zh: '{shop} 的机器人已连接', ta: '{shop} இன் bot இணைக்கப்பட்டுள்ளது' },
+  hasP: { en: 'Change its replies, disconnect it or get a new token in LARIS, under Settings, Channels.', ms: 'Ubah balasannya, putuskan sambungan atau dapatkan token baharu dalam LARIS, di Tetapan, Saluran.', zh: '在 LARIS 的设置 > 渠道中可更改回复、断开连接或更换令牌。', ta: 'பதில்களை மாற்ற, துண்டிக்க அல்லது புதிய token பெற LARIS இல் அமைப்புகள், சேனல்கள் செல்லவும்.' },
+  bot: { en: 'Open the bot', ms: 'Buka bot', zh: '打开机器人', ta: 'Bot ஐத் திற' },
+  owner: { en: 'Only the owner of the business can create its bot.', ms: 'Hanya pemilik perniagaan boleh mencipta botnya.', zh: '只有商家所有者可以创建机器人。', ta: 'வணிகத்தின் உரிமையாளர் மட்டுமே அதன் bot ஐ உருவாக்க முடியும்.' },
+  several: { en: 'You own more than one business on LARIS, so create the bot in BotFather and paste its token in LARIS, under Settings, Channels.', ms: 'Anda memiliki lebih daripada satu perniagaan di LARIS, jadi cipta bot dalam BotFather dan tampal tokennya dalam LARIS, di Tetapan, Saluran.', zh: '您在 LARIS 有多家商家，请在 BotFather 创建机器人，再到 LARIS 的设置 > 渠道粘贴令牌。', ta: 'LARIS இல் உங்களுக்கு ஒன்றுக்கு மேற்பட்ட வணிகங்கள் உள்ளன. BotFather இல் bot ஐ உருவாக்கி, அதன் token ஐ LARIS இல் அமைப்புகள், சேனல்கள் பகுதியில் ஒட்டவும்.' },
+  off: { en: 'Bots cannot be created right now. Try again later.', ms: 'Bot tidak dapat dicipta sekarang. Cuba lagi nanti.', zh: '目前无法创建机器人，请稍后再试。', ta: 'இப்போது bot உருவாக்க முடியாது. பிறகு முயலவும்.' },
+  help: { en: 'Need help?', ms: 'Perlukan bantuan?', zh: '需要帮助？', ta: 'உதவி வேண்டுமா?' },
+  helpP: { en: 'Send /support in this chat. A person from our team answers there.', ms: 'Hantar /support dalam sembang ini. Ahli pasukan kami menjawab di situ.', zh: '在此聊天中发送 /support，我们的团队会在那里答复。', ta: 'இந்த அரட்டையில் /support அனுப்பவும். எங்கள் குழுவினர் அங்கே பதிலளிப்பார்கள்.' },
+  write: { en: 'Write to us', ms: 'Tulis kepada kami', zh: '给我们写信', ta: 'எங்களுக்கு எழுது' },
+  again: { en: 'Close this page and open it again from the LARIS bot in Telegram.', ms: 'Tutup halaman ini dan buka semula daripada bot LARIS dalam Telegram.', zh: '请关闭此页，再从 Telegram 的 LARIS 机器人重新打开。', ta: 'இந்தப் பக்கத்தை மூடி, Telegram இல் உள்ள LARIS bot இலிருந்து மீண்டும் திறக்கவும்.' },
+  net: { en: 'LARIS could not be reached. Check your connection.', ms: 'LARIS tidak dapat dihubungi. Semak sambungan anda.', zh: '无法连接 LARIS，请检查网络。', ta: 'LARIS ஐ அடைய முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்க்கவும்.' },
+  retry: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயல்' },
+}
+interface WebApp { initData: string; initDataUnsafe?: { user?: { language_code?: string } }; ready(): void; expand(): void; close(): void; openLink(u: string): void; openTelegramLink(u: string): void }
+interface State { linked: boolean; business: string | null; bot: string | null; link: string | null; why: string | null; support: boolean }
+
+const tg = (window as { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp
+const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || 'en').slice(0, 2)
+const lang = (['en', 'ms', 'zh', 'ta'].includes(code) ? code : 'en') as keyof Text
+const tx = (k: string, shop = '') => (W[k][lang] ?? W[k].en).replace('{shop}', shop)
+const app = document.getElementById('app') as HTMLElement
+document.documentElement.lang = lang
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => { const e = document.createElement(tag); e.textContent = text; return e }
+const button = (text: string, on: () => void, second = false) => { const b = el('button', text); b.type = 'button'; b.onclick = on; if (second) b.className = 'second'; return b }
+const card = (...x: Node[]) => { const s = el('section'); s.append(...x); return s }
+const openLaris = () => tg!.openLink(`${location.origin}/#/settings/channels`)
+
+let shown = '', waiting = false
+function draw(...x: Node[]) {
+  const logo = el('img'); logo.src = '/brand/laris-logo.png'; logo.alt = 'LARIS'
+  app.replaceChildren(logo, el('h1', tx('title')), ...x)
+}
+function show(s: State) {
+  const now = JSON.stringify([s, waiting])
+  if (now === shown) return  // the same as before: leave the focus where it is
+  shown = now
+  const steps = () => { const o = el('ol'); o.append(...['s1', 's2', 's3'].map(k => el('li', tx(k)))); return o }
+  const said = el('p', waiting ? tx('after') : ''); said.setAttribute('role', 'status')
+  const main = !s.linked ? card(el('h2', tx('link')), el('p', tx('linkP')), steps(), button(tx('open'), openLaris))
+    : s.bot ? card(el('h2', tx('has', s.business ?? '')), el('p', s.bot === '?' ? '' : `@${s.bot}`), el('p', tx('hasP')),
+        ...(s.bot === '?' ? [] : [button(tx('bot'), () => tg!.openTelegramLink(`https://t.me/${s.bot}`))]), button(tx('open'), openLaris, true))
+    : s.link ? card(el('h2', tx('make', s.business ?? '')), el('p', tx('makeP')), button(tx('makeB'), () => { waiting = true; tg!.openTelegramLink(s.link!); void load() }), said)
+    : card(el('p', tx(s.why === 'not_owner' ? 'owner' : s.why === 'several' ? 'several' : 'off')), button(tx('open'), openLaris, true))
+  draw(main, ...(s.support ? [card(el('h2', tx('help')), el('p', tx('helpP')), button(tx('write'), () => tg!.close(), true))] : []))
+}
+async function load() {
+  try {
+    const r = await fetch('/api/telegram/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ init: tg!.initData }) })
+    if (r.ok) return show(await r.json() as State)
+    if (r.status === 401) { clearInterval(timer); shown = ''; return draw(card(el('p', tx('again')))) }
+  } catch { /* no connection: below */ }
+  if (!shown) draw(card(el('p', tx('net')), button(tx('retry'), () => void load())))
+}
+draw(card(el('p', tx('wait'))))
+const timer = setInterval(() => { if (tg?.initData && !document.hidden) void load() }, 6000)  // the account was linked, or the bot was made, in another window
+if (tg?.initData) { tg.ready(); tg.expand(); void load() } else { clearInterval(timer); draw(card(el('p', tx('again')))) }

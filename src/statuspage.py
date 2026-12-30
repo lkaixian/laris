@@ -209,7 +209,7 @@ def render() -> str:
     body = (f'<h1>LARIS status</h1><div class="banner {"bad" if broken else "part" if slow else "ok"}">'
             f'<span>{"Some services have a problem" if broken else slow[0] if slow else "All services are working"}</span><small>Checked {_when(now)} (Malaysia time)</small></div>{"".join(cards)}'
             '<p class="key"><span><i class="ok"></i>No problems</span><span><i class="part"></i>Short problem</span><span><i class="bad"></i>Outage</span><span><i class="none"></i>No data</span></p>'
-            + ('<p><a class="chip" href="/status/notify">Email me when something breaks</a></p>' if download_notify.on() else "") +
+            + ('<p><a class="chip" href="/status/notify">Email me when something breaks</a> <a class="chip" href="/status/notify/stop">Stop these emails</a></p>' if download_notify.on() else "") +
             f'<h2>Current incidents</h2>{"".join(open_now) or "<p>No current incidents.</p>"}'
             f'<h2>Past incidents, 90 days</h2>{"".join(past) or "<p>No incidents recorded.</p>"}'
             f'<p class="meta">This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p>')

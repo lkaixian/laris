@@ -128,6 +128,13 @@ def test_outage_emails(env, monkeypatch):
     e.sql("update status_incidents set resolved_at=%s", (now + timedelta(minutes=9),))
     assert statuspage.tell(now + timedelta(minutes=9)) == 1 and statuspage.tell(now + timedelta(minutes=10)) == 0
     assert [x[0] for x in out[1:]] == ["shop@x.example", "team@laris.example"] and out[1][1].startswith("Resolved: ") and link in out[1][2] and link not in out[2][2]
+    e.c.post("/status/notify/stop", data={"email": "other@x.example"}, follow_redirects=False)  # not on it: same answer, no email
+    n = len(e.svc.outbox)
+    r = e.c.post("/status/notify/stop", data={"email": " SHOP@x.example"}, follow_redirects=False)
+    assert r.status_code == 303 and "deleted" in e.c.get(r.headers["location"]).text and e.sql("select count(*) n from download_notify where topic='status'")[0]["n"] == 0
+    assert len(e.svc.outbox) == n + 1 and "Join the list again" in e.svc.outbox[-1][2] + e.svc.outbox[-1][3]
+    e.sql("insert into download_notify(email, topic, confirmed_at) values ('shop@x.example', 'status', now())")
+    link = f"/download/notify/{e.sql('select id from download_notify')[0]['id']}"
     out.clear()
     down("backups", 30)                                                    # nobody's work stops: only our team hears it
     assert statuspage.tell(now) == 1 and [x[0] for x in out] == ["team@laris.example"]

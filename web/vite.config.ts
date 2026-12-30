@@ -8,5 +8,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { proxy: { '/api': target } },
   // the app, and two small pages that talk to Google and to Meta (they alone get a looser Content-Security-Policy, see src/app.py)
-  build: { rollupOptions: { input: { main: 'index.html', google: 'google.html', whatsapp: 'whatsapp.html' } } },
+  build: { rollupOptions: { input: { main: 'index.html', google: 'google.html', whatsapp: 'whatsapp.html', telegram: 'telegram.html' } } },
 })

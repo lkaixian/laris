@@ -36,8 +36,9 @@ def parse_update(update: dict) -> InboundMessage | None:
         text=m.get("text") or m.get("caption"),
         at=datetime.fromtimestamp(m["date"], timezone.utc),
     )
-    msg.username = (m.get("from") or {}).get("username")
+    msg.username, msg.lang = (m.get("from") or {}).get("username"), (m.get("from") or {}).get("language_code")
     if (rt := m.get("reply_to_message")) and "message_id" in rt:
+        msg.reply_text = rt.get("text")
         msg.reply_to = f"{m['chat']['id']}:{rt['message_id']}"  # same shape send_message/send_photo return
     if "voice" in m or "audio" in m:
         msg.media_kind, msg.media_ref = "audio", (m.get("voice") or m["audio"])["file_id"]
@@ -127,9 +128,19 @@ COMMANDS = [{"command": "start", "description": "How to use this bot"}, {"comman
             {"command": "catalog", "description": "Staff: caption a product photo with this"}]
 
 
-def set_commands(*, client=None, token=None) -> dict:
+HELPER_COMMANDS = [{"command": "newbot", "description": "Create a Telegram bot for my shop"}, {"command": "support", "description": "Ask the LARIS team"},
+                   {"command": "help", "description": "What this bot can do"}, {"command": "unlink", "description": "Disconnect my LARIS account"}]
+
+
+def menu_button(url, *, client=None, token=None) -> None:
+    """The button next to the message box opens this page inside Telegram (a Mini App)."""
+    r = (client or httpx.Client(timeout=20)).post(_api("setChatMenuButton", token), json={"menu_button": {"type": "web_app", "text": "LARIS", "web_app": {"url": url}}})
+    _ok(r, "setChatMenuButton")
+
+
+def set_commands(commands=COMMANDS, *, client=None, token=None) -> dict:
     """The blue Menu button next to the message box."""
-    r = (client or httpx.Client(timeout=20)).post(_api("setMyCommands", token), json={"commands": COMMANDS})
+    r = (client or httpx.Client(timeout=20)).post(_api("setMyCommands", token), json={"commands": commands})
     _ok(r, "setMyCommands")
     return r.json()
 
@@ -151,6 +162,13 @@ def managed_bot_token(bot_id, *, client=None, token=None) -> str:
     """The token of a bot created through this (manager) bot, by the managed bot's user id. Raises like the others; never log the result."""
     r = (client or httpx.Client(timeout=20)).post(_api("getManagedBotToken", token), json={"user_id": bot_id})
     _ok(r, "getManagedBotToken")
+    return r.json()["result"]
+
+
+def replace_managed_bot_token(bot_id, *, client=None, token=None) -> str:
+    """Revokes the token of a bot created through this (manager) bot -> its new token. Never log the result."""
+    r = (client or httpx.Client(timeout=20)).post(_api("replaceManagedBotToken", token), json={"user_id": bot_id})
+    _ok(r, "replaceManagedBotToken")
     return r.json()["result"]
 
 

@@ -76,7 +76,7 @@ def ask(request: Request, image: UploadFile = File(...), description: str = Form
     pn = c.execute("select wa_phone_number_id from tenants where id=%s", (ctx.tenant_id,)).fetchone()["wa_phone_number_id"]
     pn = tgbots.via(c, ctx.tenant_id, "whatsapp", pn)
     s, media, err = svc(request), None, None
-    tk = (t,) if (t := tgbots.token_for(c, ctx.tenant_id)) else ()  # the business's own bot, else the env bot
+    tk = (t,) if (t := tgbots.via(c, ctx.tenant_id, "telegram")) else ()  # the business's own bot, else the env bot
     if not all(sup[i]["tg"] for i in ids):  # Telegram-only requests need no WhatsApp upload
         try:
             media = s.upload_media(data, mime, pn)  # once; the same id goes to every WhatsApp supplier

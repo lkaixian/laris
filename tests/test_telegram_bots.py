@@ -1,12 +1,16 @@
 """Telegram: each business's own bot, the LARIS helper bot and account linking. Telegram is faked (httpx MockTransport): no network."""
 import hashlib
+import hmac
 import json
 import logging
 import re
+import time
+from urllib.parse import urlencode
 
 import httpx
 import pytest
 
+from src import db
 from src.api import telegram_bots, webhooks
 from support.fixtures import env, pg_url  # noqa: F401
 from test_api import PART
@@ -36,7 +40,7 @@ class TG:
             return httpx.Response(401, json={"ok": False})
         bid = int(tok.split(":")[0])
         res = {"getMe": {"id": bid, "username": f"bot{bid}", "first_name": "Shop", "can_manage_bots": self.manage}, "getWebhookInfo": {"url": self.url},
-               "sendMessage": {"chat": {"id": 1}, "message_id": 1}, "getManagedBotToken": self.mtoken}.get(meth, True)
+               "sendMessage": {"chat": {"id": 1}, "message_id": 1}, "getManagedBotToken": self.mtoken, "replaceManagedBotToken": self.mtoken}.get(meth, True)
         return httpx.Response(200, json={"ok": True, "result": res})
 
     def of(self, meth):
@@ -91,7 +95,7 @@ def test_connect_stores_the_token_encrypted_and_never_returns_or_logs_it(tge, ca
     caplog.set_level(logging.DEBUG)
     r = connect(e)
     assert r.status_code == 200, r.text
-    assert r.json() == {"connected": True, "username": "bot111111", "name": "Shop", "webhook_ok": True, "last_error": None, "source": "dashboard"}
+    assert r.json() == {"connected": True, "username": "bot111111", "name": "Shop", "webhook_ok": True, "last_error": None, "source": "dashboard", "new_token": True}
     row = e.sql("select * from tenant_telegram_bots")[0]
     assert str(e.seed_t) == str(row["tenant_id"]) and BOT_A not in json.dumps(row, default=str) and row["token_enc"] != BOT_A
     (tok, hook), = [(t, b) for t, b in e.tg.of("setWebhook")]
@@ -388,3 +392,111 @@ def test_the_helper_username_is_fetched_on_a_freshly_booted_machine(tge, monkeyp
     telegram_bots._HELPER.clear()
     h = tge.c.get("/api/settings/telegram", headers=tge.O).json()["helper"]
     assert h["configured"] is True and h["username"] and h["link"] == f"https://t.me/{h['username']}"
+
+
+# ---------------------------------------------------------------- the LARIS bot: help desk, /newbot, the page inside Telegram, taking a bot away
+def signed(uid, at=None, token=HELPER, **more):
+    f = {"auth_date": str(int(at or time.time())), "query_id": "q", "user": json.dumps({"id": uid, "first_name": "A&B"}), **more}
+    key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    return urlencode({**f, "hash": hmac.new(key, "\n".join(f"{k}={f[k]}" for k in sorted(f)).encode(), hashlib.sha256).hexdigest()})
+
+
+def managed(e, bot=222222, uid=5551):
+    upd = {"managed_bot": {"user": {"id": uid}, "bot": {"id": bot}}}
+    return e.c.post("/webhooks/telegram/helper", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": HSECRET})
+
+
+def test_the_owner_links_first_and_then_gets_the_button_in_the_chat_and_on_the_page(tge):
+    e = tge
+    page = lambda init: e.c.post("/api/telegram/app", json={"init": init})  # noqa: E731
+    assert page(signed(5551)).json()["why"] == "not_linked" and page(signed(5551)).json()["link"] is None
+    helper(e, "/newbot")
+    assert "Link your LARIS account first" in e.svc.sent[-1][2]
+    e.tg.calls.clear()
+    helper(e, f"/start link_{newcode(e)['code']}", mid=2)
+    (_, b), = e.tg.of("sendMessage")
+    assert "Linked to" in b["text"] and b["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == "https://laris.test/telegram.html"
+    e.tg.calls.clear()
+    helper(e, "/newbot", mid=3)
+    (_, b), = e.tg.of("sendMessage")
+    x = page(signed(5551)).json()
+    assert x["linked"] and x["link"].startswith("https://t.me/newbot/bot777000/") and b["reply_markup"]["inline_keyboard"][0][0]["url"] == x["link"]
+    managed(e)
+    x = page(signed(5551)).json()
+    assert x["bot"] == "bot222222" and x["link"] is None and x["why"] == "has_bot"
+    helper(e, "/newbot", mid=4)
+    assert "already has a bot: @bot222222" in e.svc.sent[-1][2]
+    # staff see no link, and nobody gets in without Telegram's own fresh signature
+    helper(e, f"/start link_{newcode(e, e.staff)['code']}", chat=5552, mid=5)
+    assert page(signed(5552)).json()["why"] == "not_owner" and page(signed(5552)).json()["business"] is None
+    for bad in ("", "hash=1", signed(5551, token=BOT_A), signed(5551, at=time.time() - 4000), signed(5551).replace("5551", "5552")):
+        assert page(bad).status_code == 401, bad
+
+
+def test_words_to_the_laris_bot_reach_the_desk_and_the_answer_goes_back(tge, monkeypatch):
+    e = tge
+    from src.api import deps
+    deps.HITS.clear()
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.example")
+    assert e.c.get("/api/ticket-desk").json()["telegram"] == "bot777000"
+    for i, hi in enumerate(("/start", "hi")):  # what it is for; no report yet
+        helper(e, hi, mid=i + 1)
+        assert "Need help?" in e.svc.sent[-1][2]
+    helper(e, "", mid=3, photo=[{"file_id": "P"}])
+    assert "in words first" in e.svc.sent[-1][2] and e.sql("select count(*) n from tickets")[0]["n"] == 0
+    helper(e, "How do I change my plan to Pro?", mid=4)
+    t, = e.sql("select id, no, title, tg_chat, lang from tickets")
+    assert t["tg_chat"] == "5551" and t["title"].startswith("How do I") and str(t["no"]) in e.svc.sent[-1][2] and str(t["id"]) in e.svc.sent[-1][2]
+    n = len(e.svc.sent)
+    helper(e, "thanks", mid=5)  # goes on in the same report, and the bot only reacts
+    assert len(e.svc.sent) == n and e.sql("select count(*) n from ticket_messages")[0]["n"] == 2 and e.sql("select count(*) n from tickets")[0]["n"] == 1
+    from src.api import tickets
+    tickets._to_chat(e.svc, {"no": t["no"], "tg_chat": "5551", "lang": "ms"}, "x" * 5000, True)
+    assert len(e.svc.sent) == n + 2 and e.svc.sent[-2][2].startswith("LARIS support") and "dibuka semula" in e.svc.sent[-1][2] and e.svc.via[-1] == HELPER
+    # a linked person: plain words stay staff work, /support and an answer to our message go to the desk
+    helper(e, f"/start link_{newcode(e)['code']}", chat=6100, mid=1)
+    e.tg.calls.clear()
+    helper(e, "/support", chat=6100, mid=2)
+    assert e.tg.of("sendMessage")[0][1]["reply_markup"] == {"force_reply": True}
+    helper(e, "My invoice looks wrong", chat=6100, mid=3, reply_to_message={"message_id": 2, "text": "LARIS support\nWhat would you like to ask?"})
+    helper(e, "/support and one more thing", chat=6100, mid=4)
+    assert [x["body"] for x in e.sql("select m.body from ticket_messages m join tickets t on t.id=m.ticket_id where t.tg_chat='6100' order by m.id")] == ["My invoice looks wrong", "and one more thing"]
+
+
+def test_the_owner_takes_the_servers_bot_away_and_gets_it_back(tge, monkeypatch):
+    e = tge
+    from src import tgbots
+    env_bot = "333333:" + "E" * 35
+    for k, v in {"TELEGRAM_BOT_TOKEN": env_bot, "TELEGRAM_TENANT_ID": e.seed_t, "TELEGRAM_WEBHOOK_SECRET": "s"}.items():
+        monkeypatch.setenv(k, v)
+    assert e.c.post("/api/settings/telegram/server-bot", headers=e.O).status_code == 409
+    e.tg.down = True
+    telegram_bots._LIVE.clear()
+    assert e.c.post("/api/settings/telegram/disconnect", headers=e.O).status_code == 502  # still answering: never say it is off
+    e.tg.down = False
+    b = e.c.post("/api/settings/telegram/disconnect", headers=e.O).json()
+    assert (b["connected"], b["server_bot"]) == (False, True) and e.tg.of("deleteWebhook")[-1][0] == env_bot
+    assert e.c.get("/api/settings/channels", headers=e.O).json()["telegram_mapped"] is False
+    with db.tx("staff", "t", tenant=e.seed_t) as c:
+        assert tgbots.via(c, e.seed_t, "telegram") == tgbots.OFF and tgbots.shared_for(c, e.seed_t) is None
+    assert e.c.post("/api/settings/telegram/server-bot", headers=e.O).json()["source"] == "environment"
+    assert e.tg.of("setWebhook")[-1][1]["url"] == "https://laris.test/webhooks/telegram"
+    with db.tx("staff", "t", tenant=e.seed_t) as c:
+        assert tgbots.via(c, e.seed_t, "telegram") is None and tgbots.shared_for(c, e.seed_t) == env_bot
+
+
+def test_a_new_token_and_a_bot_that_was_taken_away_stays_away(tge):
+    e = tge
+    helper(e, f"/start link_{newcode(e)['code']}")
+    assert e.c.post("/api/settings/telegram/new-token", headers=e.O).status_code == 409  # no bot yet
+    managed(e)
+    e.tg.mtoken = "222222:" + "C" * 35
+    r = e.c.post("/api/settings/telegram/new-token", headers=e.O)
+    assert r.status_code == 200 and e.tg.of("replaceManagedBotToken") == [(HELPER, {"user_id": 222222})] and e.tg.mtoken not in r.text
+    assert e.tg.of("setWebhook")[-1][0] == e.tg.mtoken
+    n = len(e.tg.of("setWebhook"))
+    managed(e)  # Telegram reports the change as well: nothing to do
+    assert len(e.tg.of("setWebhook")) == n
+    e.c.post("/api/settings/telegram/disconnect", headers=e.O)
+    managed(e)  # a token changed in BotFather afterwards does not bring the bot back
+    assert e.sql("select count(*) n from tenant_telegram_bots")[0]["n"] == 0

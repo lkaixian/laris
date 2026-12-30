@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, account, ai_activity, ai_commands, ai_connect, app_auth, devices as device_routes, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks, whatsapp_account
+from .api import telegram_app, accept, account, ai_activity, ai_commands, ai_connect, app_auth, devices as device_routes, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks, whatsapp_account
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -113,6 +113,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.environ.
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_routes.r)
 app.include_router(account.r)
+app.include_router(telegram_app.r)
 app.include_router(store_routes.r)
 app.include_router(app_auth.r)
 app.include_router(passkeys.r)
@@ -272,6 +273,10 @@ META_CSP = ("default-src 'self'; img-src 'self' data: https://*.facebook.com htt
             "; connect-src 'self' https://*.facebook.com https://connect.facebook.net; frame-src https://*.facebook.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
+# /telegram.html only: the page of the LARIS bot inside Telegram. Telegram's script, and Telegram on the web shows it in a frame. No LARIS session is on it.
+TG_CSP = CSP.replace("script-src 'self'", "script-src 'self' https://telegram.org").replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org https://*.telegram.org")
+
+
 def _https_only(request):
     """On a server whose own address is https, a request the proxy received over plain http is sent to https, or refused when it carries
     something to protect: answering it would teach the sender that the open road works. Direct requests (health checks) have no such header."""
@@ -323,6 +328,9 @@ async def _secure_headers(request, call_next):
     elif request.url.path == "/whatsapp.html":
         h["Content-Security-Policy"] = META_CSP
         h["Referrer-Policy"] = "strict-origin-when-cross-origin"  # Meta checks which site its window was opened from
+    elif request.url.path == "/telegram.html":
+        h["Content-Security-Policy"] = TG_CSP
+        del h["X-Frame-Options"]
     if request.url.path.startswith("/site/"):  # a business's own home page on its own server
         homepage.dress(request.url.path, h)
     if getattr(request.state, "shop_site", False):  # a business's own shop website
@@ -430,14 +438,17 @@ def public_status(request: Request):
 STATUS_BACK = ("/status", "Back to service status")
 
 
-def _status_form(bad: str = "", email: str = "", code: int = 200):
+def _status_form(bad: str = "", email: str = "", code: int = 200, stop: bool = False):
     if not download_notify.on():
         raise StarletteHTTPException(404, "Not Found")
     err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
-    return HTMLResponse(downloadpage.notice("Email me when something breaks", "<p>One email when a part of LARIS has a problem for more than five minutes, and one when it is over. Nothing else.</p>"
-                        f'<form method="post" action="/status/notify"><label for="email">Your email address</label>{err}<div class="ask">'
+    title, lead, go, meta = (("Stop the outage emails", "Enter the address that gets the emails. We delete it from the list at once.", "Stop the emails", '<a href="/status/notify">Get the emails instead</a>') if stop else
+                             ("Email me when something breaks", "One email when a part of LARIS has a problem for more than five minutes, and one when it is over. Nothing else.", "Tell me",
+                              'Already on the list? <a href="/status/notify/stop">Stop the emails</a>. <a href="/privacy">Privacy policy</a>'))
+    return HTMLResponse(downloadpage.notice(title, f"<p>{lead}</p>"
+                        f'<form method="post" action="/status/notify{"/stop" if stop else ""}"><label for="email">Your email address</label>{err}<div class="ask">'
                         f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email[:254])}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
-                        '<button class="get" type="submit">Tell me</button></div><p class="meta">Every email has a link that takes your address off the list. <a href="/privacy">Privacy policy</a></p></form>', STATUS_BACK),
+                        f'<button class="get" type="submit">{go}</button></div><p class="meta">{meta}</p></form>', STATUS_BACK),
                         status_code=code, headers={"Cache-Control": "no-store"})
 
 
@@ -462,6 +473,29 @@ def status_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
     if hit(f"st-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to, "status")):
         tasks.add_task(request.app.state.svc.mail, to, *mailer.status_confirm_mail(url), category="status")
     return RedirectResponse("/status/notify?sent=1", status_code=303)
+
+
+@app.get("/status/notify/stop", response_class=HTMLResponse)
+def status_stop_page(request: Request, done: str = ""):
+    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    if done:
+        return HTMLResponse(downloadpage.notice("Done", "<p>If that address was on the list, it is deleted now and gets no more outage emails. We sent it one last email to confirm.</p>", STATUS_BACK))
+    return _status_form(stop=True)
+
+
+@app.post("/status/notify/stop", response_class=HTMLResponse)
+def status_stop(request: Request, tasks: BackgroundTasks, email: str = Form("")):
+    """Leave the outage list without the link from an email. The answer never says whether the address was on it; that address is told, in case it was somebody else."""
+    if not download_notify.on():
+        raise StarletteHTTPException(404, "Not Found")
+    to = download_notify.clean(email)
+    if not to:
+        return _status_form("That does not look like an email address. Check it and try again.", email, 422, stop=True)
+    if not hit(f"st-stop:{auth.client_ip(request)}", 5, 3600):
+        return _status_form("Too many tries. Wait an hour, then try again.", email, 429, stop=True)
+    if download_notify.leave(to):
+        tasks.add_task(request.app.state.svc.mail, to, *mailer.status_off_mail(), category="status")
+    return RedirectResponse("/status/notify/stop?done=1", status_code=303)
 
 
 @app.get("/download", response_class=HTMLResponse)

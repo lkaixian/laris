@@ -44,15 +44,25 @@ def helper_secret() -> str:
     return os.environ.get("LARIS_HELPER_WEBHOOK_SECRET", "").strip() or (hmac.new(key.encode(), b"laris-helper-webhook", hashlib.sha256).hexdigest() if key else "")
 
 
-def shared_for(tenant_id) -> str | None:
+OFF = "0:taken-away"  # sent to Telegram in place of a token, so that a message fails there like with any refused token
+
+
+def server_bot_off(conn, tenant_id) -> bool:
+    """The owner disconnected the server's own bot from this business."""
+    row = conn.execute("select server_bot_off from tenants where id=%s", (tenant_id,)).fetchone()
+    return bool(row and row["server_bot_off"])
+
+
+def shared_for(conn, tenant_id) -> str | None:
     """The server's own bot (TELEGRAM_BOT_TOKEN), for the one business it is set for."""
     mine = os.environ.get("TELEGRAM_TENANT_ID", "").strip().lower()
-    return os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() or None if mine and mine == str(tenant_id).lower() else None
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    return tok if tok and mine == str(tenant_id).lower() and not server_bot_off(conn, tenant_id) else None
 
 
 def staff_token(conn, tenant_id) -> str | None:
     """The bot this business's own people are linked to: the helper, or without one the business's own customer bot."""
-    return helper() or token_for(conn, tenant_id) or shared_for(tenant_id)
+    return helper() or token_for(conn, tenant_id) or shared_for(conn, tenant_id)
 
 
 class Number(str):
@@ -77,4 +87,6 @@ def number_for(conn, tenant_id) -> Number | None:
 def via(conn, tenant_id, channel, default=None):
     """What Services.send / send_document take as `phone_id`: for Telegram the business bot's token (None = env bot),
     for WhatsApp the business's own account, or else the number the caller already had."""
-    return token_for(conn, tenant_id) if channel == "telegram" else channel == "whatsapp" and number_for(conn, tenant_id) or default
+    if channel == "telegram":
+        return token_for(conn, tenant_id) or (OFF if server_bot_off(conn, tenant_id) else None)
+    return channel == "whatsapp" and number_for(conn, tenant_id) or default

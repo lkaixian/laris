@@ -6,6 +6,7 @@ import { Icon } from './icons'
 import { useToast } from './Toast'
 import { BotSettings } from './BotSettings'
 import { OWN } from './own'
+import { linkError } from './TelegramLink'
 import { WhatsAppCard } from './WhatsAppCard'
 import type { WhatsApp } from './WhatsAppCard'
 import { t, useLang } from './i18n'
@@ -84,7 +85,24 @@ export function ChannelsCard() {
 const DISC: Text = { en: 'Disconnect', ms: 'Putuskan sambungan', zh: '断开连接', ta: 'துண்டி' }
 const BOT_ON: Text = { en: 'Customer bot connected.', ms: 'Bot pelanggan disambungkan.', zh: '客户机器人已连接。', ta: 'வாடிக்கையாளர் bot இணைக்கப்பட்டது.' }
 const OPENS: Text = { en: '(opens Telegram)', ms: '(membuka Telegram)', zh: '（打开 Telegram）', ta: '(Telegram ஐத் திறக்கும்)' }
-interface Bot { connected: boolean; username: string | null; name: string | null; webhook_ok: boolean | null; last_error: string | null; source: 'dashboard' | 'environment' | null; create_link?: string | null; create_blocked?: 'link_first' | 'unavailable' | null }
+const M = {
+  renew: { en: 'Get a new token', ms: 'Dapatkan token baharu', zh: '更换令牌', ta: 'புதிய token பெறு' },
+  renewT: { en: 'Replace the bot token?', ms: 'Gantikan token bot?', zh: '更换机器人令牌？', ta: 'Bot token ஐ மாற்றவா?' },
+  renewP: { en: 'The old token stops working at once, for everyone who has it. LARIS uses the new one by itself, and customers notice nothing.', ms: 'Token lama terus berhenti berfungsi, untuk sesiapa yang memilikinya. LARIS menggunakan token baharu dengan sendiri, dan pelanggan tidak perasan apa-apa.', zh: '旧令牌会立即失效，任何持有它的人都无法再使用。LARIS 会自动使用新令牌，客户不会察觉。', ta: 'பழைய token உடனே செயலிழக்கும். LARIS புதியதைத் தானாகவே பயன்படுத்தும்; வாடிக்கையாளர்களுக்கு எந்த மாற்றமும் தெரியாது.' },
+  renewed: { en: 'The bot has a new token.', ms: 'Bot mempunyai token baharu.', zh: '机器人已更换令牌。', ta: 'Bot க்குப் புதிய token கிடைத்தது.' },
+  other: { en: 'Paste a new token, or use another bot', ms: 'Tampal token baharu, atau guna bot lain', zh: '粘贴新令牌，或改用其他机器人', ta: 'புதிய token ஐ ஒட்டவும், அல்லது வேறு bot ஐப் பயன்படுத்தவும்' },
+  father: { en: 'To change the name or picture of the bot, or to delete it from Telegram, use', ms: 'Untuk menukar nama atau gambar bot, atau memadamnya daripada Telegram, guna', zh: '如需更改机器人的名称或头像，或从 Telegram 删除它，请使用', ta: 'Bot இன் பெயர் அல்லது படத்தை மாற்ற, அல்லது Telegram இலிருந்து நீக்க, பயன்படுத்தவும்:' },
+  server: { en: 'This bot came with the server. Disconnect it to use a bot of your own. Its name, picture and token are changed in', ms: 'Bot ini disediakan bersama pelayan. Putuskan sambungannya untuk menggunakan bot anda sendiri. Nama, gambar dan tokennya diubah dalam', zh: '此机器人随服务器提供。断开后即可使用您自己的机器人。它的名称、头像和令牌可在此更改：', ta: 'இந்த bot சேவையகத்துடன் வந்தது. உங்கள் சொந்த bot ஐப் பயன்படுத்த இதைத் துண்டிக்கவும். இதன் பெயர், படம், token மாற்றப்படும் இடம்:' },
+  wasServer: { en: 'You disconnected the bot that came with the server.', ms: 'Anda telah memutuskan sambungan bot yang disediakan bersama pelayan.', zh: '您已断开随服务器提供的机器人。', ta: 'சேவையகத்துடன் வந்த bot ஐத் துண்டித்துள்ளீர்கள்.' },
+  back: { en: 'Connect it again', ms: 'Sambungkan semula', zh: '重新连接', ta: 'மீண்டும் இணை' },
+  link: { en: 'Link my Telegram', ms: 'Pautkan Telegram saya', zh: '链接我的 Telegram', ta: 'என் Telegram ஐ இணை' },
+  l1: { en: 'Press the button. Telegram opens {bot}: press Start there.', ms: 'Tekan butang. Telegram membuka {bot}: tekan Start di sana.', zh: '点按钮，Telegram 会打开 {bot}，在那里点 Start。', ta: 'பொத்தானை அழுத்தவும். Telegram {bot} ஐத் திறக்கும்: அங்கே Start ஐ அழுத்தவும்.' },
+  l2: { en: 'It is now linked to your LARIS account, and offers to create the bot of your shop.', ms: 'Ia kini dipautkan kepada akaun LARIS anda, dan menawarkan untuk mencipta bot kedai anda.', zh: '它随即与您的 LARIS 账户关联，并提供创建店铺机器人的按钮。', ta: 'அது இப்போது உங்கள் LARIS கணக்குடன் இணைந்து, உங்கள் கடையின் bot ஐ உருவாக்க உதவும்.' },
+  l3: { en: 'Confirm the name in Telegram. This page shows when the bot works.', ms: 'Sahkan nama dalam Telegram. Halaman ini memaparkan apabila bot berfungsi.', zh: '在 Telegram 确认名称。机器人可用后，本页会显示。', ta: 'Telegram இல் பெயரை உறுதிப்படுத்தவும். Bot செயல்படும்போது இந்தப் பக்கம் காட்டும்.' },
+  linkWait: { en: 'Waiting for you to press Start in Telegram.', ms: 'Menunggu anda menekan Start dalam Telegram.', zh: '等待您在 Telegram 中点 Start。', ta: 'Telegram இல் நீங்கள் Start ஐ அழுத்தக் காத்திருக்கிறது.' },
+  linkOpen: { en: 'Open it again', ms: 'Buka semula', zh: '再次打开', ta: 'மீண்டும் திற' },
+} satisfies Record<string, Text>
+interface Bot { server_bot?: boolean; new_token?: boolean; connected: boolean; username: string | null; name: string | null; webhook_ok: boolean | null; last_error: string | null; source: 'dashboard' | 'environment' | null; create_link?: string | null; create_blocked?: 'link_first' | 'unavailable' | null }
 interface Tg { helper: { configured: boolean; username: string | null; link: string | null }; bot: Bot }
 
 const CONNECT_ERR: Record<string, Text> = {
@@ -106,8 +124,26 @@ function TelegramCards() {
   const [ask, setAsk] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [gaveUp, setGaveUp] = useState(false)
+  const [renew, setRenew] = useState(false)
+  const [bindUrl, setBindUrl] = useState('')
   const toast = useToast()
   const connected = s.data?.bot.connected
+  const linking = !!bindUrl && s.data?.bot.create_blocked === 'link_first'
+  // After "Link my Telegram": look again until this owner is linked; the one-time link lives for 15 minutes.
+  useEffect(() => {
+    if (!linking) return
+    const i = setInterval(s.reload, 4000), to = setTimeout(() => setBindUrl(''), 15 * 60_000)
+    return () => { clearInterval(i); clearTimeout(to) }
+  }, [linking]) // eslint-disable-line react-hooks/exhaustive-deps
+  const bind = async () => {
+    if (busy) return
+    const w = window.open('', '_blank')  // opened by the press itself, or the browser blocks it
+    if (w) w.opener = null
+    setErr(''); setBusy(true)
+    try { const x = await api<{ url: string }>('POST', '/me/telegram-link'); setBindUrl(x.url); if (w) w.location.href = x.url }
+    catch (e) { w?.close(); setErr(linkError(e)) }
+    finally { setBusy(false) }
+  }
   // After the owner taps Create in Telegram: look again every 4 s for up to 2 minutes.
   useEffect(() => {
     if (!waiting) return
@@ -138,7 +174,6 @@ function TelegramCards() {
                 aria-invalid={!!err || undefined} aria-describedby={err ? 'tg-err' : undefined} onChange={e => { setToken(e.target.value); setErr('') }} />
               <button type="button" className="btn" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t({ en: 'Hide', ms: 'Sembunyi', zh: '隐藏', ta: 'மறை' }) : t({ en: 'Show', ms: 'Tunjuk', zh: '显示', ta: 'காட்டு' })}<span className="sr-only"> {t({ en: 'token', ms: 'token', zh: '令牌', ta: 'token' })}</span></button>
             </span></label>
-          {err && <p id="tg-err" role="alert" className="text-sm text-warn">{err}</p>}
           <div><button type="submit" className="btn btn-primary" aria-disabled={busy || !token.trim() || undefined}>{busy ? t({ en: 'Connecting...', ms: 'Menyambung...', zh: '连接中...', ta: 'இணைக்கிறது...' }) : t({ en: 'Connect bot', ms: 'Sambungkan bot', zh: '连接机器人', ta: 'Bot ஐ இணை' })}</button></div>
         </form>
   )
@@ -155,31 +190,43 @@ function TelegramCards() {
               <span className={b.webhook_ok === false ? 'badge badge-warn' : 'badge'}>{b.webhook_ok === true ? t({ en: 'Working', ms: 'Berfungsi', zh: '运行正常', ta: 'செயல்படுகிறது' }) : b.webhook_ok === false ? t({ en: 'Needs attention', ms: 'Perlu perhatian', zh: '需要处理', ta: 'கவனம் தேவை' }) : t({ en: 'Checking...', ms: 'Menyemak...', zh: '检查中...', ta: 'சரிபார்க்கிறது...' })}</span>
             </p>
             {b.webhook_ok === false && b.last_error && <p className="text-sm text-warn">{b.last_error}</p>}
-            {b.source === 'environment' ? <p className="text-sm text-muted">{t({ en: 'Connected through the server settings. To change it, ask whoever set up LARIS.', ms: 'Disambungkan melalui tetapan pelayan. Untuk mengubahnya, tanya orang yang menyediakan LARIS.', zh: '通过服务器设置连接。如需更改，请联系设置 LARIS 的人。', ta: 'சேவையக அமைப்புகள் வழியாக இணைக்கப்பட்டுள்ளது. மாற்ற, LARIS ஐ அமைத்தவரிடம் கேளுங்கள்.' })}</p>
-              : ask ? (
+            {ask ? (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t({ en: 'Confirm disconnecting the bot', ms: 'Sahkan pemutusan sambungan bot', zh: '确认断开机器人连接', ta: 'Bot ஐத் துண்டிப்பதை உறுதிப்படுத்தவும்' })}>
                   <span className="text-sm font-semibold">{t({ en: 'Disconnect this bot? Customers will no longer get replies on Telegram.', ms: 'Putuskan sambungan bot ini? Pelanggan tidak lagi mendapat balasan di Telegram.', zh: '断开此机器人？客户将无法在 Telegram 上收到回复。', ta: 'இந்த bot ஐத் துண்டிக்கவா? வாடிக்கையாளர்களுக்கு Telegram இல் பதில் கிடைக்காது.' })}</span>
                   <button type="button" className="btn btn-danger" autoFocus aria-disabled={busy || undefined} onClick={() => act('/settings/telegram/disconnect', undefined, { en: 'Customer bot disconnected.', ms: 'Bot pelanggan diputuskan.', zh: '客户机器人已断开连接。', ta: 'வாடிக்கையாளர் bot துண்டிக்கப்பட்டது.' })}>{busy ? t({ en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயல்படுகிறது...' }) : t({ en: 'Yes, disconnect', ms: 'Ya, putuskan', zh: '是，断开', ta: 'ஆம், துண்டி' })}</button>
                   <button type="button" className="btn" onClick={() => setAsk(false)}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' })}</button>
                 </div>
-              ) : <div><button type="button" className="btn" onClick={() => setAsk(true)}>{t(DISC)}</button></div>}
-            {err && <p role="alert" className="text-sm text-warn">{err}</p>}
+              ) : <div className="flex flex-wrap gap-2">
+                {b.new_token && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => setRenew(true)}>{t(M.renew)}</button>}
+                <button type="button" className="btn" onClick={() => setAsk(true)}>{t(DISC)}</button></div>}
+            <p className="text-sm text-muted">{t(b.source === 'environment' ? M.server : M.father)} <a className="link" href="https://t.me/BotFather" target="_blank" rel="noreferrer">BotFather<span className="sr-only"> {t(OPENS)}</span></a></p>
+            {b.source === 'dashboard' && <details open={b.webhook_ok === false || undefined}><summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">{t(M.other)}</summary><div className="mt-2">{manual}</div></details>}
+            <ConfirmDialog open={renew} title={t(M.renewT)} body={t(M.renewP)} confirmLabel={t(M.renew)} onCancel={() => setRenew(false)}
+              onConfirm={() => { setRenew(false); void act('/settings/telegram/new-token', undefined, M.renewed) }} />
+            {err && <p id="tg-err" role="alert" className="text-sm text-warn">{err}</p>}
           </div>
         ) : (
           <div className="grid gap-3">
             {b.create_link && <>
               <p className="text-sm">{t({ en: 'Telegram will show a confirmation screen with a name already filled in. Tap Create, then come back here.', ms: 'Telegram akan memaparkan skrin pengesahan dengan nama yang telah diisi. Ketik Create, kemudian kembali ke sini.', zh: 'Telegram 会显示一个已填好名称的确认页面。点 Create，然后回到这里。', ta: 'பெயர் ஏற்கெனவே நிரப்பப்பட்ட உறுதிப்படுத்தல் திரையை Telegram காட்டும். Create ஐத் தட்டி, பின் இங்கே திரும்பி வாருங்கள்.' })}</p>
               <div className="flex flex-wrap items-center gap-3">
-                <a className="btn btn-primary" data-tour="bot-create" href={b.create_link}target="_blank" rel="noopener noreferrer" onClick={() => { setWaiting(true); setGaveUp(false) }}>{t({ en: 'Create my bot in Telegram', ms: 'Cipta bot saya dalam Telegram', zh: '在 Telegram 中创建我的机器人', ta: 'Telegram இல் என் bot ஐ உருவாக்கு' })}<span className="sr-only"> {t(OPENS)}</span></a>
+                <a className="btn btn-primary" data-tour="bot-create" href={b.create_link} target="_blank" rel="noopener noreferrer" onClick={() => { setWaiting(true); setGaveUp(false) }}>{t({ en: 'Create my bot in Telegram', ms: 'Cipta bot saya dalam Telegram', zh: '在 Telegram 中创建我的机器人', ta: 'Telegram இல் என் bot ஐ உருவாக்கு' })}<span className="sr-only"> {t(OPENS)}</span></a>
                 {waiting && <><span role="status" className="text-sm text-muted">{t({ en: 'Waiting for Telegram...', ms: 'Menunggu Telegram...', zh: '等待 Telegram...', ta: 'Telegram க்காகக் காத்திருக்கிறது...' })}</span><button type="button" className="btn" onClick={() => setWaiting(false)}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' })}</button></>}
               </div>
               {gaveUp && <p role="status" className="text-sm text-muted">{t({ en: 'We did not see your bot yet. If you tapped Create, wait a moment and reload this page.', ms: 'Kami belum nampak bot anda. Jika anda telah mengetik Create, tunggu sebentar dan muat semula halaman ini.', zh: '我们还没有看到你的机器人。如果你已点了 Create，请稍等片刻并刷新此页面。', ta: 'உங்கள் bot ஐ இன்னும் காணவில்லை. Create ஐத் தட்டியிருந்தால், சற்றுக் காத்திருந்து இந்தப் பக்கத்தை மீண்டும் ஏற்றவும்.' })}</p>}
             </>}
-            {!b.create_link && b.create_blocked === 'link_first' && (
-              <p className="text-sm">{t({ en: 'Link your own Telegram first (Account > Link my Telegram) so LARIS knows the bot is yours.', ms: 'Pautkan Telegram anda sendiri dahulu (Akaun > Pautkan Telegram saya) supaya LARIS tahu bot itu milik anda.', zh: '请先链接你自己的 Telegram（账户 > 链接我的 Telegram），让 LARIS 知道这个机器人是你的。', ta: 'முதலில் உங்கள் Telegram ஐ இணைக்கவும் (கணக்கு > என் Telegram ஐ இணை), அப்போதுதான் அந்த bot உங்களுடையது என்று LARIS அறியும்.' })} <a className="link" href="#/account">{t({ en: 'Go to Account', ms: 'Pergi ke Akaun', zh: '前往账户', ta: 'கணக்கிற்குச் செல்' })}</a></p>)}
+            {b.server_bot && <div className="grid gap-2"><p className="text-sm">{t(M.wasServer)}</p><div><button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => act('/settings/telegram/server-bot', undefined, BOT_ON)}>{t(M.back)}</button></div></div>}
+            {!b.create_link && b.create_blocked === 'link_first' && <>
+              <ol className="grid list-decimal gap-1 pl-5 text-sm">{[M.l1, M.l2, M.l3].map(x => <li key={x.en}>{t(x).replace('{bot}', `@${h?.username}`)}</li>)}</ol>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className="btn btn-primary" data-tour="bot-create" aria-disabled={busy || undefined} onClick={() => void bind()}>{t(M.link)}<span className="sr-only"> {t(OPENS)}</span></button>
+                {bindUrl && <span role="status" className="text-sm text-muted">{t(M.linkWait)} <a className="link" href={bindUrl} target="_blank" rel="noopener noreferrer">{t(M.linkOpen)}</a></span>}
+              </div>
+            </>}
             {b.create_link || b.create_blocked === 'link_first'
               ? <details><summary className="cursor-pointer text-sm font-semibold">{t({ en: 'Create it myself instead', ms: 'Cipta sendiri sebaliknya', zh: '改为自己创建', ta: 'அதற்கு பதிலாக நானே உருவாக்குகிறேன்' })}</summary><div className="mt-3">{manual}</div></details>
               : manual}
+            {err && <p id="tg-err" role="alert" className="text-sm text-warn">{err}</p>}
           </div>
         )}
       </section>

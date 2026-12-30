@@ -682,8 +682,8 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     need()
     const src = Q.get('tg') === 'env' ? 'environment' : 'dashboard'
     if (tg.on === null) tg.on = ['1', 'attention', 'env', 'checking'].includes(Q.get('tg') ?? '')
-    const bot = tg.on ? { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: Q.get('tg') === 'attention' ? false : Q.get('tg') === 'checking' ? null : true, last_error: Q.get('tg') === 'attention' ? 'Wrong response from the webhook: 502' : null, source: src }
-      : { connected: false, username: null, name: null, webhook_ok: null, last_error: null, source: null }
+    const bot = tg.on ? { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: Q.get('tg') === 'attention' ? false : Q.get('tg') === 'checking' ? null : true, last_error: Q.get('tg') === 'attention' ? 'Wrong response from the webhook: 502' : null, source: src, new_token: src === 'dashboard' }
+      : { connected: false, username: null, name: null, webhook_ok: null, last_error: null, source: null, server_bot: Q.get('tg') === 'env' }
     const t = Q.get('tg')
     Object.assign(bot, { create_link: t === 'unavailable' || t === 'link_first' ? null : 'https://t.me/newbot/laris_helper_bot/acme_shop_bot?name=Acme+Shop', create_blocked: t === 'link_first' || t === 'unavailable' ? t : null })
     if (!tg.on && t === 'none' && ++tg.gets >= 5) tg.on = true  // load + 3 polls, then the owner "tapped Create"
@@ -701,6 +701,8 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { ...botSettings, defaults: BOT_DEFAULTS }
   }
+  if (p === '/settings/telegram/new-token') { need(); return { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: true, last_error: null, source: 'dashboard', new_token: true } }
+  if (p === '/settings/telegram/server-bot') { need(); tg.on = true; return { connected: true } }
   if (p === '/settings/telegram/connect' || p === '/settings/telegram/disconnect') {
     need()
     if (p.endsWith('connect') && !p.endsWith('disconnect')) {
@@ -742,7 +744,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { wa_phone_number_id: channels.wa, whatsapp_mapped: channels.wa !== null, telegram_mapped: false, tenants_total_hint: Q.get('tenants') !== 'one' }
   }
-  if (p === '/ticket-desk') return { here: true, url: '', email: true, whatsapp: '60123456789', hours: { open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5] }, reply_days: 1, priority_hours: 4 }
+  if (p === '/ticket-desk') return { here: true, url: '', email: true, whatsapp: '60123456789', telegram: 'LarisNiagaBot', hours: { open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5] }, reply_days: 1, priority_hours: 4 }
   if (/^\/inbox\/[^/]+\/reply$/.test(p)) { need(); return { id: p.split('/')[2] } }
   if (p === '/inbox') {  // the enquiry inbox: one waiting for a first answer, one already answered
     const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()

@@ -359,6 +359,13 @@ def status_confirm_mail(url: str) -> tuple[str, str, str]:
                  "You got this email because this address was entered on the LARIS status page.")
 
 
+def status_off_mail() -> tuple[str, str, str]:
+    return _mail("You are off the LARIS outage list", "No more outage emails", "Your address was removed.",
+                 [("p", "Someone entered this address on the LARIS status page to stop the outage emails. We deleted it and will not write again."),
+                  ("button", "Join the list again", f"{base_url()}/status/notify"), ("note", "If this was not you, press the button to get the emails again.")],
+                 "You got this email because this address was on the outage list of the LARIS status page.")
+
+
 def status_mail(what: str, start: str, end: str | None, off: str | None) -> tuple[str, str, str]:
     """An outage: it has started (no end), or it is over. off = the link that takes this address off the list."""
     title = f"{'Resolved' if end else 'Problem'}: {what}"

@@ -106,12 +106,12 @@ def _own_bot(ctx) -> bool:
 
 
 def telegram_not_set(ctx):
-    if not _set("TELEGRAM_BOT_TOKEN") and not _own_bot(ctx):
+    if not _own_bot(ctx) and (not _set("TELEGRAM_BOT_TOKEN") or tgbots.server_bot_off(ctx.conn, ctx.tenant_id)):
         return _item("info", "telegram_not_set", "Telegram is not connected.", "Connect your Telegram bot under Channels.")
 
 
 def telegram_helper_not_set(ctx):
-    if not tgbots.helper() and not _own_bot(ctx) and not tgbots.shared_for(ctx.tenant_id):  # without a helper the business's own bot does it
+    if not tgbots.helper() and not _own_bot(ctx) and not tgbots.shared_for(ctx.conn, ctx.tenant_id):  # without a helper the business's own bot does it
         return _item("info", "telegram_helper_not_set", "Owners and staff cannot link their Telegram accounts yet.",
                      "Connect your Telegram bot under Channels: your own people are linked through it.")
 
@@ -244,7 +244,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     add("vision", lambda: "off" if vision.missing_env() else "set")
     add("ocr", lambda: "ok" if shutil.which("tesseract") or os.path.isdir(ocr.TESS_DIR) else "off")
     add("email", lambda: "off" if not mailer.enabled() else "warn" if _set("MAILTRAP_INBOX_ID") else "set")
-    add("telegram", lambda: "set" if _set("TELEGRAM_BOT_TOKEN") or _own_bot(ctx) else "off")
+    add("telegram", lambda: "set" if _own_bot(ctx) or _set("TELEGRAM_BOT_TOKEN") and not tgbots.server_bot_off(ctx.conn, ctx.tenant_id) else "off")
     add("telegram_helper", lambda: "set" if tgbots.helper() else "off")
     def backups_state():
         st = backup_state.assess()

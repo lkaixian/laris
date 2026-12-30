@@ -145,7 +145,7 @@ function Stuck({ subject, lang }: { subject: string; lang: Lang }) {
         <h2 id="stuck" className="text-2xl font-bold">{t(S.stuck, lang)}</h2>
         <p className="mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
         <Promised className="mt-3 max-w-md text-base font-semibold" />
-        <div className="mt-5 flex flex-wrap items-start gap-3"><a className="btn btn-primary min-h-11" href="#/report">{t(S.report, lang)}</a><ContactUs subject={subject} className="btn min-h-11" /></div>
+        <div className="mt-5 flex flex-wrap items-start gap-3"><ContactUs subject={subject} /><a className="btn min-h-11" href="#/report">{t(S.report, lang)}</a></div>
       </div>
       {send && 'steps' in send && (
         <div>

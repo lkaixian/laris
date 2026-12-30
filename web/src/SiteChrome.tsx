@@ -49,12 +49,13 @@ function Account() {
 
 const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', 'https://github.com/larisniaga', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
 export const kept = (href: string) => !(OWN && SOLD.includes(href))
-// Five places only. The logo goes to the home page; Product opens the list of products (without a script, its link is the home page); status, privacy, terms and the rest stay in the footer.
+// Six places only. The logo goes to the home page; Product opens the list of products (without a script, its link is the home page); privacy, terms and the rest stay in the footer.
 export const SITE_NAV: NavItem[] = [
   { id: 'home', label: { en: 'Product', ms: 'Produk', zh: '产品', ta: 'தயாரிப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
   { id: 'developers', label: { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }, href: '#/developers' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
+  { id: 'status', label: { en: 'Status', ms: 'Status', zh: '服务状态', ta: 'நிலை' }, href: '/status' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
 ].filter(x => kept(x.href))
 

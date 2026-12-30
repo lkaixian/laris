@@ -8,6 +8,7 @@ import { useToast } from '../Toast'
 import { t, useLang } from '../i18n'
 import type { Answer, Summary } from './logic'
 import { when } from './Forms'
+import { Top } from './Top'
 import { S } from './words'
 
 type Page = { answers: Answer[]; more: boolean }
@@ -39,17 +40,15 @@ export function Answers({ id }: { id: string }) {
     try { await api('DELETE', `/forms/answers/${a.id}`); setPage(p => p && { ...p, answers: p.answers.filter(x => x.id !== a.id) }) } catch (e) { toast.error(msg(e)) }
   }
   return <>
-    <header className="b-bar">
-      <a className="btn btn-quiet gap-1" href="#/"><Icon name="back" className="size-4" />{t(S.forms)}</a>
-      <span className="flex-1" />
+    <Top start={<a className="btn gap-1" href="#/"><Icon name="back" className="size-4" />{t(S.forms)}</a>}>
       <button type="button" className="btn" disabled={!page?.answers.length} onClick={() => void download(`/forms/${id}/answers.csv`, `${title}.csv`).catch(e => toast.error(msg(e)))}>{t(S.csv)}</button>
-    </header>
+    </Top>
     <main id="main" className="b-page b-narrow">
       <div><h1 tabIndex={-1} className="break-words text-2xl font-semibold">{title}</h1><p className="text-muted">{t(S.answers)}</p></div>
       <Async s={{ loading: !page && !fail, data: page, err: fail, error: fail ? msg(fail) : undefined, reload: () => void load() }}>
         {page && !page.answers.length && !page.more && <EmptyState title={t(S.noAnswers)} />}
-        <ul className="b-list">{page?.answers.map(a => (
-          <li key={a.id} className="b-answer">
+        <ul className="grid gap-4">{page?.answers.map(a => (
+          <li key={a.id} className="card b-answer">
             <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-md font-semibold break-words">{a.name || t(S.noName)}</h2><time className="text-sm text-muted" dateTime={a.at}>{when(a.at)}</time></div>
             <dl>{a.items.map((x, i) => (
               <div key={i}>

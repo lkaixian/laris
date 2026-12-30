@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from src import db, license as lic, scheduler
+from src import db, license as lic, scheduler, shop_design
 from src.api import deps, forms
 from support.fixtures import env, pg_url  # noqa: F401
 from test_rfq import other_tenant
@@ -230,3 +230,37 @@ def test_the_owner_sets_the_day_and_how_long_answers_stay_and_the_plan_is_the_mo
     with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
         scheduler.purge_stale(c)
     assert count(e, "form_answers") == kept
+
+
+def test_products_come_with_their_picture_only_while_the_form_offers_them(env):
+    e = env
+    tid = e.sql("select id from tenants limit 1")[0]["id"] if not hasattr(e, "seed_t") else e.seed_t
+    lid = e.sql("insert into listings(tenant_id, image, image_mime) values (%s, %s, 'image/png') returning id", (tid, b"x"))[0]["id"]
+    item = lambda name, shown: e.sql("""insert into listing_items(listing_id,tenant_id,position,description,price,labels,sku,bbox,crop,crop_mime,status,in_shop,sizes)
+        values (%s,%s,1,%s,12.34,'[]','S','[0,0,1,1]',%s,'image/png','confirmed',%s,'[]') returning id""", (lid, tid, name, b"PICTURE", shown))[0]["id"]  # noqa: E731
+    mug, secret = item("Red <mug>", True), item("Not for sale", False)
+    f, other = make(e, to_enquiry=False, questions=[q("prod", "product")]), make(e, to_enquiry=False, questions=[q("only", "short")])
+    page = e.c.get(f"/f/{f['slug']}").text
+    assert f'src="/f/{f["slug"]}/item/{mug}"' in page and "Red &lt;mug&gt;" in page and "12.34" not in page and "Not for sale" not in page
+    got = lambda form, i: e.c.get(f"/f/{form['slug']}/item/{i}")  # noqa: E731
+    assert got(f, mug).content == b"PICTURE"
+    assert [got(f, secret).status_code, got(other, mug).status_code, got({"slug": "a" * 16}, mug).status_code] == [404, 404, 404]
+    draft = e.c.post("/api/forms/preview", json={"draft": {"questions": [q("prod", "product")]}}, headers=e.O).json()["html"]
+    assert f'data-src="/api/listings/{lid}/items/{mug}/crop"' in draft
+    assert send(e, f, {"q_prod": "Red <mug>"}).status_code == 200 and send(e, f, {"q_prod": "Not for sale"}).status_code == 422
+    e.c.post(f"/api/forms/{f['id']}/open", json={"open": False}, headers=e.O)
+    assert got(f, mug).status_code == 404
+
+
+def test_a_form_can_wear_a_shop_design_and_stays_readable(env):
+    e = env
+    see = lambda **d: e.c.post("/api/forms/preview", json={"draft": d}, headers=e.O)  # noqa: E731
+    assert see(design="nothing").status_code == 422
+    assert "background:#14181b" in see(design="night", accent="#5fd0a0").json()["html"] and "Georgia" in see(design="heritage").json()["html"]
+    e.sql("update tenants set shop_page = %s::jsonb", ('{"colors": {"background": "#fff0f5", "text": "#220011", "accent": "#aa0044"}, "look": {"font": "classic", "corners": "square"}, "blocks": []}',))
+    worn = see(design="shop", accent="#00ff00").json()["html"]
+    assert "background:#fff0f5" in worn and "#aa0044" in worn and "#00ff00" not in worn
+    for x in shop_design.DESIGNS:
+        c = x["colors"]
+        soft, line = forms._mix(c["text"], c["background"], .25), forms._mix(c["text"], c["background"], .45)
+        assert min(forms.contrast(soft, c["background"]), forms.contrast(c["text"], c["background"])) >= 4.5 and forms.contrast(line, c["background"]) >= 3, x["id"]

@@ -2,11 +2,14 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import '../theme.css'
+import '../glass.css'
+import '../ocean.css'
 import './builder.css'
 import { MOCK, authConfig, can, getAccount, getRole, getToken, resolveMe, setRole } from '../api'
 import type { Me } from '../api'
 import { guardFetch, sandboxOn } from '../sandbox'
 import { askTabs } from '../tabs'
+import { applyBrand, initSkin } from '../skin'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { ToastProvider } from '../Toast'
 import { ConfirmYou } from '../ConfirmYou'
@@ -16,6 +19,7 @@ import { langChosen, showLang, t, useLang } from '../i18n'
 import { Forms } from './Forms'
 import { Editor, forgetUnsaved, sendUnsaved } from './Editor'
 import { Answers } from './Answers'
+import { Top, Who } from './Top'
 import { S } from './words'
 
 const signedOutInMock = MOCK && new URLSearchParams(location.search).has('signedout')  // mock only: to look at the sign-in page
@@ -50,7 +54,7 @@ function Pages({ me }: { me: Me }) {
   useEffect(() => { if (hash !== first.current) { first.current = ''; focusTop() } }, [hash])
   const owner = me.role === 'owner'
   const [, id, answers] = /^#\/form\/([^/?]+)(\/answers)?/.exec(hash) ?? []
-  if (!owner && !can('manage_contacts')) return <main className="b-page"><h1 className="text-xl font-semibold">{t(S.product)}</h1><p>{t(S.ownerOnly)} {t(S.noAccess)}</p><p><a className="link" href="/#/home">{t(S.backLaris)}</a></p></main>
+  if (!owner && !can('manage_contacts')) return <><Top /><main id="main" className="b-page"><h1 className="text-xl font-semibold">{t(S.product)}</h1><p>{t(S.ownerOnly)} {t(S.noAccess)}</p><p><a className="link" href="/#/home">{t(S.backLaris)}</a></p></main></>
   if (id && answers) return <Answers key={id} id={id} />
   if (id && owner) return <Editor key={id} id={id} />
   return <Forms owner={owner} />
@@ -68,7 +72,7 @@ function Builder() {
     void resolveMe(role).then(m => { if (m.role === role) return m; setRole(m.role); return resolveMe(m.role) }).then(m => {
       if (who.current && who.current !== m.id) forgetUnsaved()  // another person signed in: nothing of the last one stays
       who.current = m.id
-      setMe(m); setOut(false); sendUnsaved()
+      setMe(m); applyBrand(m.org); setOut(false); sendUnsaved()
       if (m.language && !langChosen()) showLang(m.language)
     }, e => { setErr(msg(e)); setOut(!MOCK && !getToken()) })
   }
@@ -82,14 +86,15 @@ function Builder() {
   useEffect(() => { document.title = t(S.product) }, [lang])
   return <>
     <div className="b-banner"><OfflineBanner /></div>
-    {me ? <div key={me.id}><Pages me={me} /></div>
-      : err && !out ? <main className="b-page"><p role="alert" className="text-warn">{err}</p><p><button type="button" className="btn" onClick={enter}>{t(S.retry)}</button></p></main>
-        : !out && <main className="b-page"><Skeleton /></main>}
+    {me ? <Who key={me.id} value={me}><Pages me={me} /></Who>
+      : err && !out ? <main id="main" className="b-page"><p role="alert" className="text-warn">{err}</p><p><button type="button" className="btn" onClick={enter}>{t(S.retry)}</button></p></main>
+        : !out && <main id="main" className="b-page"><Skeleton /></main>}
     {out && <SignIn />}
     {!out && !MOCK && getAccount() && <IdleGuard />}
   </>
 }
 
+initSkin()
 if (sandboxOn()) guardFetch(window)
 else await askTabs(() => !!getToken())
 

@@ -9,7 +9,11 @@ import { useToast } from '../Toast'
 import { LANGS, t, useLang } from '../i18n'
 import type { Lang, Text } from '../i18n'
 import { MOST, TYPES, autosave, change, hasOptions, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion } from './logic'
-import type { Autosave, Draft, Form, History, QType, Question } from './logic'
+import type { Autosave, Design, Draft, Form, History, QType, Question } from './logic'
+import { Canvas } from './Canvas'
+import type { Live } from './Canvas'
+import { Top } from './Top'
+import type { IconName } from '../icons'
 import { S } from './words'
 
 // The draft, its undo steps and what is not sent yet live here, not in the screen: going to the list and back loses nothing.
@@ -29,6 +33,7 @@ function entryFor(f: Form): Entry {
 }
 
 const NAME: Record<QType, Text> = { short: S.short, long: S.long, choice: S.choice, choices: S.choices, date: S.date, number: S.number, size: S.size, product: S.qtProduct, photo: S.photo }
+const ICON: Record<QType, IconName> = { short: 'pencil', long: 'menu', choice: 'check', choices: 'tracker', date: 'clock', number: 'gauge', size: 'pipeline', product: 'store', photo: 'camera' }
 const NOTE: Partial<Record<QType, Text>> = { product: S.productNote, size: S.sizeNote, photo: S.photoNote }
 const narrow = () => matchMedia('(max-width: 1023px)').matches
 type Pane = 'list' | 'set' | 'view'
@@ -38,7 +43,7 @@ export function Editor({ id }: { id: string }) {
   useLang()
   const s = useFetch<Form>(`/forms/${id}`)
   if (s.data) return <Work first={s.data} />
-  return <><header className="b-bar"><a className="btn btn-quiet" href="#/">{t(S.forms)}</a></header><main id="main" className="b-page"><Async s={s}>{null}</Async></main></>
+  return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page"><Async s={s}>{null}</Async></main></>
 }
 
 function Work({ first }: { first: Form }) {
@@ -53,6 +58,7 @@ function Work({ first }: { first: Form }) {
   const [said, setSaid] = useState('')
   const [over, setOver] = useState<number>()
   const drag = useRef<number>(undefined)
+  const [live, setLive] = useState<Live>()  // a question is being dragged in the form: the list shows where it would be
   const toLabel = useRef(false)
   useEffect(() => {
     const off = entry.save.subscribe(redraw)
@@ -65,6 +71,7 @@ function Work({ first }: { first: Form }) {
   const put = (h: History<Draft>) => { if (h === entry.h) return; entry.h = h; entry.save.set(h.now); redraw() }
   const edit = (part: Partial<Draft>, key = '') => put(change(entry.h, { ...entry.h.now, ...part }, key))
   const editQ = (part: Partial<Question>, key = '') => edit({ questions: entry.h.now.questions.map(x => x.id === sel ? { ...x, ...part } : x) }, key && `${sel}.${key}`)
+  const editPart = (part: string) => { setSel(part); setTab('set'); requestAnimationFrame(() => (document.getElementById('b-label') ?? document.querySelector<HTMLElement>('.b-set input, .b-set textarea'))?.focus()) }
   const pick = (part: string | null) => { setSel(part); if (narrow()) setTab('set') }
   const insert = (n: Question, at: number) => { edit({ questions: [...d.questions.slice(0, at), n, ...d.questions.slice(at)] }); toLabel.current = true; pick(n.id) }
   const shift = (from: number, to: number) => {
@@ -101,41 +108,40 @@ function Work({ first }: { first: Form }) {
 
   return (
     <div className="b-editor">
-      <header className="b-bar">
-        <a className="btn btn-quiet gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
+      <Top start={<><a className="btn gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
         <div className="b-name">
           <h1 tabIndex={-1} className="truncate text-md font-semibold">{d.title || t(S.untitled)}</h1>
-          <p role="status" className={`text-sm ${state === 'failed' ? 'text-warn' : 'text-muted'}`}>{status}</p>
-        </div>
+          <p role="status" className={`text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`}>{status}</p>
+        </div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(S.retry)}</button>}
         <div className="b-actions">
           <button type="button" className="btn" disabled={!entry.h.past.length} onClick={() => put(undo(entry.h))}>{t(S.undo)}</button>
           <button type="button" className="btn" disabled={!entry.h.future.length} onClick={() => put(redo(entry.h))}>{t(S.redo)}</button>
           <button type="button" className="btn" disabled={!meta.published} onClick={() => setSharing(true)}>{t(S.share)}</button>
-          <button type="button" className="btn btn-primary" aria-disabled={busy || undefined} onClick={() => void publish()}>{t(busy ? S.publishing : S.publish)}</button>
+          <button type="button" className="tool-quote b-publish" aria-disabled={busy || undefined} onClick={() => void publish()}>{t(busy ? S.publishing : S.publish)}</button>
         </div>
-      </header>
+      </Top>
       <div className="b-tabs" role="group" aria-label={t(S.settings)}>{PANES.map(([p, name]) => <button key={p} type="button" aria-pressed={tab === p} onClick={() => setTab(p)}>{t(name)}</button>)}</div>
       <main id="main" className="b-cols">
-        <section className="b-pane" data-shown={tab === 'list'} aria-label={t(S.questions)}>
+        <section className="card b-pane" data-shown={tab === 'list'} aria-label={t(S.questions)}>
           <h2 className="b-h">{t(S.add)}</h2>
-          <div className="b-add">{TYPES.map(k => <button key={k} type="button" className="btn" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}>{t(NAME[k])}</button>)}</div>
+          <div className="b-add">{TYPES.map(k => <button key={k} type="button" className="btn" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" /><span>{t(NAME[k])}</span></button>)}</div>
           {d.questions.length >= MOST && <p className="text-sm text-muted">{t(S.full)}</p>}
           <h2 className="b-h mt-4">{t(S.questions)}</h2>
           <button type="button" className="b-item" aria-current={sel === 'top' || undefined} onClick={() => pick('top')}>{t(S.formSettings)}</button>
           {d.to_enquiry && <button type="button" className="b-item" aria-current={sel === 'contact' || undefined} onClick={() => pick('contact')}>{t(S.contact)}</button>}
           {!d.questions.length && <p className="text-sm text-muted">{t(S.noQuestions)}</p>}
-          <ol className="b-questions">{d.questions.map((x, i) => {
+          <ol className="b-questions">{(live ? move(d.questions, live.from, live.to) : d.questions).map((x, i) => {
             const name = x.label || t(S.noLabel)
             return (
-              <li key={x.id} draggable data-over={over === i || undefined}
+              <li key={x.id} draggable data-over={over === i || undefined} data-live={live?.to === i || undefined}
                 onDragStart={e => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', x.id) }}
                 onDragOver={e => { if (drag.current !== undefined) { e.preventDefault(); setOver(i) } }}
                 onDrop={e => { e.preventDefault(); if (drag.current !== undefined) shift(drag.current, i) }}
                 onDragEnd={() => { drag.current = undefined; setOver(undefined) }}>
                 <button type="button" className="b-item" aria-current={sel === x.id || undefined} onClick={() => pick(x.id)}
                   onKeyDown={e => { const step = e.altKey ? (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0) : 0; if (step) { e.preventDefault(); shift(i, i + step) } }}>
-                  <span className="text-xs text-muted">{t(NAME[x.type])}</span><span className="truncate">{name}</span>
+                  <span className="flex items-center gap-1.5 text-xs text-muted"><Icon name={ICON[x.type]} className="size-3.5" />{t(NAME[x.type])}</span><span className="truncate">{name}</span>
                 </button>
                 <button type="button" className="b-move" aria-label={t(S.up).replace('{0}', name)} aria-disabled={!i || undefined} onClick={() => shift(i, i - 1)}><Icon name="down" className="size-4 rotate-180" /></button>
                 <button type="button" className="b-move" aria-label={t(S.down).replace('{0}', name)} aria-disabled={i === d.questions.length - 1 || undefined} onClick={() => shift(i, i + 1)}><Icon name="down" className="size-4" /></button>
@@ -145,10 +151,10 @@ function Work({ first }: { first: Form }) {
           {d.questions.length > 1 && <p className="text-xs text-muted">{t(S.moveHint)}</p>}
           <p className="sr-only" role="status">{said}</p>
         </section>
-        <Preview draft={d} sel={sel} onPick={pick} shown={tab === 'view'} />
-        <section className="b-pane" data-shown={tab === 'set'} aria-label={t(S.settings)}>
+        <Canvas draft={d} sel={sel} onPick={pick} onEdit={editPart} onMove={shift} onLive={setLive} shown={tab === 'view'} />
+        <section className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(S.settings)}>
           {q ? <QuestionSettings key={q.id} q={q} edit={editQ} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
-            : <><FormSettings d={d} edit={edit} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>}
+            : <><FormSettings d={d} edit={edit} designs={meta.designs} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>}
         </section>
       </main>
       {sharing && <Share entry={entry} reload={reload} onClose={() => setSharing(false)} />}
@@ -161,13 +167,21 @@ const Field = ({ label, note, children }: { label: string; note?: string; childr
 const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) =>
   <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0 accent-(--accent)" checked={on} onChange={e => set(e.target.checked)} />{children}</label>
 
-function FormSettings({ d, edit }: { d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) {
+function FormSettings({ d, edit, designs }: { designs: Design[]; d: Draft; edit: (part: Partial<Draft>, key?: string) => void }) {
   return <>
     <h2 className="b-h">{t(S.formSettings)}</h2>
     <Field label={t(S.title)}><input className="input" value={d.title} maxLength={120} onChange={e => edit({ title: e.target.value }, 'title')} /></Field>
     <Field label={t(S.intro)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.intro} onChange={e => edit({ intro: e.target.value }, 'intro')} /></Field>
     <Field label={t(S.formLang)}><select className="input" value={d.lang} onChange={e => edit({ lang: e.target.value as Lang })}>{LANGS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></Field>
-    <Field label={t(S.accent)}><input type="color" className="input h-11 w-24 p-1" value={d.accent} onChange={e => edit({ accent: e.target.value }, 'accent')} /></Field>
+    <div role="group" aria-label={t(S.design)} className="grid gap-2"><span className="text-sm font-semibold">{t(S.design)}</span>
+      <div className="b-designs">{[{ id: '', name: S.plain, colors: { background: '#ffffff', text: '#111111', accent: d.design ? '#0b6b4a' : d.accent } }, { id: 'shop', name: S.shopLook, colors: null }, ...designs].map(x =>
+        <button key={x.id} type="button" aria-pressed={d.design === x.id} onClick={() => edit({ design: x.id, ...(x.colors ? { accent: x.colors.accent } : {}) })}>
+          {x.colors ? <span aria-hidden="true" className="b-sw" style={{ background: x.colors.background, color: x.colors.text }}>Aa<i style={{ background: x.colors.accent }} /></span> : <span aria-hidden="true" className="b-sw"><Icon name="store" /></span>}
+          {t(x.name)}
+        </button>)}</div>
+      {d.design === 'shop' && <p className="text-sm text-muted">{t(S.shopLookP)}</p>}
+    </div>
+    {d.design !== 'shop' && <Field label={t(S.accent)}><input type="color" className="input h-11 w-24 p-1" value={d.accent} onChange={e => edit({ accent: e.target.value }, 'accent')} /></Field>}
     <Tick on={d.show_logo} set={v => edit({ show_logo: v })}>{t(S.logo)}</Tick>
     <div><Tick on={d.to_enquiry} set={v => edit({ to_enquiry: v })}>{t(S.enquiry)}</Tick><p className="text-sm text-muted">{t(d.to_enquiry ? S.enquiryOn : S.enquiryOff)}</p></div>
     <Field label={t(S.thanks)} note={t(S.usual)}><textarea className="input py-2" rows={3} maxLength={1000} value={d.thanks} onChange={e => edit({ thanks: e.target.value }, 'thanks')} /></Field>
@@ -223,78 +237,6 @@ function Options({ value, onChange }: { value: string[]; onChange: (v: string[])
     onChange={e => { setText(e.target.value); const next = parseOptions(e.target.value); if (!same(next, value)) onChange(next) }} /></Field>
 }
 
-/** The server's own page for the draft. It is changed in place, so it does not blink or jump back to the top. */
-function Preview({ draft, sel, onPick, shown }: { draft: Draft; sel: string | null; onPick: (part: string) => void; shown: boolean }) {
-  const stage = useRef<HTMLDivElement>(null)
-  const frame = useRef<HTMLIFrameElement>(null)
-  const [first, setFirst] = useState<string>()
-  const [err, setErr] = useState('')
-  const [again, setAgain] = useState(0)
-  const [wide, setWide] = useState(() => matchMedia('(min-width: 80rem)').matches)  // below that the middle column is too small for it
-  const [room, setRoom] = useState({ w: 0, h: 0 })
-  const latest = useRef(''), turn = useRef(0), ready = useRef(false)
-  const now = useRef({ sel, onPick })
-  now.current = { sel, onPick }
-
-  const mark = (show: boolean) => {
-    const doc = frame.current?.contentDocument
-    if (!doc?.head) return
-    const style = doc.getElementById('b-mark') ?? doc.head.appendChild(Object.assign(doc.createElement('style'), { id: 'b-mark' }))
-    const at = now.current.sel && /^[a-z0-9]+$/.test(now.current.sel) ? `[data-part="${now.current.sel}"]` : ''
-    style.textContent = '[data-part]{cursor:pointer}' + (at && `${at}{outline:3px solid #1f4bb8;outline-offset:4px}`)
-    const el = show && at ? doc.querySelector(at) : null
-    if (el) { const r = el.getBoundingClientRect(), w = doc.defaultView!; if (r.top < 0 || r.top > w.innerHeight - 80) w.scrollBy(0, r.top - 40) }
-  }
-  const paint = () => {
-    const doc = frame.current?.contentDocument
-    if (!doc?.body) return
-    const next = new DOMParser().parseFromString(latest.current, 'text/html')
-    for (const a of next.documentElement.attributes) doc.documentElement.setAttribute(a.name, a.value)
-    doc.getElementById('b-mark')?.remove()
-    if (doc.head.innerHTML !== next.head.innerHTML) doc.head.innerHTML = next.head.innerHTML
-    doc.body.replaceWith(doc.importNode(next.body, true))
-    mark(false)
-  }
-  const load = () => {
-    const doc = frame.current?.contentDocument
-    if (!doc?.body) return
-    ready.current = true
-    // nothing in the preview goes anywhere or is sent: a click only says which part was meant
-    doc.addEventListener('click', e => { e.preventDefault(); const part = (e.target as Element).closest?.('[data-part]'); if (part) now.current.onPick(part.getAttribute('data-part')!) }, true)
-    doc.addEventListener('submit', e => e.preventDefault(), true)
-    if (latest.current !== first) paint(); else mark(false)
-  }
-  useEffect(() => {
-    const mine = ++turn.current
-    const timer = setTimeout(() => void api<{ html: string }>('POST', '/forms/preview', { draft }).then(r => {
-      if (mine !== turn.current) return  // an answer to an older draft
-      setErr(''); latest.current = r.html
-      if (ready.current) paint(); else setFirst(f => f ?? r.html)
-    }, e => { if (mine === turn.current) setErr(msg(e)) }), latest.current ? 400 : 0)
-    return () => clearTimeout(timer)
-  }, [draft, again])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => mark(true), [sel, shown])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const o = new ResizeObserver(([e]) => { const { width: w, height: h } = e.contentRect; if (w) setRoom({ w, h }) })
-    if (stage.current) o.observe(stage.current)
-    return () => o.disconnect()
-  }, [])
-
-  const width = wide ? 1000 : 390, k = Math.min(1, room.w / width) || 1
-  return (
-    <section className="b-view" data-shown={shown} aria-label={t(S.preview)}>
-      <div className="seg self-center" role="group" aria-label={t(S.preview)}>{([[false, S.phone], [true, S.computer]] as const).map(([v, name]) =>
-        <button key={String(v)} type="button" className={`seg-btn ${wide === v ? 'on' : ''}`} aria-pressed={wide === v} onClick={() => setWide(v)}>{t(name)}</button>)}</div>
-      {err && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-warn">{t(S.noPreview).replace('{0}', err)}<button type="button" className="btn" onClick={() => setAgain(n => n + 1)}>{t(S.retry)}</button></p>}
-      <div ref={stage} className="b-stage">
-        {first !== undefined && <div style={{ width: width * k, height: room.h }}>
-          <iframe ref={frame} title={t(S.preview)} sandbox="allow-same-origin" srcDoc={first} onLoad={load} style={{ width, height: room.h / k, transform: `scale(${k})` }} />
-        </div>}
-      </div>
-    </section>
-  )
-}
-
 function Share({ entry, reload, onClose }: { entry: Entry; reload: () => Promise<void>; onClose: () => void }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -312,7 +254,8 @@ function Share({ entry, reload, onClose }: { entry: Entry; reload: () => Promise
       <p className="text-sm text-muted">{t(f.changed ? S.changed : S.nowLive)}</p>
       <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" role="switch" className="size-5 accent-(--accent)" checked={f.open} disabled={busy} onChange={e => void turn(e.target.checked)} />{t(S.takes)}</label>
       <Field label={t(S.address)}><input className="input" readOnly value={f.url} onFocus={e => e.target.select()} /></Field>
-      <div><button type="button" className="btn" onClick={() => copy(f.url)}>{t(S.copy)}</button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={() => copy(f.url)}>{t(S.copy)}</button>
+        <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(`${entry.h.now.title || t(S.untitled)}\n${f.url}`)}`} target="_blank" rel="noreferrer">{t(S.whatsapp)}</a></div>
       <img src={qr} alt={t(S.qr)} width={180} height={180} className="bg-white" />
       <div><a className="link" href={qr} download={`form-${f.slug}-qr.svg`}>{t(S.qrGet)}</a></div>
       <Field label={t(S.embed)}><textarea className="input py-2 font-mono" rows={3} readOnly value={f.embed} onFocus={e => e.target.select()} /></Field>

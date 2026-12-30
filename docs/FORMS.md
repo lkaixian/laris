@@ -14,6 +14,7 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 |---|---|
 | `/builder` | the editor (`web/builder.html`, its own Vite entry), signed in |
 | `/f/<slug>` | the public form: HTML from the server, no script, may be framed by any website |
+| `/f/<slug>/item/<id>` | the picture of a product the form offers; only while the form is open and the product is in the online shop |
 | `POST /api/public/form/<slug>` | where the form is sent; answers with the same HTML page (thank you, or the form again with what is wrong) |
 
 `slug` is random and never changes, so a printed QR code keeps working. The old enquiry form (`/api/public/enquire/<token>`) stays as it is.
@@ -25,7 +26,7 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 ```json
 {
   "title": "Banner order", "intro": "", "thanks": "", "button": "",
-  "lang": "en|ms|zh|ta", "accent": "#0b6b4a", "show_logo": true, "to_enquiry": true,
+  "lang": "en|ms|zh|ta", "accent": "#0b6b4a", "design": "", "show_logo": true, "to_enquiry": true,
   "questions": [
     {"id": "q1a2b3", "type": "short|long|choice|choices|date|number|size|product|photo",
      "label": "Which size?", "help": "", "required": true, "options": ["A4", "A3"]}
@@ -35,7 +36,8 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 
 - `id`: 4 to 12 of `[a-z0-9]`, unique in the form, made by the editor. `options`: only for `choice` and `choices`, 1 to 30, each up to 100 characters, no doubles.
 - Limits: 50 forms in a business, 40 questions, title 120, intro and thanks 1000, label 200, help 300, button 40. A draft may have an empty label or no options; publishing may not (at least one question or `to_enquiry`).
-- `product`: a choice of what is in the online shop (`SHOP_ITEMS`, names and sizes, never a price). Nothing in the shop: a free text box, so that the form still works.
+- `product`: a choice of what is in the online shop (`SHOP_ITEMS`, names and sizes, never a price). Up to 24 products with at least one picture show as cards with their photo, more as a list. Nothing in the shop: a free text box, so that the form still works.
+- `design`: "" (standard), the id of an online shop design (`src/shop_design.py`; `accent` may be changed on top), or `shop`: the colours, letters and corners the online shop has at that moment. A form carries the list as `designs`.
 - `size`: width, height and a unit (mm, cm, m, in, ft). `photo`: 1 to 3 pictures, at most 3 in one answer.
 - `to_enquiry`: the form starts with name, phone and email (name, and a phone or an email, are needed), and every answer also becomes a customer and an enquiry. Off: a plain form that asks for no contact.
 - A question may not ask for a password, PIN, one-time code or card number (checked in the four languages when saving and publishing, in the title and texts too: `asks_secret`). Every form has a link to report it and a privacy notice in Malay and English.
@@ -54,7 +56,7 @@ Making forms is for the owner. Answers need `manage_contacts`.
 | `POST /api/forms/{id}/open` `{open}` | takes answers or not; 409 `not_published` before the first publish |
 | `PUT /api/forms/{id}/rules` `{keep_days, day_max}` | how many days answers stay (1 to 3650) and how many may come in 24 hours; null: until deleted, and what the plan allows. Counts at once. 422 `over_plan`. A form also carries `plan_max` (null: no limit) |
 | `DELETE /api/forms/{id}` | the form with its answers and pictures |
-| `POST /api/forms/preview` `{draft}` | `{html}`: the public page drawn from a draft by the same code, for a sandboxed `srcdoc` frame. The parts carry `data-part="top"`, `data-part="contact"` or `data-part="<question id>"`. An unfinished draft is allowed. |
+| `POST /api/forms/preview` `{draft}` | `{html}`: the public page drawn from a draft by the same code, for a sandboxed `srcdoc` frame. Product pictures are left as `data-src` for the editor to fill in as the signed-in owner. The parts carry `data-part="top"`, `data-part="contact"` or `data-part="<question id>"`. An unfinished draft is allowed. |
 | `GET /api/forms/{id}/answers?before=<iso>` | `{answers: [{id, at, enquiry_id, name, items: [{label, type, value, files}]}], more}`, newest first, 50 at a time; `value` is text, `files` a list of picture ids |
 | `GET /api/forms/{id}/answers.csv` | all answers, safe to open in a spreadsheet |
 | `DELETE /api/forms/answers/{id}` | one answer with its pictures |

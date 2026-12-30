@@ -21,19 +21,20 @@ from psycopg.types.json import Jsonb
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, push, watch
+from .. import auth, db, duitnow, mailer, push, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
 from ..safe import safe
 from . import inbox, storage
-from .customer import SHOP_ITEMS, Colour
+from .customer import SHOP_ITEMS, SHOWN, Colour
 from .deps import Ctx, Depends, audit, hit, read_ctx, reply, require_owner, require_perm, write_ctx
 
 r = APIRouter()
 BUILDER = Path(__file__).resolve().parents[2] / "web" / "dist" / "builder.html"
 MAX_FORMS, MAX_PICTURES, MAX_PICTURE, PICTURE_SIDE, MAX_STORED = 50, 3, 5_000_000, 1600, 1_000_000
 DECODING = anyio.CapacityLimiter(2)  # answers with pictures at once: a picture made to be large would otherwise use up the memory of the whole server
+MAX_CARDS = 24  # products shown as cards with their picture; more than this is a list to choose from
 MAX_BODY = MAX_PICTURES * MAX_PICTURE + 200_000  # app.py refuses a bigger body before it is parsed
 SLUG = re.compile(r"[a-z0-9]{12,32}")
 NUMBER = re.compile(r"-?(\d{1,12}(\.\d{0,6})?|\.\d{1,6})")
@@ -92,6 +93,7 @@ class Draft(BaseModel, extra="forbid"):
     button: Line = Field("", max_length=40)
     lang: Literal["en", "ms", "zh", "ta"] = "en"
     accent: Colour = "#0b6b4a"
+    design: str = Field("", max_length=20)  # an online shop design by its id, "shop" (whatever the shop looks like) or "" (plain)
     show_logo: bool = True
     to_enquiry: bool = True
     questions: list[Question] = Field(default_factory=list, max_length=40)
@@ -100,6 +102,8 @@ class Draft(BaseModel, extra="forbid"):
     def own_ids(self):
         if len({q.id for q in self.questions}) != len(self.questions):
             raise ValueError("two questions have the same id")
+        if self.design not in ("", "shop", *(x["id"] for x in shop_design.DESIGNS)):
+            raise ValueError("no such design")
         return self
 
 
@@ -175,17 +179,24 @@ NOTICE = ('<p class="note" lang="ms">{0} menggunakan maklumat yang anda isi di s
           'Untuk melihat atau membetulkannya, hubungi {0}.</p><p class="note" lang="en">{0} uses what you fill in here to handle your answer and to contact you about it. '
           'LARIS stores it for {0}. To see or correct it, contact {0}.</p>')
 SHELL = """<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{title}</title>
-<style>*{{box-sizing:border-box}}body{{margin:0;padding:1rem;font:16px/1.5 system-ui,sans-serif;background:#f4f4f5;color:#111}}
-main{{max-width:34rem;margin:0 auto;background:#fff;border-radius:.75rem;padding:1.25rem;border-top:.4rem solid {accent};box-shadow:0 1px 4px #0002;overflow-wrap:anywhere}}
+<style>*{{box-sizing:border-box}}body{{margin:0;padding:1rem;font:16px/1.5 {font};background:{page};color:{ink}}}
+main{{max-width:34rem;margin:0 auto;background:{bg};border-radius:{big};padding:1.25rem;border-top:.4rem solid {accent};box-shadow:0 1px 4px #0002;overflow-wrap:anywhere}}
 img{{max-height:4rem;max-width:100%}}h1{{font-size:1.5rem;line-height:1.25;margin:.5rem 0}}.pre{{white-space:pre-line}}
-.q{{margin:1.25rem 0 0;padding:0;border:0;min-width:0}}label,legend{{display:block;font-weight:600;padding:0}}.req,.help,.note{{font-weight:400;color:#555;font-size:.9rem}}
-input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;padding:.5rem;border:1px solid #767676;border-radius:.4rem;background:#fff;color:#111}}
-.opt{{display:flex;gap:.6rem;align-items:center;min-height:44px;font-weight:400}}.opt input{{width:1.25rem;height:1.25rem;min-height:0;flex:none;accent-color:{accent}}}
+.q{{margin:1.25rem 0 0;padding:0;border:0;min-width:0}}label,legend{{display:block;font-weight:600;padding:0}}.req,.help,.note{{font-weight:400;color:{soft};font-size:.9rem}}
+input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;padding:.5rem;border:1px solid {line};border-radius:{small};background:{bg};color:{ink};color-scheme:{scheme}}}
+.opt{{display:flex;gap:.6rem;align-items:center;min-height:44px;font-weight:400}}.opt input,.pick input{{width:1.25rem;height:1.25rem;min-height:0;flex:none;accent-color:{accent}}}
+.picks{{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.6rem;margin-top:.4rem}}
+.pick{{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;align-content:start;padding:.5rem;border:1px solid {line};border-radius:{small};font-weight:400;font-size:.95rem;line-height:1.3;cursor:pointer}}
+.pick>span:first-child{{grid-column:1/-1;display:grid;place-items:center;height:6.5rem;overflow:hidden;border-radius:{small};background:{page};color:{soft};font-size:2rem}}.pick img{{width:100%;height:6.5rem;max-height:none;object-fit:contain}}
+.pick:has(:checked){{outline:3px solid {ring};outline-offset:-1px}}
 .size{{display:flex;flex-wrap:wrap;gap:.5rem}}.size>div{{flex:1 1 5rem;min-width:0}}:focus-visible{{outline:3px solid {ring};outline-offset:2px}}
-button{{width:100%;min-height:44px;margin-top:1.25rem;font:inherit;font-weight:600;padding:.5rem 1rem;border:1px solid {on};border-radius:.4rem;background:{accent};color:{on}}}
-.err{{color:#b91c1c;font-weight:600;margin:.25rem 0}}.sum{{border:2px solid #b91c1c;border-radius:.4rem;padding:0 .75rem;margin:1rem 0}}a{{color:inherit}}
+button{{width:100%;min-height:44px;margin-top:1.25rem;font:inherit;font-weight:600;padding:.5rem 1rem;border:1px solid {on};border-radius:{small};background:{accent};color:{on}}}
+.err{{color:{bad};font-weight:600;margin:.25rem 0}}.sum{{border:2px solid {bad};border-radius:{small};padding:0 .75rem;margin:1rem 0}}a{{color:inherit}}
 footer{{margin-top:1.5rem}}footer a{{display:inline-block;min-height:44px;font-size:.9rem}}.hp{{position:absolute;left:-9999px}}</style>
 <main>{body}</main></html>"""
+FONTS = {"modern": "system-ui,sans-serif", "classic": 'Georgia,"Noto Serif","Noto Serif CJK SC","Songti SC",SimSun,"Noto Serif Tamil",serif'}  # as in web/src/shop.css
+CORNERS = {"square": ("0", "0"), "soft": (".4rem", ".75rem"), "round": (".75rem", "1.25rem")}
+PLAIN = {"colors": {"background": "#ffffff", "text": "#111111"}, "look": {}}
 E = html.escape
 
 
@@ -193,9 +204,31 @@ def _say(lang: str, key: str) -> str:
     return WORDS[key][LANGS.index(lang)]
 
 
-def _shell(title: str, body: str, lang: str = "en", accent: str = "#0b6b4a") -> str:
-    on = "#ffffff" if contrast(accent, "#ffffff") >= contrast(accent, "#000000") else "#000000"
-    return SHELL.format(lang=lang, title=E(title), body=body, accent=accent, on=on, ring=accent if contrast(accent, "#ffffff") >= 3 else "#111111")
+def _mix(a: str, b: str, part: float) -> str:
+    """Colour a with this part of b in it."""
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - part) + int(b[i:i + 2], 16) * part):02x}" for i in (1, 3, 5))
+
+
+def _dress(d: Draft, shop_page: dict | None) -> dict:
+    """The colours, letters and corners of a form: its own design, the online shop's as it is today, or plain."""
+    if d.design == "shop":
+        page = shop_page or {}
+        x = {"colors": page.get("colors") or shop_design.DESIGNS[0]["colors"], "look": page.get("look") or {}}
+    else:
+        x = {**next((x for x in shop_design.DESIGNS if x["id"] == d.design), PLAIN)}
+        x["colors"] = {**x["colors"], "accent": d.accent}
+    return x
+
+
+def _shell(title: str, body: str, lang: str = "en", dress: dict | None = None) -> str:
+    dress = dress or PLAIN
+    c = dress["colors"]
+    bg, ink, accent = c["background"], c["text"], c.get("accent", "#0b6b4a")
+    small, big = CORNERS.get(dress["look"].get("corners"), CORNERS["soft"])
+    return SHELL.format(lang=lang, title=E(title), body=body, accent=accent, bg=bg, ink=ink, small=small, big=big, font=FONTS.get(dress["look"].get("font"), FONTS["modern"]),
+                        page=_mix(bg, ink, .05), soft=_mix(ink, bg, .25), line=_mix(ink, bg, .45), scheme="light" if contrast(bg, "#000000") > contrast(bg, "#ffffff") else "dark",
+                        on=max(("#ffffff", "#000000"), key=lambda x: contrast(accent, x)), ring=accent if contrast(accent, bg) >= 3 else ink,
+                        bad="#b91c1c" if contrast("#b91c1c", bg) >= 4.5 else "#ffb4ab" if contrast("#ffb4ab", bg) >= 4.5 else ink)
 
 
 def _input(kind: str, name: str, ident: str, value: str, extra: str = "") -> str:
@@ -220,12 +253,13 @@ def _field(lang, ident, part: str | None, label, help, error, required, control,
     return f'<div class="q"{mark}><label for="{ident}">{head}</label>{inner}{control(aria)}</div>'
 
 
-def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: list[str]) -> str:
+def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: dict, slug: str | None) -> str:
     name = ident = f"q_{q.id}"
     typed = got.get(name, [])
     one = typed[0] if typed else ""
     req = " required" if q.required else ""
-    group, help = q.type in ("choice", "choices", "size"), q.help
+    cards = q.type == "product" and any(products.values()) and len(products) <= MAX_CARDS
+    group, help = q.type in ("choice", "choices", "size") or cards, q.help
     if q.type in ("choice", "choices"):
         kind, need = ("radio", req) if q.type == "choice" else ("checkbox", "")  # "required" on every box would ask for all of them
         options = q.options or [f"{_say(d.lang, 'option')} 1"]
@@ -237,6 +271,11 @@ def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: li
                                 + _select(f"{name}_u", f"{ident}_u", UNITS, got.get(f"{name}_u", ["cm"])[0], None) + "</div></div>")
     elif q.type == "long":
         control = lambda aria: f'<textarea id="{ident}" name="{name}" rows="5" maxlength="2000"{req}{aria}>{E(one)}</textarea>'  # noqa: E731
+    elif cards:
+        # the preview has no address of its own yet: Builder fills in the picture from data-src, as the signed-in owner
+        image = lambda x: f'<img alt="" loading="lazy" ' + (f'src="/f/{slug}/item/{x["id"]}">' if slug else f'data-src="/api/listings/{x["listing_id"]}/items/{x["id"]}/{"cutout" if x["cut"] else "crop"}">')  # noqa: E731
+        control = lambda aria: '<div class="picks">' + "".join(  # noqa: E731
+            f'<label class="pick"><span>{image(x) if x else E(o[:1].upper())}</span><input type="radio" name="{name}" value="{E(o)}"{" checked" if o == one else ""}{req}><span>{E(o)}</span></label>' for o, x in products.items()) + "</div>"
     elif q.type == "product" and products:
         control = lambda aria: _select(name, ident, products, one, _say(d.lang, "choose"), req + aria)  # noqa: E731
     elif q.type == "photo":
@@ -258,9 +297,9 @@ def _foot(lang: str, slug: str | None) -> str:
     return f'<footer><a href="/#/report?app=web{about}" target="_blank" rel="noreferrer">{_say(lang, "report")}</a></footer>'
 
 
-def draw(d: Draft, business: str, logo: str | None, products: list[str], slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
+def draw(d: Draft, t: dict, products: dict, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
     """The form. No slug = the preview: nothing to send to, and a button that does nothing. `errors` maps a field to a key of WORDS."""
-    got, errors = got or {}, errors or {}
+    got, errors, business = got or {}, errors or {}, t["business"]
     wrong = {k: _say(d.lang, v) for k, v in errors.items()}
     parts, links = [], []
     if d.to_enquiry:
@@ -273,7 +312,7 @@ def draw(d: Draft, business: str, logo: str | None, products: list[str], slug: s
                 links.append((f"c_{key}", _say(d.lang, key), wrong[f"c_{key}"]))
         parts.append(f'<div data-part="contact">{rows}<p class="note">{_say(d.lang, "reach")}</p></div>')
     for n, q in enumerate(d.questions, 1):
-        parts.append(_question(d, n, q, got, wrong.get(q.id, ""), products))
+        parts.append(_question(d, n, q, got, wrong.get(q.id, ""), products, slug))
         if q.id in wrong:
             links.append((f"q_{q.id}", q.label, wrong[q.id]))
     summary = ""
@@ -283,8 +322,8 @@ def draw(d: Draft, business: str, logo: str | None, products: list[str], slug: s
     button = f"<button{'' if slug else ' disabled'}>{E(d.button.strip() or _say(d.lang, 'send'))}</button>"
     send = f' method="post" action="/api/public/form/{slug}" enctype="multipart/form-data"' if slug else ""
     trap = f'<div class="hp" aria-hidden="true"><label>{_say(d.lang, "empty")}<input name="website" tabindex="-1" autocomplete="off"></label></div>'
-    body = _head(d, business, logo) + summary + f"<form{send}>" + "".join(parts) + trap + NOTICE.format(E(business)) + button + "</form>" + _foot(d.lang, slug)
-    return _shell(d.title.strip() or business, body, d.lang, d.accent)
+    body = _head(d, business, t["logo"]) + summary + f"<form{send}>" + "".join(parts) + trap + NOTICE.format(E(business)) + button + "</form>" + _foot(d.lang, slug)
+    return _shell(d.title.strip() or business, body, d.lang, _dress(d, t["page"]))
 
 
 # ---------- the public side ----------
@@ -313,18 +352,21 @@ def _find(c, slug: str):
     """The open, published form at this address, leaving the connection narrowed to its business. None otherwise."""
     if not SLUG.fullmatch(slug):
         return None
-    f = c.execute("""select f.id, f.tenant_id, f.published, f.day_max, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo from forms f join tenants t on t.id = f.tenant_id
+    f = c.execute("""select f.id, f.tenant_id, f.published, f.day_max, coalesce(t.display_name, t.name) as business, t.logo_data_url as logo, t.shop_page as page from forms f join tenants t on t.id = f.tenant_id
                      where f.slug=%s and f.open and f.published is not null""", (slug,)).fetchone()
     if f:
         db.enter(c, f["tenant_id"])
     return f
 
 
-def _products(c, tid, d: Draft) -> list[str]:
-    """What the online shop shows, as name and sizes. Never a price."""
+def _products(c, tid, d: Draft) -> dict:
+    """What the online shop shows: name and sizes -> the product when it has a picture, else None. Never a price."""
     if not any(q.type == "product" for q in d.questions):
-        return []
-    return list(dict.fromkeys(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()) for x in c.execute(SHOP_ITEMS, (tid,)).fetchall()))
+        return {}
+    out = {}
+    for x in c.execute(SHOP_ITEMS, (tid,)).fetchall():
+        out.setdefault(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()), x if x["picture"] else None)
+    return out
 
 
 @r.get("/f/{slug}", response_class=HTMLResponse, include_in_schema=False)
@@ -337,7 +379,21 @@ def show(slug: str, request: Request):
             return _gone()
         d = Draft.model_validate(f["published"])
         products = _products(c, f["tenant_id"], d)
-    return HTMLResponse(draw(d, f["business"], f["logo"], products, slug), headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(draw(d, f, products, slug), headers={"Cache-Control": "no-cache"})
+
+
+@r.get("/f/{slug}/item/{item_id}", include_in_schema=False)
+def item_picture(slug: str, item_id: UUID, request: Request):
+    """The picture of a product the form offers: only while the form is open, asks for a product, and the product is shown to customers."""
+    if not hit(f"form-img:{_from(request)}", 600, 600):
+        return Response(status_code=429)
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        f = _find(c, slug)
+        x = c.execute(f"select i.cutout, i.crop, i.crop_mime from listing_items i where i.id=%s and i.tenant_id=%s and {SHOWN}", (item_id, f["tenant_id"])).fetchone() \
+            if f and any(q["type"] == "product" for q in f["published"]["questions"]) else None
+    if not x or not (x["cutout"] or x["crop"]):
+        return Response(status_code=404)
+    return Response(bytes(x["cutout"] or x["crop"]), media_type="image/png" if x["cutout"] else x["crop_mime"], headers={"Cache-Control": "public, max-age=3600"})
 
 
 def _picture(data: bytes) -> bytes | None:
@@ -379,7 +435,7 @@ def _full(c, tid) -> bool:
     return sum(m["parts"].values()) + MAX_PICTURES * MAX_STORED > room
 
 
-def _read(d: Draft, got: dict, files: dict, products: list[str], full: bool):
+def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
     """What the visitor sent -> (contact, items, pictures, errors). Every choice must be one that was offered."""
     errors, items, pictures, waiting, sent = {}, [], [], [], 0
     contact = {k: got.get(k, [""])[0] for k in ("name", "phone", "email")}
@@ -461,14 +517,14 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
             return _gone()
         tid, d = f["tenant_id"], Draft.model_validate(f["published"])
         thanks = HTMLResponse(_shell(d.title or f["business"], _head(d.model_copy(update={"intro": ""}), f["business"], f["logo"])
-                                     + f'<p class="pre" role="status">{E(d.thanks.strip() or _say(d.lang, "thanks"))}</p>' + _foot(d.lang, slug), d.lang, d.accent))
+                                     + f'<p class="pre" role="status">{E(d.thanks.strip() or _say(d.lang, "thanks"))}</p>' + _foot(d.lang, slug), d.lang, _dress(d, f["page"])))
         if any(got.get("website", [])):  # the hidden field only a script fills in: same answer, nothing stored
             return thanks
         products = _products(c, tid, d)
         full = any(q.type == "photo" and (q.required or files.get(f"q_{q.id}")) for q in d.questions) and _full(c, tid)
         contact, items, pictures, errors = _read(d, got, files, products, full)
         if errors:
-            return HTMLResponse(draw(d, f["business"], f["logo"], products, slug, got, errors), status_code=422)
+            return HTMLResponse(draw(d, f, products, slug, got, errors), status_code=422)
         if not hit(f"form-ip:{ip}", 30, 3600):  # people in one shop share its Wi-Fi, and phones share their network's address
             return _wait()
         today = c.execute("select count(*) as every, count(*) filter (where form_id=%s) as this from form_answers where tenant_id=%s and at > now() - interval '24 hours'", (f["id"], tid)).fetchone()
@@ -539,7 +595,7 @@ def _mine(ctx: Ctx, fid: UUID) -> dict:
 def _one(ctx: Ctx, fid: UUID, request: Request, status: int = 200):
     f = _mine(ctx, fid)
     url = _url(request, f["slug"])
-    return reply(ctx, {**f, "plan_max": _plan_max(ctx.conn, ctx.tenant_id), "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
+    return reply(ctx, {**f, "designs": [{k: x[k] for k in ("id", "name", "colors")} for x in shop_design.DESIGNS], "plan_max": _plan_max(ctx.conn, ctx.tenant_id), "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
 
 
 @r.get("/api/forms")
@@ -564,8 +620,8 @@ def create(body: DraftIn, request: Request, ctx: Ctx = Depends(write_ctx)):
 @r.post("/api/forms/preview")
 def preview(body: DraftIn, ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    t = ctx.conn.execute("select coalesce(display_name, name) as business, logo_data_url as logo from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    return reply(ctx, {"html": draw(body.draft, t["business"], t["logo"], _products(ctx.conn, ctx.tenant_id, body.draft))})
+    t = ctx.conn.execute("select coalesce(display_name, name) as business, logo_data_url as logo, shop_page as page from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return reply(ctx, {"html": draw(body.draft, t, _products(ctx.conn, ctx.tenant_id, body.draft))})
 
 
 @r.get("/api/forms/{fid}")

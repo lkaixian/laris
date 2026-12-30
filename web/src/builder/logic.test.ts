@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion } from './logic.ts'
+import { autosave, change, move, newId, parseOptions, question, redo, start, undo, unfinished, whichQuestion, dropAt } from './logic.ts'
 import type { Draft } from './logic.ts'
 
 test('typing in one box is one undo step; redo brings it back', () => {
@@ -73,4 +73,14 @@ test('autosave sends one at a time, ends on the latest, and keeps what failed', 
   fail = false
   assert.equal(await s.flush(), true)
   assert.equal(sent.at(-1), 4); assert.equal(s.state, 'saved'); assert.equal(s.dirty(), false)
+})
+
+test('a dragged question lands where its middle is', () => {
+  const mids = [50, 150, 300, 400]
+  assert.equal(dropAt(mids, 50, 0), 0)
+  assert.equal(dropAt(mids, 160, 0), 1)
+  assert.equal(dropAt(mids, 999, 0), 3)
+  assert.equal(dropAt(mids, -20, 3), 0)
+  assert.deepEqual(move(['a', 'b', 'c', 'd'], 0, dropAt(mids, 310, 0)), ['b', 'c', 'a', 'd'])
+  assert.deepEqual(move(['a', 'b', 'c', 'd'], 3, dropAt(mids, 60, 3)), ['a', 'd', 'b', 'c'])
 })

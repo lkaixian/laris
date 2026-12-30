@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MOCK, api, can, getRole } from './api'
+import { waNumber } from './shopLogic'
 import { Async, EmptyState, PageHeader, PageSetup, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
@@ -88,7 +89,9 @@ export function InboxView() {
             <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>{x.with_person && <span className="badge">{t(S.person)}</span>}
               <span className={x.late ? 'chip chip-warn' : x.responded_at ? 'chip chip-accepted' : 'chip chip-draft'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
               <span className="text-sm text-muted">{new Date(x.created_at).toLocaleString(locale())}</span></p>
-            {(x.phone || x.email) && <p className="text-sm">{[x.phone, x.email].filter(Boolean).join(' · ')}</p>}
+            {(x.phone || x.email) && <p className="flex flex-wrap items-center gap-x-4 text-sm">
+              {x.phone && (/^\+?[\d ()-]+$/.test(x.phone) ? <a className="inline-flex min-h-11 items-center underline underline-offset-2" href={`tel:${x.phone.replace(/[^+\d]/g, '')}`}>{x.phone}</a> : x.phone)}
+              {x.email && <a className="inline-flex min-h-11 items-center break-all underline underline-offset-2" href={`mailto:${x.email}`}>{x.email}</a>}</p>}
             <p className="whitespace-pre-wrap break-words">{x.text}</p>
             {!!x.thread?.length && <ol className="grid gap-2">{x.thread.map((m, i) => (
               <li key={i} className={`rounded-ui border border-hairline px-3 py-2 ${m.direction === 'out' ? 'bg-tint' : ''}`}>
@@ -96,6 +99,7 @@ export function InboxView() {
             {x.with_person && <p className="text-sm text-muted">{t(S.personP)}</p>}
             {x.can_reply && can('manage_contacts') && <Answer x={x} done={s.reload} />}
             <div className="flex flex-wrap items-end gap-2">
+              {!x.can_reply && x.phone && /^(601|(?!60)[1-9])\d{7,}$/.test(waNumber(x.phone)) && <a className="btn btn-primary" target="_blank" rel="noreferrer" href={`https://wa.me/${waNumber(x.phone)}`}>WhatsApp</a>}
               <label className="grid gap-1 text-sm"><span>{t(S.who)}</span>
                 <select className="input" value={x.assigned_to ?? ''} disabled={busy === x.id} onChange={e => go(x.id, () => api('POST', `/inbox/${x.id}`, { assigned_to: e.target.value || null }))}>
                   <option value="">{t(S.nobody)}</option>{s.data!.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}

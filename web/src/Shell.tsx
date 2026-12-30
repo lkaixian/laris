@@ -46,14 +46,14 @@ const SH = {
   fold: { en: 'Fold {0}', ms: 'Lipat {0}', zh: '收起{0}', ta: '{0} ஐ மூடு' },
   unfold: { en: 'Show {0}', ms: 'Tunjuk {0}', zh: '展开{0}', ta: '{0} ஐக் காட்டு' },
 } satisfies Record<string, Text>
-export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale'; href?: string }
+export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' | 'asking'; href?: string }
 // Grouped by what an owner is looking for: today's work, selling, money, buying, then settings; rarely used pages are under Advanced.
-// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved.
+// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved, Enquiries = customers nobody has answered.
 export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Work', items: [
     { key: 'home', label: 'Home', icon: 'home' },
     { key: 'approvals', label: 'Approvals', icon: 'check', badge: 'review' },
-    { key: 'inbox', label: 'Enquiries', icon: 'ask' },
+    { key: 'inbox', label: 'Enquiries', icon: 'ask', badge: 'asking' },
     { key: 'jobs', label: 'Jobs', icon: 'jobs' },
     { key: 'track', label: 'Progress and delays', icon: 'pipeline' },
     { key: 'capacity', label: 'Bookings', icon: 'team' },
@@ -116,10 +116,10 @@ export const visibleNav = (me: Me | undefined, owner: boolean) =>
 // What is waiting, for the badges on Approvals and Stale costs. The counts come from /dashboard (already built for Home) and refresh when you move
 // between pages, at most every 30 seconds. A role that may not see costs gets no stale count.
 function useNavCounts(route: string) {
-  const s = useFetch<{ needs_review?: number; stale_quotes?: number }>('/dashboard')
+  const s = useFetch<{ needs_review?: number; stale_quotes?: number; enquiries_waiting?: number }>('/dashboard')
   const last = useRef(Date.now())
   useEffect(() => { if (Date.now() - last.current > 30_000) { last.current = Date.now(); s.reload() } }, [route])  // eslint-disable-line react-hooks/exhaustive-deps
-  return { review: s.data?.needs_review ?? 0, stale: s.data?.stale_quotes ?? 0 }
+  return { review: s.data?.needs_review ?? 0, stale: s.data?.stale_quotes ?? 0, asking: s.data?.enquiries_waiting ?? 0 }
 }
 
 // The bell opens the alerts page; the dot shows when something waits for you.

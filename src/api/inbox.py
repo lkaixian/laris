@@ -6,6 +6,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -29,31 +30,61 @@ TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")
 PHONE = re.compile(r"\+?[0-9][0-9 ()-]{5,19}")
 EMAIL = re.compile(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+")
 
-PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+PAGE = """<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>{title}</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:1.5rem auto;padding:0 1rem;color:#111;background:#fff}}
 label{{display:block;margin-top:.75rem;font-weight:600}}input,textarea{{width:100%;box-sizing:border-box;font:inherit;padding:.5rem;border:1px solid #767676;border-radius:.4rem}}
 button{{margin-top:1rem;font:inherit;font-weight:600;padding:.6rem 1.2rem;border:0;border-radius:.4rem;background:#1d4ed8;color:#fff}}
-.hp{{position:absolute;left:-9999px}}.note{{color:#555;font-size:.9rem}}.err{{color:#b91c1c;font-weight:600}}</style>
+.hp{{position:absolute;left:-9999px}}.note{{color:#555;font-size:.9rem}}nav{{display:flex;flex-wrap:wrap;gap:.25rem 1rem}}nav a{{color:#1d4ed8;padding:.5rem 0}}.err{{color:#b91c1c;font-weight:600}}</style>
 <h1>{title}</h1>{body}</html>"""
 
-FORM = """<p class="err" role="alert">{error}</p><form method="post">
-<label for="n">Name / Nama</label><input id="n" name="name" required minlength="2" maxlength="80" autocomplete="name" value="{name}">
-<label for="p">Phone / Telefon</label><input id="p" name="phone" type="tel" maxlength="20" autocomplete="tel" value="{phone}">
-<label for="e">Email / E-mel</label><input id="e" name="email" type="email" maxlength="254" autocomplete="email" value="{email}">
-<label for="m">What do you need? / Apa yang anda perlukan?</label><textarea id="m" name="message" required maxlength="2000" rows="6">{message}</textarea>
+FORM = """{langs}<p class="err" role="alert">{error}</p><form method="post">
+<label for="n">{l_name}</label><input id="n" name="name" required minlength="2" maxlength="80" autocomplete="name" value="{name}">
+<label for="p">{l_phone}</label><input id="p" name="phone" type="tel" maxlength="20" autocomplete="tel" value="{phone}">
+<label for="e">{l_email}</label><input id="e" name="email" type="email" maxlength="254" autocomplete="email" value="{email}">
+<label for="m">{l_message}</label><textarea id="m" name="message" required maxlength="2000" rows="6">{message}</textarea>
 <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-<p class="note">Give a phone number or an email so we can reply. Your details are used only to answer this enquiry.<br>
-Beri nombor telefon atau e-mel supaya kami boleh membalas. Maklumat anda digunakan untuk menjawab pertanyaan ini sahaja.</p>
-<button type="submit">Send / Hantar</button></form>"""
+<p class="note">{l_note}</p>
+<button type="submit">{l_send}</button></form>"""
+
+LANGS = {"en": "English", "ms": "Bahasa Melayu", "zh": "中文", "ta": "தமிழ்"}
+SAY = {k: dict(zip(LANGS, v)) for k, v in {
+    "name": ("Name", "Nama", "姓名", "பெயர்"),
+    "phone": ("Phone", "Telefon", "电话", "தொலைபேசி"),
+    "email": ("Email", "E-mel", "电子邮件", "மின்னஞ்சல்"),
+    "message": ("What do you need?", "Apa yang anda perlukan?", "您需要什么？", "உங்களுக்கு என்ன தேவை?"),
+    "note": ("Give a phone number or an email so we can reply. Your details are used only to answer this enquiry.",
+             "Beri nombor telefon atau e-mel supaya kami boleh membalas. Maklumat anda digunakan untuk menjawab pertanyaan ini sahaja.",
+             "请留下电话或电子邮件，以便我们回复。您的资料只用于回复此询问。",
+             "நாங்கள் பதிலளிக்க ஒரு தொலைபேசி எண் அல்லது மின்னஞ்சலைக் கொடுங்கள். உங்கள் விவரங்கள் இந்த விசாரணைக்குப் பதிலளிக்க மட்டுமே பயன்படும்."),
+    "send": ("Send", "Hantar", "发送", "அனுப்பு"),
+    "sent": ("Thank you, your enquiry has been received.", "Terima kasih, pertanyaan anda telah diterima.", "谢谢，我们已收到您的询问。", "நன்றி, உங்கள் விசாரணை கிடைத்தது."),
+    "gone_h": ("Form not available", "Borang tidak tersedia", "表单无法使用", "படிவம் கிடைக்கவில்லை"),
+    "gone": ("This enquiry form is switched off or the address is wrong.", "Borang pertanyaan ini ditutup atau alamatnya salah.", "此询问表单已关闭，或网址不正确。", "இந்த விசாரணைப் படிவம் நிறுத்தப்பட்டுள்ளது அல்லது முகவரி தவறானது."),
+    "wait_h": ("Please wait", "Sila tunggu", "请稍候", "காத்திருக்கவும்"),
+    "wait": ("Too many requests. Try again in a minute.", "Terlalu banyak permintaan. Cuba lagi sebentar lagi.", "请求过多，请一分钟后再试。", "அதிகமான கோரிக்கைகள். ஒரு நிமிடத்தில் மீண்டும் முயலவும்."),
+    "many": ("Too many enquiries from this connection. Try again later, or contact the business directly.", "Terlalu banyak pertanyaan daripada sambungan ini. Cuba lagi nanti, atau hubungi perniagaan ini terus.",
+             "此网络发送的询问过多。请稍后再试，或直接联系商家。", "இந்த இணைப்பிலிருந்து அதிகமான விசாரணைகள். பின்னர் முயலவும், அல்லது வணிகத்தை நேரடியாகத் தொடர்பு கொள்ளவும்."),
+    "busy": ("The form is busy today. Please contact the business directly.", "Borang ini sibuk hari ini. Sila hubungi perniagaan ini terus.", "今天表单较繁忙，请直接联系商家。", "இன்று படிவம் பரபரப்பாக உள்ளது. வணிகத்தை நேரடியாகத் தொடர்பு கொள்ளவும்."),
+    "e_name": ("Type your name.", "Taip nama anda.", "请输入姓名。", "உங்கள் பெயரைத் தட்டச்சு செய்யவும்."),
+    "e_message": ("Type what you need.", "Taip apa yang anda perlukan.", "请输入您的需要。", "உங்களுக்குத் தேவையானதைத் தட்டச்சு செய்யவும்."),
+    "e_reach": ("Give a phone number or an email address.", "Beri nombor telefon atau alamat e-mel.", "请留下电话号码或电子邮件地址。", "ஒரு தொலைபேசி எண் அல்லது மின்னஞ்சல் முகவரியைக் கொடுங்கள்."),
+    "e_phone": ("Check the phone number.", "Semak nombor telefon.", "请检查电话号码。", "தொலைபேசி எண்ணைச் சரிபார்க்கவும்."),
+    "e_email": ("Check the email address.", "Semak alamat e-mel.", "请检查电子邮件地址。", "மின்னஞ்சல் முகவரியைச் சரிபார்க்கவும்."),
+}.items()}
 
 
-def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
-    return HTMLResponse(PAGE.format(title=html.escape(title), body=body), status_code=status)
+def _lang(asked: str) -> str:
+    """The language the storefront passed on or the visitor picked, else the browser's (app.py)."""
+    return asked if asked in LANGS else mailer.LANG.get()
 
 
-def _gone() -> HTMLResponse:
-    return _page("Form not available", "<p>This enquiry form is switched off or the address is wrong.</p>", 404)
+def _page(lang: str, title: str, body: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(PAGE.format(lang=lang, title=html.escape(title), body=body), status_code=status)
+
+
+def _note(lang: str, title: str, key: str, status: int = 200) -> HTMLResponse:
+    return _page(lang, title, f"<p>{SAY[key][lang]}</p>", status)
 
 
 def _clean(s: str, cap: int) -> str:
@@ -71,41 +102,45 @@ def _shop(c, token: str):
     return t
 
 
-def _form(shop: str, error: str = "", status: int = 200, **v) -> HTMLResponse:
+def _form(lang: str, shop: str, about: str, error: str = "", status: int = 200, **v) -> HTMLResponse:
     vals = {k: html.escape(v.get(k, "")) for k in ("name", "phone", "email", "message")}
-    return _page(shop, FORM.format(error=html.escape(error), **vals), status)
+    links = "".join(f'<a lang="{k}" href="?lang={k}{f"&amp;about={quote(about, safe='')}" if about else ""}">{n}</a>' for k, n in LANGS.items() if k != lang)
+    return _page(lang, shop, FORM.format(langs=f"<nav>{links}</nav>", error=error and SAY[error][lang], **vals, **{f"l_{k}": SAY[k][lang] for k in ("name", "phone", "email", "message", "note", "send")}), status)
 
 
 @r.get("/public/enquire/{token}", response_class=HTMLResponse)
-def form(token: str, request: Request, about: str = Query("", max_length=200)):
+def form(token: str, request: Request, about: str = Query("", max_length=200), lang: str = Query("", max_length=5)):
+    lang = _lang(lang)
     if not hit(f"enq-get:{auth.caller(request)}", 60, 60):
-        return _page("Please wait", "<p>Too many requests. Try again in a minute.</p>", 429)
+        return _note(lang, SAY["wait_h"][lang], "wait", 429)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         t = _shop(c, token)
-    return _form(t["name"], message=_clean(about, 200)) if t else _gone()  # `about`: the storefront names the product asked about
+    about = _clean(about, 200)
+    return _form(lang, t["name"], about, message=about) if t else _note(lang, SAY["gone_h"][lang], "gone", 404)  # `about`: the storefront names the product asked about
 
 
 @r.post("/public/enquire/{token}", response_class=HTMLResponse)
 def submit(token: str, request: Request, name: str = Form(""), phone: str = Form(""), email: str = Form(""), message: str = Form(""),
-           website: str = Form("")):
+           website: str = Form(""), about: str = Query("", max_length=200), lang: str = Query("", max_length=5)):
+    lang = _lang(lang)
     if not hit(f"enq-ip:{auth.caller(request)}", 5, 3600):
-        return _page("Please wait", "<p>Too many enquiries from this connection. Try again later, or contact the business directly.</p>", 429)
+        return _note(lang, SAY["wait_h"][lang], "many", 429)
     name, phone, email, message = " ".join(_clean(name, 80).split()), _clean(phone, 20), _clean(email, 254), _clean(message, 2000)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         t = _shop(c, token)
         if not t:
-            return _gone()
-        sent = _page(t["name"], "<p>Thank you, your enquiry has been received.<br>Terima kasih, pertanyaan anda telah diterima.</p>")
+            return _note(lang, SAY["gone_h"][lang], "gone", 404)
+        sent = _note(lang, t["name"], "sent")
         if website:  # the hidden field only a script fills in: same answer, nothing stored
             return sent
-        error = ("Type your name." if len(name) < 2 else "Type what you need." if not message else
-                 "Give a phone number or an email address." if not (phone or email) else
-                 "Check the phone number." if phone and not PHONE.fullmatch(phone) else
-                 "Check the email address." if email and not EMAIL.fullmatch(email) else "")
+        error = ("e_name" if len(name) < 2 else "e_message" if not message else
+                 "e_reach" if not (phone or email) else
+                 "e_phone" if phone and not PHONE.fullmatch(phone) else
+                 "e_email" if email and not EMAIL.fullmatch(email) else "")
         if error:
-            return _form(t["name"], error, 422, name=name, phone=phone, email=email, message=message)
+            return _form(lang, t["name"], _clean(about, 200), error, 422, name=name, phone=phone, email=email, message=message)
         if not hit(f"enq-shop:{t['id']}", 100, 86400):
-            return _page(t["name"], "<p>The form is busy today. Please contact the business directly.</p>", 429)
+            return _note(lang, t["name"], "busy", 429)
         _store(c, t["id"], name, phone, email.lower(), message)
     push.notify(t["id"], "enquiry", name=name)
     return sent

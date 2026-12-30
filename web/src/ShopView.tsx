@@ -38,7 +38,7 @@ export function ShopView({ d, Img, edit }: { d: ShopPageData; Img: ShopImg; edit
   const contact = blocks.find(b => b.type === 'contact')
   const phone = contact?.type === 'contact' ? contact.phone : ''
   const wa = (about?: string) => `https://wa.me/${waNumber(phone)}${about ? `?text=${encodeURIComponent(`${t(S.hello)} ${about}`)}` : ''}`
-  const ask = (about?: string) => `${d.enquiry_url}${about ? `?about=${encodeURIComponent(about.slice(0, 200))}` : ''}`
+  const ask = (about?: string) => `${d.enquiry_url}?lang=${lang}${about ? `&about=${encodeURIComponent(about.slice(0, 200))}` : ''}`
   const cover = d.look.header === 'cover' && d.banner
   const firstProducts = blocks.findIndex(b => b.type === 'products')
   const style = { '--shop-bg': c.background, '--shop-ink': c.text, '--shop-accent': c.accent, '--accent': c.accent } as React.CSSProperties

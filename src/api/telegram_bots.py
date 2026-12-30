@@ -7,7 +7,7 @@ import re
 import secrets
 import time
 import unicodedata
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 from uuid import UUID
@@ -375,7 +375,7 @@ class Holiday(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def order(self):
-        if not self.start <= self.to <= self.start + timedelta(days=366):
+        if not 0 <= (self.to - self.start).days <= 366:
             raise ValueError("the last day must be on or after the first day, and within a year")
         return self
 

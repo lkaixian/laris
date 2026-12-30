@@ -38,7 +38,7 @@ def ours() -> dict | None:
     """Our app at Meta, when all of it is set and Meta can reach us. Both ids are public: Meta's window needs them in the browser."""
     v = {k: os.environ.get(k, "").strip() for k in ("WHATSAPP_APP_ID", "WHATSAPP_SIGNUP_CONFIG_ID", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN")}
     app, conf = v["WHATSAPP_APP_ID"], v["WHATSAPP_SIGNUP_CONFIG_ID"]
-    ok = all(v.values()) and all(x.isascii() and x.isdigit() for x in (app, conf)) and mailer.base_url().startswith("https://")
+    ok = all(v.values()) and all(x.isascii() and x.isdigit() for x in (app, conf)) and (mailer.base_url() or "").startswith("https://")
     return {"app_id": app, "config_id": conf} if ok else None
 
 
@@ -48,7 +48,7 @@ def view(ctx: Ctx) -> dict:
 
 def _view(ctx: Ctx) -> dict:
     row = ctx.conn.execute("select phone_number_id, number, name, hook_key, verify_enc, token_enc, waba_id, heard_at from tenant_whatsapp where tenant_id=%s", (ctx.tenant_id,)).fetchone()
-    base = mailer.base_url()
+    base = mailer.base_url() or ""  # none yet on a new server of a customer's own
     base = base if base.startswith("https://") else ""  # Meta calls nothing else
     if not row:
         return {"connected": False, "can_receive": bool(base)}

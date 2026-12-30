@@ -5,7 +5,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
@@ -15,7 +15,7 @@ from uuid import uuid4
 import psycopg
 from fastapi import BackgroundTasks, FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -399,6 +399,13 @@ async def _conflict(request, e):
     return _err(409, "conflict", "That conflicts with something that already exists.")
 
 
+@app.exception_handler(psycopg.DataError)
+async def _unsavable(request, e):
+    """The database cannot hold it: an invisible null character, or a number beyond its range. Logged, because a mistake of ours can end here too."""
+    _log_err(request, 422, "bad_value", e)
+    return _err(422, "bad_value", "Something you typed cannot be saved. Take out unusual characters or very large numbers and try again.")
+
+
 @app.exception_handler(psycopg.OperationalError)
 @app.exception_handler(psycopg.InterfaceError)
 async def _db_down(request, e):
@@ -647,6 +654,21 @@ def public_data_deletion(lang: str = "en"):
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots():
+    """A server of a customer's own is not for search engines."""
+    return "User-agent: *\nDisallow: /\n" if own.own() else "User-agent: *\nDisallow: /api/\n"
+
+
+@app.get("/.well-known/security.txt", response_class=PlainTextResponse)
+def security_txt():
+    """Where somebody who found a hole can write (RFC 9116). Only for our own service, with the address of the privacy page."""
+    to = os.environ.get("PRIVACY_EMAIL", "").strip()
+    if own.own() or not to:
+        raise StarletteHTTPException(404, "Not Found")
+    return f"Contact: mailto:{to}\nExpires: {datetime.now(timezone.utc) + timedelta(days=180):%Y-%m-%dT00:00:00Z}\nPreferred-Languages: en, ms\n"
+
+
 app.include_router(homepage.r)
 app.include_router(shop_site.r)
 app.include_router(form_routes.r)
@@ -668,13 +690,16 @@ class SPA(StaticFiles):
         try:
             resp = await super().get_response(path, scope)
         except StarletteHTTPException as e:
-            # a missing assets/ file (an old build's chunk) must be a 404: index.html in its place fails as a script
-            if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
+            # a missing file (an old build's chunk, or somebody trying /.env) must be a 404: index.html in its place fails as a script, and looks like a find
+            if e.status_code != 404 or "." in p.rsplit("/", 1)[-1] or p.startswith((".", "api/", "webhooks/", "assets/", "docs", "redoc")):
                 raise
             p, resp = "index.html", await super().get_response("index.html", scope)
         mark = ("data-own data-home" if homepage.folder() else "data-own") if own.own() else "data-store" if stores.here() else ""
         if mark and p in (".", "index.html") and resp.status_code == 200:
-            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1)
+            page = (DIST / "index.html").read_text(encoding="utf-8")
+            if own.own():
+                page = re.sub(r'\s*<meta (?:property="og:|name="(?:description|twitter:))[^>]*>', "", page)  # our own words and picture for a shared link
+            resp = HTMLResponse(page.replace("<html ", f"<html {mark} ", 1)
                                 .replace("/brand/laris-mark.png", "/brand/laris-enterprise.png" if own.own() else "/brand/laris-mark.png"))  # web/src/own.ts; the browser tab shows whose server it is
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"

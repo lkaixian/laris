@@ -98,6 +98,12 @@ def test_over_the_limit_blocks_and_a_higher_plan_does_not(env, monkeypatch):
         ai_quota.check(c, t, "ai")  # the same usage is well inside the next tier
 
 
+def test_enterprise_has_no_limit_on_lookups_but_one_on_messages(env, monkeypatch):
+    licensed(monkeypatch, "enterprise")
+    u = env.c.get("/api/ai/usage", headers=env.O).json()
+    assert u["tools"]["limit"] is None and u["ai"]["limit"] == lic.PLANS["enterprise"]["ai_month"]
+
+
 def test_usage_route_and_old_calls_do_not_count(env, monkeypatch):
     e = env
     calls(e, 2)

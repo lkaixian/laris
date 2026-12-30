@@ -15,7 +15,7 @@ interface Row {
   id: string; org: string; email: string | null; seats_used: number; status: 'none' | 'active' | 'expiring' | 'expired' | 'invalid' | 'revoked'
   plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null; custom?: Custom | null; sent_plan?: { name: string; own_server: boolean } | null
 }
-const PAID = { starter: ['Lite', 3], standard: ['Standard', 15], pro: ['Pro', 1000], enterprise: ['Enterprise', 100], custom: ['Custom', 10] } as const
+const PAID = { starter: ['Lite', 3], standard: ['Standard', 15], pro: ['Pro', 1000], enterprise: ['Enterprise', 1000], custom: ['Custom', 10] } as const
 const STATUS: Record<Row['status'], Text> = {
   none: { en: 'No licence', ms: 'Tiada lesen', zh: '无许可证' }, active: { en: 'Active', ms: 'Aktif', zh: '有效' },
   expiring: { en: 'Ending soon', ms: 'Hampir tamat', zh: '即将到期' }, expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期' },

@@ -1,6 +1,6 @@
 import { BillingCard, per as perText, rm, useBilling } from './Billing'
 import { UsageBars } from './AiActivity'
-import { Checkout } from './Checkout'
+import { Checkout, noLimit } from './Checkout'
 import { EveryPlan, PlanSwitches, PlanTiles, TALK, goLabel, planPts } from './Pricing'
 import type { Slots } from './Pricing'
 import { buying } from './planMove'
@@ -317,7 +317,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           <ContactUs subject="LARIS Enterprise licence" body={`Business: ${org}\nLicence email: ${getAccount()?.includes('@') ? getAccount() : ''}\nHow many people will use LARIS: \n`} />
         </div>
       ) : s.error ? <Async2 s={s} /> : plan ? (
-        <Checkout key={plan + from} plan={plan} per={asked} region={from} d={pays ? bill.data : undefined} seats={(cur === plan && lic?.seats) || plans.find(p => p.key === plan)?.seats || (plan === 'pro' ? 1000 : 1)} slots={plans.find(p => p.key === plan)?.slots}
+        <Checkout key={plan + from} plan={plan} per={asked} region={from} d={pays ? bill.data : undefined} seats={(cur === plan && lic?.seats) || plans.find(p => p.key === plan)?.seats || (noLimit(plan) ? 1000 : 1)} slots={plans.find(p => p.key === plan)?.slots}
           onSent={() => setSent(plan)} onFree={plan === 'free' && canFree ? takeFree : undefined} />
       ) : <>
         <PlanSwitches per={per} setPer={setPer} region={region} setRegion={setRegion} />

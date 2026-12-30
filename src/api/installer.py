@@ -117,7 +117,7 @@ def look(code: str, request: Request, ctx: Ctx = Depends(read_ctx)):
     _, w = _find(ctx, code)
     email = _owner_email(ctx)
     return reply(ctx, {"computer": w["computer"], "system": w["system"], "elsewhere": _elsewhere(w["ip"], auth.client_ip(request)), "email": email,
-                       "licences": [{"id": p["lid"], "name": lic.plan_name(p["plan"], p.get("custom")), "org": p["org"], "seats": p["seats"], "expires_at": lic.ends(p)} for _, p in _keys(ctx)]})
+                       "licences": [{"id": p["lid"], "name": lic.plan_name(p["plan"], p.get("custom")), "org": p["org"], "seats": lic.seats(p), "expires_at": lic.ends(p)} for _, p in _keys(ctx)]})
 
 
 class Answer(BaseModel, extra="forbid"):
@@ -147,7 +147,7 @@ def decide(code: str, body: Answer, request: Request, ctx: Ctx = Depends(write_c
         if w["state"] != "waiting":
             raise ApiError(404, "code_gone", "This code is not in use any more. Press Sign in again in the LARIS Enterprise setup.")
         w["answer"] = {"email": p["email"] if p else email,  # the new server checks the key against its owner's address
-                        "name": me["name"], "business": p["org"] if p else me["org"], "key": key, "plan": p and lic.plan_name(p["plan"], p.get("custom")), "seats": p and p["seats"],
+                        "name": me["name"], "business": p["org"] if p else me["org"], "key": key, "plan": p and lic.plan_name(p["plan"], p.get("custom")), "seats": p and p["seats"],  # the number in the key: the setup tools already released print it
                        "until": p and (lic.ends(p) or "")[:10], "public_key": lic.raw_key() or None}
         w["state"] = "done"
     return reply(ctx, {"ok": True, "found": bool(p)})

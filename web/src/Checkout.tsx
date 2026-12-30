@@ -41,11 +41,12 @@ const why = (q: Quote) => q.kind === 'same' ? t(B.same)
   : t({ en: `Covers ${day(q.covers_from)} to ${day(q.covers_to)}.`, ms: `Meliputi ${day(q.covers_from)} hingga ${day(q.covers_to)}.`, zh: `涵盖 ${day(q.covers_from)} 至 ${day(q.covers_to)}。`, ta: `${day(q.covers_from)} முதல் ${day(q.covers_to)} வரை.` })
 
 /** `d`: only when this business can pay online here. `onFree`: only when a place on Free can be taken at once. */
+export const noLimit = (plan: string) => plan === 'pro' || plan === 'enterprise'  // on people: seats None in src/license.py
 export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent, onFree }: { plan: string; per: Per; region: Region; d?: BillingData; seats: number; slots?: Slots; onSent: () => void; onFree?: () => Promise<void> }) {
   useLang()
   const priced = plan in PRICE.month && region === 'my', online = priced ? d : undefined, start = online?.subscription?.next ?? online?.subscription
   const [c, setC] = useState<Choice>({ plan: plan as PlanKey, period: start?.plan === plan && first === 'month' ? start.period : first, addons: start?.addons ?? {} })
-  const extras = Object.entries(online?.addons ?? {}).filter(([k]) => k !== 'seats' || plan !== 'pro')  // Pro has no limit on people
+  const extras = Object.entries(online?.addons ?? {}).filter(([k]) => k !== 'seats' || !noLimit(plan))
   const [q, setQ] = useState<Quote>()
   const [bad, setBad] = useState('')
   const [later, setLater] = useState('')
@@ -100,7 +101,7 @@ export function Checkout({ plan, per: first, region, d, seats: n0, slots, onSent
           <h2 id="co-pay" className="font-semibold">{t(priced ? S.method : S.talk)}</h2>
           <div><p className="font-semibold">{priced ? t(pays ? S.fpx : S.soon) : ''}</p><p className="text-sm text-muted">{t(pays ? B.how : priced ? S.soonP : S.talkP)}</p></div>
           {!pays && <>
-            {plan !== 'pro' && <label className="grid gap-1 text-sm font-semibold">{t(S.seats)}<input className="input w-32 font-normal" type="number" min={1} max={1000} inputMode="numeric" value={seats} onChange={e => setSeats(e.target.value)} /></label>}
+            {!noLimit(plan) && <label className="grid gap-1 text-sm font-semibold">{t(S.seats)}<input className="input w-32 font-normal" type="number" min={1} max={1000} inputMode="numeric" value={seats} onChange={e => setSeats(e.target.value)} /></label>}
             <label className="grid gap-1 text-sm font-semibold">{t(S.note)}<textarea className="input min-h-20 py-2 font-normal" maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label></>}
         </section>}
       </div>

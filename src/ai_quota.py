@@ -86,10 +86,11 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
         x = conn.execute(f"select coalesce(sum(seconds), 0)::int s, count(*) n from usage_events where tenant_id=%s and kind='voice' and at >= {MONTH}", (tid,)).fetchone()
         return {"used": x["s"] // 60, "limit": plan and plan.get("voice_month"), "seconds": x["s"], "notes": x["n"]}
     cap, extra, times = plan and plan["ai_month"], s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1], TOOLS_TIMES if meter == "tools" else 1
-    if cap is not None:
-        cap = (plan.get("tools_month") or cap * times if meter == "tools" else cap) + extra * times
+    cap = None if cap is None else cap * times
+    if meter == "tools" and plan:
+        cap = plan.get("tools_month", cap)
     return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and (kind='mcp')=%s and at >= {MONTH}", (tid, meter == "tools")).fetchone()["n"],
-            "limit": cap}
+            "limit": None if cap is None else cap + extra * times}
 
 
 def usage(conn, tid) -> dict:

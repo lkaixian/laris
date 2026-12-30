@@ -62,6 +62,13 @@ export function change<T>(h: History<T>, now: T, key = '', time = Date.now()): H
 export const undo = <T,>(h: History<T>): History<T> => h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future], key: '', at: 0 } : h
 export const redo = <T,>(h: History<T>): History<T> => h.future.length ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1), key: '', at: 0 } : h
 
+/** Answers of one customer together, where the newest of them stands: one person is one card, also after two customers were joined. */
+export function byCustomer(answers: Answer[]): Answer[][] {
+  const people = new Map<string, Answer[]>()
+  for (const a of answers) { const k = a.party_id || a.id, g = people.get(k); if (g) g.push(a); else people.set(k, [a]) }
+  return [...people.values()]
+}
+
 // ---- autosave: a moment after the last change, one request at a time. What could not be sent is kept until it can be.
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed'
 export function autosave<T>(send: (v: T) => Promise<unknown>, wait = 1000) {

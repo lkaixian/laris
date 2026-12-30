@@ -25,6 +25,9 @@
   .b-links a:hover { text-decoration: underline; }
   .b-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .b-answer dl { display: grid; gap: .75rem; }
+  .b-one { border-top: 1px solid var(--line); padding-top: .5rem; }
+  .b-one summary { cursor: pointer; padding: .5rem 0; min-height: 2.75rem; }
+  .b-one[open] > :not(summary) { margin-top: .75rem; }
   .b-pic { width: 6rem; height: 6rem; border: 1px solid var(--line); border-radius: var(--radius-ui); overflow: hidden; }
   .b-pic img { width: 100%; height: 100%; object-fit: cover; }
 

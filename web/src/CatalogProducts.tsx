@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Async, msg, useFetch } from './ui'
 import { Pic } from './Listings'
+import { ShopToggle } from './CustomerPages'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -9,7 +10,7 @@ import type { Text } from './i18n'
    between categories (select, bulk, or drag onto a category), and confirm the category the reader suggested (src/api/catalog.py). */
 interface Prod {
   id: string; listing_id: string; description: string; sku: string | null; sizes: string[]; price: string | number | null; currency: string | null
-  status: string; crop_url: string; category: string | null; category_suggestion: string | null
+  status: string; in_shop?: boolean; crop_url: string; category: string | null; category_suggestion: string | null
 }
 interface Cats { categories: { name: string; count: number }[]; total: number; uncategorised: number }
 type Pick = { kind: 'all' } | { kind: 'none' } | { kind: 'cat'; name: string }
@@ -164,6 +165,7 @@ export function CatalogProducts({ canEdit }: { canEdit: boolean }) {
                     </select>
                   </label>
                 : <p className="text-sm">{p.category ?? t(S.none)}</p>}
+              {p.status === 'confirmed' && <ShopToggle id={p.id} shown={!!p.in_shop} onChanged={list.reload} />}
               {canEdit && !p.category && p.category_suggestion && (
                 <div className="flex flex-wrap items-center gap-2 rounded-ui bg-tint p-2 text-sm">
                   <span className="min-w-0 flex-1">{t(sugLine(p.category_suggestion, lower.has(p.category_suggestion.toLowerCase())))}</span>

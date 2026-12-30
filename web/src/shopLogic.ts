@@ -58,6 +58,9 @@ export function missing(b: ShopBlock, all: ShopBlock[], has: { banner: boolean; 
   }
 }
 /** Whether that stops the page from being saved (a button without its form is only left out of the page). */
+/** Whether a customer finds any way to ask: the form, or a contact section with something in it. */
+export const canReach = (form: boolean, blocks: ShopBlock[]) => form || blocks.some(b => b.type === 'contact' && !!(b.phone || b.email || b.address))
+
 export const stopsSave = (m: Missing) => m !== null && m !== 'form'
 
 /** Array.prototype.splice on a copy (toSpliced is missing from phones a few years old). */

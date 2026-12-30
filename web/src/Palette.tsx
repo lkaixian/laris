@@ -92,7 +92,7 @@ export function Palette({ ctx, onClose, onAction }: { ctx: Ctx; onClose: () => v
     onClose()
     if (r.action) { onAction(r.action); return }
     if (r.href === location.hash) requestAnimationFrame(() => focusTop())
-    else location.hash = r.href
+    else if (r.href.startsWith('/')) window.open(r.href, '_blank', 'noopener'); else location.hash = r.href
   }
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); onClose() }

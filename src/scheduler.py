@@ -63,6 +63,7 @@ def purge_stale(c) -> int:
     n += c.execute("delete from opportunity_posts where status='pending' and created_at < now() - interval '7 days'").rowcount  # never confirmed: the buyer's address goes with it
     n += c.execute("update opportunity_posts set status='expired', ended_at=now(), contact_email=null where status='live' and needed_by < (now() at time zone 'Asia/Kuala_Lumpur')::date").rowcount
     n += c.execute("update opportunity_posts set contact_email=null where contact_email is not null and status in ('closed','filled','expired','removed')").rowcount
+    n += c.execute("delete from form_answers a using forms f where f.id = a.form_id and a.at < now() - f.keep_days * interval '1 day'").rowcount  # as long as the owner of the form chose; null keeps them
     n += c.execute("delete from tickets where status = 'closed' and updated_at < now() - interval '12 months'").rowcount
     n += c.execute("delete from mail_in where seen_at < now() - interval '60 days'").rowcount
     n += c.execute("update tickets set status = 'closed' where status = 'waiting' and updated_at < now() - interval '60 days'").rowcount  # we answered, nobody wrote back

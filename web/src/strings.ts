@@ -52,6 +52,7 @@ const D = {
   'nav.roles': { en: 'Roles', ms: 'Peranan', zh: '角色', ta: 'பங்குகள்' },
   'nav.settings': { en: 'Settings', ms: 'Tetapan', zh: '设置', ta: 'அமைப்புகள்' },
   'nav.privacy': { en: 'Privacy and data', ms: 'Privasi dan data', zh: '隐私与数据', ta: 'தனியுரிமை மற்றும் தரவு' },
+  'nav.forms': { en: 'Forms', ms: 'Borang', zh: '表单', ta: 'படிவங்கள்' },
   'nav.online-shop': { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'இணைய அங்காடி' },
   'nav.api-access': { en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தள இணைப்பு' },
   'nav.ai-settings': { en: 'AI settings', ms: 'Tetapan AI', zh: 'AI 设置', ta: 'AI அமைப்புகள்' },

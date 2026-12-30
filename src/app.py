@@ -42,6 +42,7 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import shop_site
+from .api import forms as form_routes
 from .api import tickets as ticket_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
@@ -230,9 +231,9 @@ async def _cap_body(request, call_next):
         cl = request.headers.get("content-length")
         if "chunked" in request.headers.get("transfer-encoding", "").lower() or cl is None:
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
-        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else payment_claims.MAX_BODY if p.startswith("/api/public/order/") and p.endswith("/paid") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/", "/api/public/profile/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else payment_claims.MAX_BODY if p.startswith("/api/public/order/") and p.endswith("/paid") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/", "/api/public/profile/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else form_routes.MAX_BODY if p.startswith("/api/public/form/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
-        if watch.full and "multipart/" in request.headers.get("content-type", ""):  # the limit the owner of this server set
+        if watch.full and "multipart/" in request.headers.get("content-type", "") and not p.startswith("/api/public/form/"):  # a form answer still goes through without its pictures  # the limit the owner of this server set
             return _err(413, "server_full", "This server has reached its storage limit, so new photos and files are refused. Its owner can raise the limit in LARIS Enterprise, Usage and limits.")
     return await call_next(request)
 
@@ -335,7 +336,7 @@ async def _secure_headers(request, call_next):
         homepage.dress(request.url.path, h)
     if getattr(request.state, "shop_site", False):  # a business's own shop website
         shop_site.dress(h)
-    if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
+    if request.url.path.startswith(("/api/public/enquire/", "/api/public/form/", "/f/")):  # these forms are meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]
     if devices.https(request):
@@ -647,6 +648,7 @@ def public_data_deletion(lang: str = "en"):
 
 app.include_router(homepage.r)
 app.include_router(shop_site.r)
+app.include_router(form_routes.r)
 
 
 class SPA(StaticFiles):

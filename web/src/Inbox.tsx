@@ -18,6 +18,7 @@ const S = {
   formHint: { en: 'Anyone with the address can send you an enquiry. It appears under Enquiries. Nothing is sent back automatically.', ms: 'Sesiapa yang ada alamat ini boleh menghantar pertanyaan. Ia muncul di Pertanyaan. Tiada balasan dihantar secara automatik.', zh: '任何拿到地址的人都可以向您提交询问，会显示在“询价”页面。系统不会自动回复。', ta: 'முகவரி உள்ளவர் எவரும் விசாரணை அனுப்பலாம். தானாக பதில் அனுப்பப்படாது.' },
   on: { en: 'Switch on', ms: 'Hidupkan', zh: '开启', ta: 'இயக்கு' }, off: { en: 'Switch off (the address and QR stop working)', ms: 'Matikan (alamat dan QR berhenti berfungsi)', zh: '关闭（地址和二维码失效）', ta: 'அணை (முகவரியும் QR-உம் செயலிழக்கும்)' },
   link: { en: 'Form address', ms: 'Alamat borang', zh: '表单地址', ta: 'படிவ முகவரி' }, embed: { en: 'Code to put on your website', ms: 'Kod untuk laman web anda', zh: '嵌入网站的代码', ta: 'உங்கள் இணையதளக் குறியீடு' },
+  builder: { en: 'For a form with your own questions, use', ms: 'Untuk borang dengan soalan anda sendiri, gunakan', zh: '如需自定义问题的表单，请使用', ta: 'உங்கள் சொந்தக் கேள்விகள் கொண்ட படிவத்திற்கு, இதைப் பயன்படுத்துங்கள்:' },
   qr: { en: 'Download the QR to print', ms: 'Muat turun QR untuk dicetak', zh: '下载二维码打印', ta: 'அச்சிட QR பதிவிறக்கு' },
   nobody: { en: 'Nobody', ms: 'Tiada', zh: '无人', ta: 'யாருமில்லை' }, who: { en: 'Looked after by', ms: 'Dijaga oleh', zh: '负责人', ta: 'பொறுப்பாளர்' },
   mine: { en: 'Only mine', ms: 'Milik saya sahaja', zh: '只看我的', ta: 'என்னுடையவை மட்டும்' },
@@ -153,6 +154,7 @@ export function WebFormCard() {
     <section className="card mt-4 grid gap-3" aria-labelledby="wf-h">
       <h2 id="wf-h" className="text-lg font-semibold">{t(S.formH)}</h2>
       <p className="text-sm text-muted">{t(S.formHint)}</p>
+      <p className="text-sm">{t(S.builder)} <a className="link" href="/builder" target="_blank" rel="noopener">LARIS Builder</a></p>
       {d.url && <>
         <label className="grid gap-1 text-sm"><span>{t(S.link)}</span><input className="input" readOnly value={d.url} onFocus={e => e.target.select()} /></label>
         <label className="grid gap-1 text-sm"><span>{t(S.embed)}</span><textarea className="input font-mono" readOnly rows={3} value={d.embed ?? ''} onFocus={e => e.target.select()} /></label>

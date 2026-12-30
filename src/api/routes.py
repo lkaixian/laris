@@ -711,7 +711,8 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "party not found")
     if p["role"] != "customer":
         raise ApiError(409, "not_customer", "only customer records can be erased here")
-    c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, address = null, email = null, notes = null,
+    c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, phone = null, tg_username = null, address = null, email = null, notes = null,
+                   pending_enquiry = null, pending_info = null, pending_info_at = null, bank_details = null,
                    attention = null, ssm_no = null, sst_no = null, tin = null, postcode = null, city = null, state_code = null, referred_by = null, price_list = null, price_tier = null where id=%s""", (party_id,))
     n = c.execute("""update messages set body = '[erased]', transcript = null, media_key = null
                      where enquiry_id in (select id from enquiries where party_id=%s)
@@ -723,6 +724,7 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     c.execute("""update payment_claims set slip=null, mime=null, reference=null where tenant_id=%s and job_id in
                    (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s)""", (ctx.tenant_id, party_id))  # a slip carries their name and account
     c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
+    c.execute("delete from form_answers where enquiry_id in (select id from enquiries where party_id=%s)", (party_id,))  # their pictures go with them
     c.execute("delete from tin_checks where tenant_id=%s and party_id=%s", (ctx.tenant_id, party_id))  # the TIN and registration number LHDN was asked about
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})

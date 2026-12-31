@@ -602,15 +602,14 @@ def enterprise_download():
 
 
 @app.get("/download/enterprise/latest.json")
-def enterprise_latest():
-    """Public: the newest LARIS Enterprise, for servers that ask whether there is an update."""
-    return JR(downloadpage.enterprise_latest(), headers={"Cache-Control": "no-cache"})
+def enterprise_latest(channel: str = ""):
+    """Public: the newest LARIS Enterprise, for servers that ask whether there is an update. ?channel=nightly: each new version at once."""
+    return JR(downloadpage.enterprise_latest(channel == "nightly"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/download/enterprise/{name}")
 def enterprise_file(name: str):
-    m = downloadpage.enterprise()
-    if not m or name not in [f["name"] for f in m["files"]]:
+    if name not in [f["name"] for m in (downloadpage.enterprise(), downloadpage.enterprise("nightly.json")) if m for f in m["files"]]:
         raise StarletteHTTPException(404, "Not Found")
     return FileResponse(downloadpage.DIR / "enterprise" / name, filename=name, headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 

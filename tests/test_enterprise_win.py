@@ -144,7 +144,7 @@ def shop(home, monkeypatch):
     import http.server
     import threading
     exe = bytes(range(256)) * 9000
-    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": []}
+    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": [], "lists": []}
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -152,7 +152,8 @@ def shop(home, monkeypatch):
 
         def do_GET(self):
             at = int((self.headers.get("Range") or "bytes=0-")[6:-1])
-            if self.path.endswith("latest.json"):
+            if "latest.json" in self.path:
+                s["lists"].append(self.path)
                 f = {"name": "LARIS-Enterprise-2026.0.9.exe", "size": len(exe), "sha256": s["sha256"], "sig": s["sig"]}
                 body, at = json.dumps({"version": "2026.0.9", "files": [{"name": "LARIS-Enterprise-Docker-2026.0.9.exe"}, f]}).encode(), 0
             else:
@@ -193,6 +194,82 @@ def test_a_damaged_or_unsigned_download_is_not_used(home, shop):
     shop["sig"] = None
     with pytest.raises(wb.Problem, match="not signed"):
         win.fetch(win.offered())
+
+
+@pytest.fixture
+def ahead(home, shop, monkeypatch):
+    """A nightly server that is ahead of the release 2026.0.9, with stand-ins for the database and Setup."""
+    did = []
+
+    class Box:
+        def local(self):
+            did.append("backup")
+            return home / "backups" / f"d{did.count('backup')}.sql.gz"
+
+    class Pg:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def sql(self, q, db="laris"):
+            if "alter database" in q or "drop database" in q:
+                did.append(q.replace("alter database ", "").replace(" rename to ", ">"))
+    (home / "current").write_text("2026.0.12.ALPHA")
+    for v in "2026.0.12.ALPHA", "2026.0.9":
+        (home / "versions" / v).mkdir(parents=True)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "save", lambda d: shop.setdefault("set", {}).update({k: v or "" for k, v in d.items()}))
+    monkeypatch.setattr(win, "database", Pg)
+    monkeypatch.setattr(win, "backups", lambda pg: Box())
+    monkeypatch.setattr(win, "genuine", lambda f, s: (Path(f), "2026.0.9"))
+    monkeypatch.setattr(win, "version_of", lambda f: f.name)
+    monkeypatch.setattr(win, "app_env", lambda *a: {})
+    monkeypatch.setattr(win, "stop", lambda *a: did.append("stop"))
+    monkeypatch.setattr(win, "start", lambda *a: did.append("start " + win.current()))
+    shop["copy"] = (0, "9 tables copied and compared.\nSTAYS BEHIND tenants.new: 3 values\n")
+
+    def run(a, **k):
+        did.append("copy" if "--to" in a else "unpack")
+        return subprocess.CompletedProcess(a, *(shop["copy"] if "--to" in a else (0, "")))
+    monkeypatch.setattr(win.subprocess, "run", run)
+    return did
+
+
+def test_a_channel_is_chosen_and_nothing_is_installed(home, shop, ahead, capsys):
+    assert win.main(["channel", "nightly"]) == 0
+    assert win.channel() == "nightly" and shop["lists"][-1].endswith("latest.json?channel=nightly")
+    assert win.main(["channel", "--now"]) != 0  # only back to the release
+    assert win.main(["channel", "release"]) == 0
+    assert shop["lists"][-1].endswith("latest.json") and "channel release --now" in capsys.readouterr().out and not ahead
+
+
+def test_going_back_to_the_release_takes_the_data_along(home, shop, ahead, capsys):
+    assert win.main(["channel", "release", "--now"]) == 0
+    out = capsys.readouterr().out
+    assert "tenants.new: 3 values" in out and "LARIS is now 2026.0.9." in out and win.current() == "2026.0.9"
+    order = [x for x in ahead if "drop" not in x]
+    assert order == ["unpack", "backup", "stop", "backup", "copy", "laris>laris_ahead; laris_new>laris", "stop", "start 2026.0.9"]
+    assert json.loads((home / "previous").read_text()) == {"version": "2026.0.12.ALPHA", "dump": str(home / "backups" / "d2.sql.gz")}  # rollback --with-data has all of it
+
+
+def test_data_that_does_not_fit_changes_nothing(home, shop, ahead, capsys):
+    shop["copy"] = (1, "ERROR: users holds something that version does not know (users_check). Nothing was changed.\n")
+    assert win.main(["channel", "release", "--now"]) != 0
+    said = capsys.readouterr()
+    assert "Users holds something" in said.out + said.err and win.current() == "2026.0.12.ALPHA" and ahead[-1] == "start 2026.0.12.ALPHA" and not [x for x in ahead if ">" in x]
+
+
+def test_a_release_that_does_not_start_gives_the_old_database_back(home, shop, ahead, monkeypatch):
+    def start(*a):
+        ahead.append("start " + win.current())
+        if win.current() == "2026.0.9":
+            raise wb.Problem("no")
+    monkeypatch.setattr(win, "start", start)
+    assert win.main(["channel", "release", "--now"]) != 0
+    assert [x for x in ahead if ">" in x] == ["laris>laris_ahead; laris_new>laris", "laris>laris_new; laris_ahead>laris"]
+    assert win.current() == "2026.0.12.ALPHA" and ahead[-1] == "start 2026.0.12.ALPHA"
 
 
 def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monkeypatch):

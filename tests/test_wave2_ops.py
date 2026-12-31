@@ -488,6 +488,17 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     assert latest["version"] == "2026.0.4.ALPHA" and [(f["name"], bool(f["sig"])) for f in latest["files"]] == [(names[0], False), (names[1], True)]
     (tmp_path / "secret.exe").write_bytes(b"no")
     assert env.c.get("/download/enterprise/..%2Fsecret.exe").content != b"no"
+    offered = lambda q="": env.c.get("/download/enterprise/latest.json" + q).json()["version"]  # noqa: E731
+    now = offered()
+    assert offered("?channel=nightly") == now  # nothing on nightly: the release
+    new = "LARIS-Enterprise-2026.0.10.BETA.exe"
+    (box / new).write_bytes(b"NN")
+    (box / "nightly.json").write_text(json.dumps({"version": "2026.0.10.BETA", "files": [{"name": new, "size": 2, "sha256": "ab" * 32}]}))
+    assert offered("?channel=nightly") == "2026.0.10.BETA" and offered() == now and "2026.0.10.BETA" not in get()
+    assert env.c.get(f"/download/enterprise/{new}").content == b"NN"
+    (box / "nightly.json").write_text(json.dumps({"version": "2026.0.1.ALPHA", "files": [{"name": new, "size": 2, "sha256": "ab" * 32}]}))
+    assert offered("?channel=nightly") == now  # an old nightly never holds anybody back
+    assert d._rank("2026.0.10.ALPHA") > d._rank("2026.0.9") > d._rank("2026.0.9.RC") > d._rank("2026.0.9.BETA")
     assert 'href="/download/enterprise"' in d.render([]) and 'href="/download/android"' in d.render([])
 
 

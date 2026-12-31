@@ -12,6 +12,9 @@ $script:Status = $null
 $script:Steps = @(@('Check', 'This computer'), @('Licence', 'Sign in'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
 $script:Password = ''
 $script:UpdateOffered = $false
+$script:Updating = $false
+$script:StepAt = -1
+$script:Mine = if (Test-Path (Join-Path $Code 'VERSION')) { ([IO.File]::ReadAllLines((Join-Path $Code 'VERSION')))[0].Trim() } else { '' }  # the version this window belongs to
 
 [xml]$xaml = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'laris-gui.xaml'))
 $script:Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
@@ -41,7 +44,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
-            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
+            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Settings by name, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('channel( [a-z]+)?', 'Settings, Update channel'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
             @('aitools( [a-z]+)*', 'AI control'), @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('devices( [a-z]+)*', 'Settings, Approved devices'), @('limits( tell [a-z]+)?', 'Usage and limits'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
@@ -74,19 +77,23 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p
 }
 function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json', 'aitools --json', 'chats --json') }  # only reading for the page that is open, or waiting for the browser
+function Update-Spin {  # a circle turns beside every text that says it is looking or measuring, and beside the name of a job that goes on
+    foreach ($k in @($Ui.Keys)) { if ($k -like '?*Spin') { $x = $Ui[$k.Substring(0, $k.Length - 4)]; Show-If $Ui[$k] ([bool]$Job -and $x.Visibility -eq 'Visible' -and ($x.Text.EndsWith('...') -or ($k -eq 'JobTextSpin' -and -not $Job.Quiet))) } }
+}
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
     if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
     if (-not $quiet) {
-        $Ui.LogBox.Clear(); $Ui.WorkSteps.Children.Clear(); Show-If $Ui.JobLine $false
+        Show-If $Ui.BtnDetails $true
+        $Ui.LogBox.Clear(); $Ui.WorkSteps.Children.Clear(); $script:StepAt = -1; Show-If $Ui.JobLine $false
         Add-Console $Ui.ConsoleBox "$(if ($Ui.ConsoleBox.Text) { "`n" })$(Get-Date -Format 'HH:mm:ss')  $Tool $($arguments -join ' ')"
         $Ui.JobText.Text = $title; $Ui.JobText.Foreground = '#1B2B25'
         $Ui.JobBar.IsIndeterminate = $true; Show-If $Ui.JobBar $true
         Show-If $Ui.JobPanel $true
     }
-    Update-Enabled
+    Update-Enabled; Update-Spin
     $Timer.Start()
 }
 function Add-Console($box, [string]$t) {  # a line at the bottom; it stays in view unless somebody scrolled up to read
@@ -97,13 +104,18 @@ function Add-Console($box, [string]$t) {  # a line at the bottom; it stays in vi
 }
 function Remove-Color([string]$t) { $t -replace '\x1b\[[0-9;?]*[A-Za-z]', '' }
 function Set-StepMark([string]$t, [string]$color) {  # of the step that was going on
-    $n = $Ui.WorkSteps.Children.Count
-    if ($n) { $m = $Ui.WorkSteps.Children[$n - 1].Children[0]; $m.Text = $t; $m.Foreground = $color }
+    if ($StepAt -ge 0) { $m = $Ui.WorkSteps.Children[$StepAt].Children[0]; $m.Text = $t; $m.Foreground = $color }
 }
-function Add-Step([string]$name) {
+function Add-Step([string]$name, [int]$no = 0) {  # no: "3" of "== 3/6 ...". Steps that were not needed count as done
     Set-StepMark 'Done' '#00563F'
+    $script:StepAt++
+    while ($no -and $StepAt -lt $no - 1 -and $StepAt -lt $Ui.WorkSteps.Children.Count) { Set-StepMark 'Done' '#00563F'; $script:StepAt++ }
+    if ($StepAt -ge $Ui.WorkSteps.Children.Count) { Add-StepRow $name } else { $Ui.WorkSteps.Children[$StepAt].Children[1].Text = $name }
+    Set-StepMark 'Now' '#7A4B00'
+}
+function Add-StepRow([string]$name) {  # also for what is still to come
     $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,0,0,8'
-    $m = New-Text 'Now' '#7A4B00' $true; $m.Width = 70
+    $m = New-Text 'Next' '#52635C' $true; $m.Width = 70
     [void]$row.Children.Add($m); [void]$row.Children.Add((New-Text $name))
     [void]$Ui.WorkSteps.Children.Add($row)
 }
@@ -116,9 +128,10 @@ function Add-JobLine([string]$raw) {
     if ($Job.Quiet) { return }
     if ($t -match '^== (?:(\d+)/(\d+) )?(.+)$') {
         $Ui.JobText.Text = $Matches[3]
-        Add-Step $Matches[3]; Show-If $Ui.JobLine $false
+        Add-Step $Matches[3] $Matches[1]; Show-If $Ui.JobLine $false
         if ($Matches[1]) { $Ui.JobBar.IsIndeterminate = $false; $Ui.JobBar.Maximum = [int]$Matches[2]; $Ui.JobBar.Value = [int]$Matches[1] - 0.5; $Ui.JobText.Text = "Step $($Matches[1]) of $($Matches[2]): $($Matches[3])" }
     }
+    elseif ($t -match '^(\d+) of (\d+) MB$') { $Ui.JobBar.IsIndeterminate = $false; $Ui.JobBar.Maximum = [int]$Matches[2]; $Ui.JobBar.Value = [int]$Matches[1]; $Ui.JobText.Text = "Downloading: $([math]::Floor(100 * $Matches[1] / [math]::Max(1, $Matches[2])))%"; $Ui.JobLine.Text = $t; Show-If $Ui.JobLine $true }
     elseif ($t.Trim() -and -not $t.StartsWith('ERROR: ')) { $Ui.JobLine.Text = $t.Trim(); Show-If $Ui.JobLine $true }  # what it is busy with right now
     Add-Console $Ui.LogBox $t; Add-Console $Ui.ConsoleBox $t
 }
@@ -144,6 +157,7 @@ function Step-Job {  # called by the timer: take the lines that have arrived, an
     $j.Process.Dispose()
     Update-Enabled
     if ($j.Done) { & $j.Done $j }
+    Update-Spin
 }
 # ---------------------------------------------------------------- the console: the same commands, typed, and the server's log as it is written
 $script:Tool = if ($Docker) { 'laris.ps1' } else { 'laris.cmd' }
@@ -490,6 +504,8 @@ function Show-Status($j) {
     try { $s = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
     if (-not $s) { $Ui.HomeTitle.Text = 'LARIS could not be checked'; $Ui.HomeText.Text = $j.Error; return }
     $script:Status = $s
+    if (-not $Docker -and $s.finished -and -not $s.update -and $Mine -and $s.version -ne $Mine -and [int]$env:LARIS_OPENED -lt 3) { Restart-Window "LARIS is now $($s.version), so this window opened again."; return }  # updated in the night, by hand, or rolled back. Three times at most: never in circles
+    if ($s.version -eq $Mine) { $env:LARIS_OPENED = '' }
     $Ui.VersionText.Text = "Build $($s.version)"
     Show-Whose $s.whose
     if ($s.ready) { $Ui.HomeTitle.Text = 'LARIS is running'; $Ui.HomeText.Text = "People open it at $($s.url)" }
@@ -505,6 +521,15 @@ function Show-Status($j) {
     foreach ($b in 'BtnSiteSee', 'BtnSiteFolder', 'BtnSitePhp', 'BtnSiteOff') { Show-If $Ui[$b] $site }
     Show-If $Ui.BtnSiteOn (-not $site); Show-If $Ui.BtnSiteChoose (-not $Docker)
     $Ui.BtnSitePhp.Content = if ($s.php) { 'Stop using PHP' } else { 'Use PHP' }
+    $Ui.NowStart.Text = if ($Docker) { 'With Docker Desktop' } else { @{ boot = 'With the computer, before anybody signs in'; signin = 'When you sign in to Windows'; off = 'Not by itself' }["$($s.startup)"] }
+    $Ui.NowDomain.Text = if ($Ui.SetDomain.Text) { $s.url } elseif ($any) { 'Not used: people come in through the address below' } else { 'None: LARIS opens on this computer only' }
+    $Ui.NowAnywhere.Text = if ($any) { "On, at https://$any" } else { 'Off' }
+    $Ui.NowSite.Text = if ($site) { 'On' } else { 'Off: people see the sign-in page first' }
+    $Ui.NowPath.Text = if ($s.path) { 'On: works in every command window' } else { 'Off' }
+    $night = $s.channel -eq 'nightly'; $Ui.RbNightly.IsChecked = $night; $Ui.RbRelease.IsChecked = -not $night
+    $Ui.NowChannel.Text = if ($night) { 'Nightly: new versions first' } elseif ($s.release) { "Release, but you still run $($s.version) from Nightly" } else { 'Release' }
+    Show-If $Ui.BackBox ([bool]$s.release)
+    if ($s.release) { $Ui.BackText.Text = "You run $($s.version), and the newest release is $($s.release). You can stay: LARIS updates again when a release is newer than yours. Or go back to $($s.release) now." }
     foreach ($w in 'Boot', 'Signin', 'Off') { $Ui["RbStart$w"].IsChecked = "$($s.startup)" -eq $w }
     $Ui.CkAuto.IsChecked = [bool]$s.auto; Show-If $Ui.BtnAutoAt ([bool]$s.auto); if ($s.auto_at -and -not $Ui.InAutoAt.IsKeyboardFocused) { $Ui.InAutoAt.Text = $s.auto_at }
     if ($s.clock) { $Ui.ClockText.Text = "By the clock of this computer, not ours: it is $($s.clock) here now." }
@@ -520,7 +545,7 @@ function Show-Status($j) {
     if ($Page -eq 'Ai') { Update-Ai }; if ($Page -eq 'Chats') { Update-Chats }; if ($Page -eq 'Control') { Update-Control }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
-        if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
+        if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Updater $s.update @('switch') @('Backing up', "Starting version $($s.update)") }
     }
 }
 function Update-Facts { Start-Job2 'Looking at this server' @('overview', '--json') @{} { param($j) Show-Facts $j } $true }
@@ -553,6 +578,43 @@ function Show-Panel { $Ui.NavList.SelectedIndex = 0; Show-Page 'Home'; Update-St
 function Start-Action([string]$title, [string[]]$a, [hashtable]$vars = @{}, [bool]$details = $false) {  # an action, then a fresh look at LARIS
     Show-Log $details
     Start-Job2 $title $a $vars { param($j) if ($Page -eq 'Backups') { Update-Dumps }; Update-Status }
+}
+# ---------------------------------------------------------------- the updater: this window becomes a small one that shows only the update, and then LARIS opens again in the new version
+function Set-Compact([bool]$on) {
+    Show-If $Ui.RailPanel (-not $on)
+    if ($on) { $script:FullSize = @($Window.Width, $Window.Height, $Window.WindowState); $Window.WindowState = 'Normal'; $Window.MinWidth = 480; $Window.MinHeight = 400; $Window.Width = 620; $Window.Height = 480 }
+    elseif ($FullSize) { $Window.MinWidth = 760; $Window.MinHeight = 560; $Window.Width = $FullSize[0]; $Window.Height = $FullSize[1]; $Window.WindowState = $FullSize[2]; $script:FullSize = $null }
+}
+function Start-Updater([string]$to, [string[]]$a, [string[]]$ahead) {
+    if ($Job -and -not (Test-Looking)) { return }
+    $script:Updating = $true; $script:UpdateOffered = $true; $script:UpdateTo = $to
+    $Window.Title = 'Updating LARIS Enterprise'
+    $Ui.WorkTitle.Text = "Updating to $(if ($to) { $to } else { 'the new version' })"
+    $Ui.WorkText.Text = 'Your data is backed up first. People cannot use LARIS for about a minute at the end. This window closes by itself, and LARIS Enterprise opens again in the new version.'
+    Show-If $Ui.WorkError $false; Show-If $Ui.BtnWorkBack $false
+    Show-Page 'Work'; Show-If $Ui.StepList $false; Set-Icon 'laris.ico'; Set-Compact $true; Show-Log $false
+    Start-Job2 'Updating LARIS' $a @{} { param($j)
+        $script:Updating = $false
+        if ($j.Ok) { Restart-Window "LARIS Enterprise is now $(if ($UpdateTo) { $UpdateTo } else { 'up to date' }). What's new says what changed." (@($j.Lines | Where-Object { $_ -like 'Your data was copied*' })[-1]); return }
+        $Ui.WorkTitle.Text = 'The update was not finished'
+        $Ui.WorkText.Text = 'You can go back and try again later.'
+        $Ui.WorkError.Text = $Ui.JobText.Text; $Ui.JobText.Text = 'Show details has every line of it.'; $Ui.JobText.Foreground = '#1B2B25'; Show-If $Ui.WorkError $true; Show-If $Ui.BtnWorkBack $true; [void]$Ui.BtnWorkBack.Focus()
+    }
+    foreach ($x in $ahead) { Add-StepRow $x }
+}
+function Start-NetUpdate {  # the download goes on in this window; only then the updater takes over
+    $to = "$($Status.newest)"; Show-Log $false
+    Start-Job2 "Downloading version $to" @('update', '--download') @{} { param($j)
+        $f = @($j.Lines | Where-Object { $_ -like 'FILE *' })[-1]
+        $to = "$($Status.newest)"
+        if ($j.Ok -and $f) { Start-Updater $to @('update', $f.Substring(5)) @('Checking the signature', "Unpacking version $to", 'Backing up', "Starting version $to") }
+    }
+}
+function Restart-Window([string]$say = '', [string]$more = '') {  # opens LARIS Enterprise again, in the version that runs now
+    $env:LARIS_SAY = $say; $env:LARIS_MORE = $more; $env:LARIS_OPENED = 1 + [int]$env:LARIS_OPENED
+    $f = if ($Docker) { Join-Path $PSScriptRoot 'laris-gui.ps1' } else { Join-Path $Root 'open.ps1' }
+    Start-Process (Join-Path $env:SystemRoot 'System32\conhost.exe') -WorkingDirectory ([Environment]::GetFolderPath('MyDocuments')) -ArgumentList "`"$(Join-Path $PSHOME 'powershell.exe')`" -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$f`""
+    $Window.Close()
 }
 function Update-Dumps {
     $Ui.DumpList.Items.Clear()
@@ -705,6 +767,7 @@ function Show-Control($j) {
     $Ui.CkControl.IsEnabled = [bool]$o; $Ui.BtnControlAdd.IsEnabled = [bool]$o
     if (-not $o) { $Ui.ControlEmpty.Text = "Your AI tools could not be read. $($j.Error)"; Show-If $Ui.ControlEmpty $true; return }
     $script:Control = $o; $Ui.CkControl.IsChecked = [bool]$o.on
+    Show-If $Ui.ControlOffBox (-not $o.on -and @($o.connections | Where-Object { $_ }).Count -gt 0); Show-If $Ui.ControlKeyOff (-not $o.on)
     $asks = @($o.asks | Where-Object { $_ }); Show-If $Ui.WaitBox ([bool]$asks)
     $now = ($asks | ForEach-Object { $_.no }) -join ','
     if ($now -ne $script:AsksShown) {  # the buttons stay where they are while nothing changed
@@ -1007,6 +1070,7 @@ function Say-Wrong([string]$t) { $Ui.JobText.Text = $t; $Ui.JobText.Foreground =
 # ---------------------------------------------------------------- what each control does
 $Ui.BtnNext.Add_Click({ Move-Next })
 $Ui.BtnBack.Add_Click({ Move-Back })
+$Ui.BtnWorkBack.Add_Click({ $Window.Title = 'LARIS Enterprise'; Set-Compact $false; Show-If $Ui.JobPanel $false; Show-Panel })
 $Ui.BtnDetails.Add_Click({ Show-Log ($Ui.LogBox.Visibility -ne 'Visible') })
 $Ui.BtnRecheck.Add_Click({ Start-Checks })
 $Ui.BtnGetDocker.Add_Click({ Start-Process 'https://www.docker.com/products/docker-desktop/' })
@@ -1086,9 +1150,9 @@ $Ui.BtnBundle.Add_Click({
     }
 })
 $Ui.BtnLogs.Add_Click({ Start-Action 'Recent log' @('logs', 'all') @{} $true })
-$Ui.BtnUpdate.Add_Click({ $f = Select-File $(if ($Docker) { 'LARIS update|laris-*.tar.gz' } else { 'LARIS update|LARIS-Enterprise-*.exe' }) 'Choose the update file'; if ($f) { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update', $f) } })
+$Ui.BtnUpdate.Add_Click({ $f = Select-File $(if ($Docker) { 'LARIS update|laris-*.tar.gz' } else { 'LARIS update|LARIS-Enterprise-*.exe' }) 'Choose the update file'; if ($f) { Start-Updater '' @('update', $f) $(if (-not $Docker) { 'Checking the signature', 'Unpacking the new version', 'Backing up', 'Starting the new version' }) } })
 $Ui.BtnNetCheck.Add_Click({ Show-Log $false; Start-Job2 'Checking for updates' @('update', '--check') @{} { param($j) if ($j.Ok) { Show-If $Ui.JobPanel $false }; Update-Status } })
-$Ui.BtnNetInstall.Add_Click({ if (Ask-YesNo "Download and install version $($Status.newest)?`n`nYour data is backed up first. People cannot use LARIS for about a minute at the end.") { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update') } })
+$Ui.BtnNetInstall.Add_Click({ if (Ask-YesNo "Download and install version $($Status.newest)?`n`nYour data is backed up first. People cannot use LARIS for about a minute at the end. Then LARIS Enterprise opens again by itself.") { Start-NetUpdate } })
 function Save-AutoTime { $t = $Ui.InAutoAt.Text.Trim(); if ($t -notmatch '^([01]?[0-9]|2[0-3]):[0-5][0-9]$') { $Ui.CkAuto.IsChecked = $Ui.BtnAutoAt.IsVisible; Say-Wrong 'Use a time from 00:00 to 23:59, for example 03:30.'; return }; Start-Action 'Saving your choice' @('update', '--auto', $t) }
 $Ui.CkAuto.Add_Click({ if ($Ui.CkAuto.IsChecked) { Save-AutoTime } else { Start-Action 'Saving your choice' @('update', '--auto', 'off') } })
 $Ui.BtnAutoAt.Add_Click({ Save-AutoTime })
@@ -1149,7 +1213,7 @@ $Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Shops[$Ui.ChatShop.Selected
 $Ui.BtnTgOff.Add_Click({ if (Ask-YesNo "Disconnect the Telegram bot?`n`nCustomers who write to it get no answer, and its token is deleted from this computer.") { Start-Chat 'Disconnecting the bot' @('telegram', 'off') } })
 $Ui.BtnWaConnect.Add_Click({ Connect-Wa })
 $Ui.BtnMeta.Add_Click({ Open-Site 'https://developers.facebook.com/apps' })
-$Ui.BtnWaAddress.Add_Click({ $Ui.NavList.SelectedItem = @($Ui.NavList.Items | Where-Object { $_.Tag -eq 'Settings' })[0]; $Ui.InAnywhere.BringIntoView() })
+$Ui.BtnWaAddress.Add_Click({ $Ui.NavList.SelectedItem = @($Ui.NavList.Items | Where-Object { $_.Tag -eq 'Settings' })[0]; $Ui.CardAnywhere.IsExpanded = $true; $Ui.InAnywhere.BringIntoView() })
 $Ui.BtnWaLook.Add_Click({ Update-Status })
 $Ui.BtnWaOff.Add_Click({ if (Ask-YesNo "Disconnect WhatsApp?`n`nCustomers who write to this number get no answer from LARIS, and its token is deleted from this computer. Your account at Meta stays.") { Start-Chat 'Disconnecting WhatsApp' @('whatsapp', 'off') } })
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through LARIS Cloud' @('ai', 'cloud') })
@@ -1157,6 +1221,7 @@ $Ui.AiList.Add_SelectionChanged({ Update-AiButtons }); $Ui.AiPreset.Add_Selectio
 $Ui.BtnAiAdd.Add_Click({ Show-AiForm $null })
 $Ui.CkControl.Add_Click({ Start-Action 'Saving your choice' @('aitools', $(if ($Ui.CkControl.IsChecked) { 'on' } else { 'off' })) })
 $Ui.ControlList.Add_SelectionChanged({ Update-ControlButtons }); $Ui.ControlPreset.Add_SelectionChanged({ if ($Ui.ControlPreset.SelectedItem) { Set-ControlChoices $Control.sets.($Ui.ControlPreset.SelectedItem.Tag) } })
+$Ui.BtnControlOn.Add_Click({ Start-Action 'Turning on AI control' @('aitools', 'on') })
 $Ui.BtnControlAdd.Add_Click({ Show-ControlForm $null }); $Ui.BtnControlChange.Add_Click({ Show-ControlForm $Ui.ControlList.SelectedItem.Tag })
 $Ui.BtnControlSave.Add_Click({ Save-Control }); $Ui.BtnControlCancel.Add_Click({ Show-If $Ui.ControlForm $false; [void]$Ui.BtnControlAdd.Focus() })
 $Ui.BtnControlPause.Add_Click({ $x = $Ui.ControlList.SelectedItem.Tag; Start-Action "$(if ($x.paused) { 'Starting' } else { 'Pausing' }) $($x.name)" @('aitools', 'change', $x.name, $(if ($x.paused) { '--resume' } else { '--pause' })) })
@@ -1200,6 +1265,16 @@ $Ui.BtnUnset.Add_Click({
 })
 $Ui.BtnStartup.Add_Click({ Start-Action 'Saving when LARIS starts' @('startup', $(if ($Ui.RbStartBoot.IsChecked) { 'boot' } elseif ($Ui.RbStartOff.IsChecked) { 'off' } else { 'signin' })) })
 $Ui.BtnDoneStart.Add_Click({ Start-Job2 'Starting with the computer' @('startup', 'boot') @{} { param($j) $Ui.DoneStartText.Text = if ($j.Ok) { 'Done: LARIS starts with this computer and keeps running when you sign out.' } else { $j.Error }; Show-If $Ui.BtnDoneStart (-not $j.Ok) } })
+$Ui.BtnChannel.Add_Click({
+    if ($Ui.RbNightly.IsChecked) { if (Ask-YesNo "Get new versions first?`n`nThey can have faults that nobody has seen yet. Your data is backed up before every update, and going back to the release stays possible.") { Start-Action 'Changing to Nightly' @('channel', 'nightly') } else { $Ui.RbRelease.IsChecked = $true } }
+    else { Start-Action 'Changing to Release' @('channel', 'release') }
+})
+$Ui.BtnBackNow.Add_Click({
+    $to = "$($Status.release)"
+    if (Ask-YesNo "Go back to the release $to now?`n`nYour data is backed up and copied into a new database for $to. What only the Nightly version knows stays behind in the backup, and you are told what it was. People cannot use LARIS for a few minutes.") {
+        Start-Updater $to @('channel', 'release', '--now') @("Downloading version $to", 'Checking the signature', "Unpacking version $to", 'Backing up', "Copying your data for version $to", "Starting version $to")
+    }
+})
 $Ui.CkPathNow.Add_Click({ Start-Action 'Saving your choice' @('path', $(if ($Ui.CkPathNow.IsChecked) { 'on' } else { 'off' })) })
 $Ui.BtnListSettings.Add_Click({ Start-Action 'All settings' @('config', 'list') @{} $true })
 $Ui.BtnRepair.Add_Click({ if (Ask-YesNo 'Repair LARIS now? People cannot use it for a few minutes.') { Start-Action 'Repairing LARIS' @('repair') @{} $true } })
@@ -1227,7 +1302,7 @@ $Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Sa
 function Start-Window {
     $v = Join-Path $Code 'VERSION'
     if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
-    Show-If $Ui.SecurityBox $Docker; Show-If $Ui.NetBox (-not $Docker); Show-If $Ui.NavControl (-not $Docker); Show-If $Ui.BtnRepairFile (-not $Docker)
+    Show-If $Ui.SecurityBox $Docker; Show-If $Ui.NetBox (-not $Docker); Show-If $Ui.CardChannel (-not $Docker); Show-If $Ui.NavControl (-not $Docker); Show-If $Ui.BtnRepairFile (-not $Docker)
     if ($Docker) { $Ui.RepairText.Text = "For when LARIS does not start or behaves oddly. The LARIS images are built again from scratch and their containers are made new, the database's indexes are refreshed, and LARIS starts again. This takes about 10 minutes. Your data and settings are kept, and backed up on the way." }
     # the Docker edition updates from a file
     if (-not $Ui.LivePart.Items.Count) {
@@ -1244,7 +1319,7 @@ function Start-Window {
     Show-If $Ui.KeyBox (-not $KeyShipped)
     Show-If $Ui.StartBox (-not $Docker); Show-If $Ui.DoneStart (-not $Docker)
     if ($Docker) { $Ui.StartText.Text = 'LARIS starts when Docker Desktop does. In Docker Desktop, Settings, General, turn on "Start Docker Desktop when you sign in". If LARIS ends or hangs, it is started again within minutes, and Overview shows it.' }
-    if (Test-Path (Join-Path $Root '.installed')) { Show-Panel } else { Show-Page 'Check'; Start-Checks }
+    if (Test-Path (Join-Path $Root '.installed')) { Show-Panel; if ($env:LARIS_SAY) { $Ui.JobText.Text = $env:LARIS_SAY; $Ui.JobText.Foreground = '#00563F'; Show-If $Ui.JobBar $false; Show-If $Ui.BtnDetails $false; $Ui.JobLine.Text = "$env:LARIS_MORE"; Show-If $Ui.JobLine ([bool]$env:LARIS_MORE); Show-If $Ui.JobPanel $true; $env:LARIS_SAY = ''; $env:LARIS_MORE = '' } } else { Show-Page 'Check'; Start-Checks }
 }
 if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }
 if ($env:OS -ne 'Windows_NT') { throw 'This window needs Windows.' }

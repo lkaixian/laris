@@ -4,9 +4,12 @@
 WizardSelectDir=Where LARIS goes
 SelectDirDesc=The program, your data and the daily backups are kept together in this folder.
 SelectDirLabel3=Keep this folder, unless another drive in this computer has more room.
-SelectDirBrowseLabel=It needs no administrator rights here, so LARIS can update itself. Program Files would, and Windows does not let a program keep its data there.
+SelectDirBrowseLabel=No administrator is needed here. Program Files works too: Windows then asks an administrator once, now, and LARIS can still update itself.
 
 [Code]
+const
+  CannotWrite = 'Your Windows account may not write in this folder. Choose another one, like the one that was filled in.';
+
 function GetDriveType(Root: String): Cardinal; external 'GetDriveTypeW@kernel32.dll stdcall';
 function GetVolumeInformation(Root: String; Name, NameSize, Serial, Longest: Cardinal; var Flags: Cardinal; Kind, KindSize: Cardinal): Boolean; external 'GetVolumeInformationW@kernel32.dll stdcall';
 
@@ -61,9 +64,33 @@ begin
   else begin
     New := not DirExists(Folder);
     if not (ForceDirectories(Folder) and SaveStringToFile(Folder + '\.try', 'x', False) and DeleteFile(Folder + '\.try')) then
-      Result := 'Your Windows account may not write in this folder. Choose another one, like the one that was filled in.';
+      Result := CannotWrite;
     if New then RemoveDir(Folder);
   end;
+end;
+
+// Only this Windows account, Windows itself and administrators
+function OnlyOurs(Folder: String): String;
+begin
+  Result := '"' + Folder + '" /inheritance:r /grant:r "' + GetEnv('USERDOMAIN') + '\' + GetUserNameString() + ':(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /q';
+end;
+
+function InProgramFiles(Folder: String): Boolean;
+begin
+  Folder := Lowercase(Folder);
+  Result := (Pos(Lowercase(ExpandConstant('{commonpf64}\')), Folder) = 1) or (Pos(Lowercase(ExpandConstant('{commonpf32}\')), Folder) = 1);
+end;
+
+// In Program Files only an administrator may make a folder. This one folder then belongs to this Windows account, so updates need no administrator any more. % would be read by the command window
+procedure AskAdministrator(Folder: String);
+var
+  Code: Integer;
+begin
+  if Pos('%', Folder) > 0 then exit;
+  if MsgBox('Windows protects Program Files, so an administrator has to allow this folder once:' + #13#10 + Folder + #13#10#13#10 +
+    'Only your Windows account and administrators can open it afterwards. Go on?', mbConfirmation, MB_YESNO) <> IDYES then exit;
+  ShellExec('runas', ExpandConstant('{sys}\cmd.exe'), '/d /c "(if not exist "' + Folder + '" mkdir "' + Folder + '") && "' + ExpandConstant('{sys}\icacls.exe') + '" ' + OnlyOurs(Folder) + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);  // refused or failed: the folder is tried again after this, and that says so
 end;
 
 // Outside the user's own folder, Windows lets everybody who uses the computer read and change what is in it
@@ -73,8 +100,7 @@ var
 begin
   Result := True;
   if IsOurs(Folder) or (Pos(Lowercase(ExpandConstant('{localappdata}\')), Lowercase(Folder)) = 1) then exit;
-  Result := ForceDirectories(Folder) and Exec(ExpandConstant('{sys}\icacls.exe'), '"' + Folder + '" /inheritance:r /grant:r "' + GetEnv('USERDOMAIN') + '\' + GetUserNameString() +
-    ':(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /q', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Result := ForceDirectories(Folder) and Exec(ExpandConstant('{sys}\icacls.exe'), OnlyOurs(Folder), '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 function PrepareFolder(Folder: String): String;
@@ -85,11 +111,16 @@ end;
 
 function NextButtonClick(Page: Integer): Boolean;
 var
-  Why: String;
+  Why, Folder: String;
 begin
   Result := True;
   if (Page <> wpSelectDir) or WizardSilent() then exit;  // a silent setup is checked in PrepareToInstall
-  Why := FolderProblem(RemoveBackslashUnlessRoot(WizardDirValue()));
+  Folder := RemoveBackslashUnlessRoot(WizardDirValue());
+  Why := FolderProblem(Folder);
+  if (Why = CannotWrite) and InProgramFiles(Folder) then begin
+    AskAdministrator(Folder);
+    Why := FolderProblem(Folder);
+  end;
   Result := Why = '';
   if not Result then MsgBox(Why, mbError, MB_OK);
 end;

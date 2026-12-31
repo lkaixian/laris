@@ -222,6 +222,15 @@ def test_an_update_over_the_internet(box):
     assert (box / "asked").read_text().strip().endswith("https://site.example/download/enterprise/LARIS-Enterprise-2026.0.5.ALPHA-linux.run")
 
 
+def test_the_owner_chooses_the_channel(box):
+    ask = ONLINE + 'dc() { echo "DC $*" >> dc.txt; printf \'%s\\n\' "${V:-2026.0.5.ALPHA}" LARIS-Enterprise-x-linux.run 15 "$SUM" "$SIG"; }; '
+    p = sh(box, ask + "cmd_channel nightly; [ \"$(env_get CHANNEL)\" = nightly ]; V=2026.0.3.ALPHA cmd_channel release; [ -z \"$(env_get CHANNEL)\" ]")
+    assert "2026.0.5.ALPHA is out" in p.stdout and "The newest release version is 2026.0.3.ALPHA, which is older" in p.stdout and "INSTALL" not in p.stdout
+    first, second = (box / "dc.txt").read_text().splitlines()
+    assert first.endswith("-linux.run nightly") and second.endswith("-linux.run release")
+    assert sh(box, ask + "cmd_channel beta", check=False).returncode != 0
+
+
 @pytest.mark.parametrize("change", ["SUM=0000", "SIG="])
 def test_a_damaged_or_unsigned_download_is_not_installed(box, change):
     p = sh(box, ONLINE + change + "; cmd_update", check=False)

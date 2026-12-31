@@ -800,15 +800,21 @@ no_timer() { if [ -f "$UNIT.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disab
 newer_noted() { local v; v="$(cut -d' ' -f1 "$ROOT/.update" 2>/dev/null)" || true; if [ -n "$v" ] && [ "$v" != "$(version)" ] && [ "$(newer "$(version)" "$v")" = "$v" ]; then echo "$v"; fi; }  # a newer version the last look found
 tell_newer() { local v; v="$(newer_noted)"; if [ -n "$v" ]; then warn "Version $v is out. Get it with: $ME update"; fi; }
 
+channel() { if [ "$(env_get CHANNEL)" = nightly ]; then echo nightly; else echo release; fi; }  # release: versions that were on nightly first
+
 update_online() {  # update_online check|ask|night
   local base f got file; local -a o
   base="$(env_get LARIS_CLOUD_URL)"
   if [ "$1" = night ] && [ -z "$base" ]; then return 0; fi
   base="${base:-$SITE}"
-  f="$(dc run --rm --no-deps -T app python scripts/release.py newest "$base" -linux.run 2>/dev/null)" || die "No newer version could be looked up at $base. Is this computer online?"
+  f="$(dc run --rm --no-deps -T app python scripts/release.py newest "$base" -linux.run "$(channel)" 2>/dev/null)" || die "No newer version could be looked up at $base. Is this computer online?"
   mapfile -t o <<<"$(tr -d '\r' <<<"$f")"  # version, name, size, SHA-256, signature
   printf '%s %s\n' "${o[0]}" "$(date +%F)" > "$ROOT/.update"
-  if [ -z "$(newer_noted)" ]; then say "You run $(version), the newest version."; return 0; fi
+  if [ -z "$(newer_noted)" ]; then
+    if [ "${o[0]}" = "$(version)" ]; then say "You run $(version), the newest version."
+    else say "You run $(version). The newest $(channel) version is ${o[0]}, which is older: LARIS updates again when one is newer than yours."; fi
+    return 0
+  fi
   say "Version ${o[0]} is out ($((o[2] / 1000000)) MB). You run $(version)."
   case "$1" in
     check) return 0 ;;
@@ -864,6 +870,18 @@ cmd_update() {
   [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,2}(\.(ALPHA|BETA|RC))?$ ]] || die "The release has no readable version."
   if [ "$force" = 0 ] && { [ "$old" = "$new" ] || [ "$(newer "$old" "$new")" != "$new" ]; }; then die "This is version $new and you run $old: not newer. Use --force to install it anyway."; fi
   put_version "$UNPACKED"
+}
+
+cmd_channel() {  # nothing is installed by choosing one
+  need_installed
+  case "${1:-}" in
+    nightly) confirm "Nightly gets each new version at once, with faults that nobody has seen yet. Your data is backed up before every update. Change to Nightly?" || die "Cancelled, nothing changed."; env_set CHANNEL nightly; rm -f "$ROOT/.update" ;;
+    release) env_unset CHANNEL; rm -f "$ROOT/.update" ;;
+    "") ;;
+    *) die "usage: channel [release | nightly]" ;;
+  esac
+  ok "This server gets $(channel) versions."
+  update_online check
 }
 
 cmd_security() {
@@ -978,6 +996,7 @@ MENU=(  # group | what it says | command
   "|Backup places: where copies go, and how it went|places"
   "|Add storage you own as a backup place|offsite"
   "Versions|Update LARIS|update"
+  "Versions|Choose which versions this server gets|channel"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
   "Settings|Sign in with your LARIS account: finds your licence|signin"
@@ -1016,6 +1035,8 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
         Look*) ;; *choose) read -r -p "At what time? 24 hours, for example 03:30. It is $(clock) on this server (empty for $(update_at)): " a </dev/tty; printf -- '--auto\n%s\n' "${a:-$(update_at)}" ;; *so) printf -- '--auto\noff\n' ;;
         *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
+    channel) a="$(pick "Which versions? Now: $(channel)" "Release: they were on Nightly first and held up" "Nightly: each new version at once")" || return 1
+      case "$a" in Rel*) echo release ;; *) echo nightly ;; esac ;;
     licence) cmd_licence >&2 || true; read -r -p "Another licence key (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
@@ -1109,6 +1130,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
  Versions
    update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
                  --check only looks; --auto 03:30 installs new versions by itself at that time, by this server's clock, --auto off does not (that is how it starts); update FILE takes a file you have
+   channel       which versions this server gets: channel release (how it starts), or channel nightly for each new version at once
    security      refresh the system parts under LARIS; do it about once a month
    rollback      roll back to the version from before the last update; --with-data puts the data back too
  Mend or remove
@@ -1133,7 +1155,7 @@ main() {
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
     signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; aitools) cmd_aitools aitools "$@" ;; mcp) cmd_aitools mcp "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
-    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
+    update) cmd_update "$@" ;; channel) cmd_channel "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
     *) warn "There is no command \"$c\". $ME help lists them all."; exit 2 ;;

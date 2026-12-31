@@ -19,7 +19,9 @@ foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OW
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.11.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.12' } else { '' }; "{`"version`": `"2026.0.11.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"auto_at`": `"02:00`", `"clock`": `"20:41 (UTC+08:00)`", `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"startup`": `"signin`", `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.11.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.12' } else { '' }; $v = if ($mode -eq 'otherversion') { '2026.0.12.ALPHA' } else { '2026.0.11.ALPHA' }; $r = if ($mode -eq 'ahead') { '2026.0.10.ALPHA' } else { '' }; "{`"version`": `"$v`", `"channel`": `"release`", `"release`": `"$r`", `"path`": true, `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"auto_at`": `"02:00`", `"clock`": `"20:41 (UTC+08:00)`", `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"startup`": `"signin`", `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'update' { if ($args -contains '--download') { '100 of 440 MB'; '440 of 440 MB'; "FILE $PSScriptRoot\updates\LARIS-Enterprise-2026.0.12.exe" } elseif ($mode -eq 'updatefails') { '== 1/4 Checking the signature'; '== 4/4 Starting version 2026.0.12'; 'ERROR: The new version did not start. LARIS runs version 2026.0.11.ALPHA as before.'; exit 1 } }
+  'channel' { if ($args -contains '--now') { 'Your data was copied and compared. That version has no place for these, so they stay in the backup only: tenants.sample: 1 values' } }
   'licence' { if ($args -notcontains '--owner' -and $args -notcontains '-Owner') { 'ERROR: this key was issued to siti@example.com, and no owner here has that address. The owners here: Ali.'; exit 1 }; 'SAMPLE Kedai Ali now uses the Enterprise licence of siti@example.com.' }
   'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.11.ALPHA. Version 2026.0.12 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.11.ALPHA') }
@@ -61,6 +63,8 @@ $script:Said = @()
 function Ask-YesNo([string]$t) { $script:Said += $t; $true }  # no message boxes in a test
 function Open-Site([string]$url) { $script:Opened = $url }
 function Open-Laris([string]$url) { $script:Opened = $url }
+function Restart-Window([string]$say = '', [string]$more = '') { $script:Relaunched += , @($say, $more); $env:LARIS_OPENED = 1 + [int]$env:LARIS_OPENED; Set-Compact $false; Show-Panel }  # no second window in a test
+$script:Relaunched = @()
 $bad = 0
 function Check([string]$what, [bool]$good) { if ($good) { "ok    $what" } else { $script:bad++; "WRONG $what" } }
 function Wait-Idle { $end = (Get-Date).AddSeconds(30); while ($Job) { if ((Get-Date) -gt $end) { throw "stuck in: $($Job.Title)" }; $f = New-Object Windows.Threading.DispatcherFrame; [void]$Window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action] { $f.Continue = $false }.GetNewClosure()); [Windows.Threading.Dispatcher]::PushFrame($f); Start-Sleep -Milliseconds 30 } }
@@ -175,6 +179,7 @@ try {
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh
     Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update the LARIS of SAMPLE Kedai Ali from 2026.0.11.ALPHA to 2026.0.11.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'and LARIS Enterprise opens again in the new version' ($Relaunched.Count -eq 1 -and $Relaunched[0][0] -like 'LARIS Enterprise is now 2026.0.11.BETA.*' -and (Shown $Ui.RailPanel))
     '' | Set-Content "$tmp\mode.txt"
     'installed' | Set-Content "$tmp\mode.txt"; Go 'Owner'; Press $Ui.BtnOwnerSignin; Shot 'owner-signin'
     Check 'signing in later: the owner here gets the address of that licence' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and ((Calls)[-2].args -join ' ') -like "licence *wner Ali O'Neil*")
@@ -189,7 +194,7 @@ try {
     Check 'a key for another address asks, then gives the owner that address' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and $c.LARIS_VALUE -ceq 'LARIS1.abc.def' -and ($c.args -join ' ') -like "licence *wner Ali O'Neil*" -and ($c.args -join ' ') -notlike '*LARIS1*' -and -not $Ui.InLicence.Text)
     Go 'Health'; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
-    Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Other settings, MAILTRAP_API_TOKEN')
+    Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Settings by name, MAILTRAP_API_TOKEN')
     Go 'Usage'; Wait-Idle; Shot 'usage-full'; $u = (Texts $Ui.UsageBox) -join '|'
     Check 'Usage shows the disk, the database and every backup place' ($u -like '*On this computer: 1.2 GB*Database|*free on this disk*In the database: 18*240 records*nothing yet|Customer messages*Shop USB|No copy yet. Next one 28 Dec, 03:00.|The last try failed*SAMPLE bucket: 390 MB of 1.0 GB, 31 copies*' -and $Ui.DiskBar.Children.Count -eq 4 -and $Ui.DataBar.Children.Count -eq 3)
     Press $Ui.BtnUsagePlaces
@@ -355,7 +360,21 @@ try {
         'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnNetCheck; Shot 'update-online'
         Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.12 is out*')
         Press $Ui.BtnNetInstall
-        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.12?*' -and ((Last 'update').args -join ' ') -eq 'update')
+        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.12?*' -and ((Last 'update').args -join ' ') -like 'update *LARIS-Enterprise-2026.0.12.exe')
+        Check 'it downloads first, then the updater installs and opens LARIS again' (@(Calls | Where-Object { ($_.args -join ' ') -eq 'update --download' }).Count -eq 1 -and $Relaunched[-1][0] -like 'LARIS Enterprise is now 2026.0.12.*')
+        'updatefails' | Set-Content "$tmp\mode.txt"; Start-Updater '2026.0.12' @('update', 'x.exe') @('Checking the signature', 'Unpacking version 2026.0.12', 'Backing up', 'Starting version 2026.0.12'); Wait-Idle; Shot 'updater-failed'
+        Check 'an update that fails says why, and leads back' (-not (Shown $Ui.RailPanel) -and (Shown $Ui.WorkError) -and $Ui.WorkError.Text -like '*did not start*' -and (Shown $Ui.BtnWorkBack))
+        'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnWorkBack
+        Check 'back in the full window' ((Shown $Ui.RailPanel) -and $Window.Title -like 'LARIS Enterprise*')
+        $was = $Relaunched.Count; 'otherversion' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnRefresh
+        Check 'a version that changed meanwhile opens the window again, but not for ever' ($Relaunched.Count -gt $was -and $Relaunched.Count -le $was + 3 -and $Relaunched[-1][0] -like 'LARIS is now 2026.0.12.ALPHA*')
+        'ahead' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnRefresh; Go 'Settings'; $Ui.CardChannel.IsExpanded = $true; $Window.UpdateLayout(); $Ui.CardOther.BringIntoView(); Shot 'channel'
+        Check 'a server that is ahead of the release can stay or go back' ((Shown $Ui.BackBox) -and $Ui.BackText.Text -like '*newest release is 2026.0.10.ALPHA*' -and $Ui.RbRelease.IsChecked)
+        Press $Ui.BtnBackNow
+        Check 'going back asks, copies the data and says what stays behind' ($Said[-1] -like 'Go back to the release 2026.0.10.ALPHA now?*' -and ((Last 'channel').args -join ' ') -eq 'channel release --now' -and $Relaunched[-1][1] -like 'Your data was copied*')
+        Go 'Settings'; $Ui.RbNightly.IsChecked = $true; Press $Ui.BtnChannel
+        Check 'Nightly asks first' ($Said[-1] -like 'Get new versions first?*' -and ((Last 'channel').args -join ' ') -eq 'channel nightly')
+        'online' | Set-Content "$tmp\mode.txt"; Go 'Updates'
         $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
         Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto 02:00')
         $Ui.InAutoAt.Text = '29:00'; $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
@@ -371,6 +390,18 @@ try {
     Press $Ui.BtnDevicesOff
     Check 'letting any device in asks first' (((Last 'devices').args -join ' ') -like 'devices off*' -and $Said[-1] -like 'Let any device sign in again?*')
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
+    if (-not $TestDocker) {
+        $was = [IO.File]::ReadAllText("$tmp\ai_control.json"); [IO.File]::WriteAllText("$tmp\ai_control.json", ($was -replace '"on": ?true', '"on": false'))
+        Go 'Control'; Press $Ui.BtnRefresh; Wait-Idle; Go 'Home'; Wait-Idle; Go 'Control'; Wait-Idle; Shot 'control-off'
+        Check 'AI control that is off says so' (Shown $Ui.ControlOffBox)
+        Press $Ui.BtnControlOn
+        Check 'and one button turns it on' (((Calls | Where-Object { $_.args[0] -eq 'aitools' -and $_.args[1] -notlike '-*json' } | Select-Object -Last 1).args -join ' ') -eq 'aitools on')
+        [IO.File]::WriteAllText("$tmp\ai_control.json", $was); Go 'Home'; Wait-Idle; Go 'Control'; Wait-Idle
+        Check 'the notice goes away' (-not (Shown $Ui.ControlOffBox))
+    }
+    Go 'Home'; Wait-Idle; Go 'Usage'; Shot 'spinner'
+    Check 'a circle turns while it measures, and stops when it is done' ((Shown $Ui.UsageTextSpin) -and $Ui.UsageText.Text -like 'Measuring*...')
+    Wait-Idle; Check 'nothing turns when nothing goes on' (-not @($Ui.Keys | Where-Object { $_ -like '*Spin' -and (Shown $Ui[$_]) }).Count)
     # the console
     Go 'Console'
     Check 'the console has what the buttons did' ($Ui.ConsoleBox.Text -like "*  $Tool backup*" -and $Ui.ConsoleBox.Text -like '*an old line*')

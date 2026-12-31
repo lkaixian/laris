@@ -65,19 +65,26 @@ def android_url(m: dict) -> str:
     return f"/download/android/{m['name']}?v={m['sha256'][:12]}"
 
 
-def enterprise() -> dict | None:
-    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
+def enterprise(list_: str = "latest.json") -> dict | None:
+    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app.
+    nightly.json, the same for the nightly channel: a version goes there first, and into latest.json, with the same files, once it has held up."""
     try:
-        m = json.loads((DIR / "enterprise" / "latest.json").read_text())
+        m = json.loads((DIR / "enterprise" / list_).read_text())
         files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith((".exe", ".run")) and (DIR / "enterprise" / f["name"]).is_file()]
         return {"version": m["version"], "files": files} if files else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def enterprise_latest() -> dict:
+def _rank(v: str) -> list[int]:  # as newer() in enterprise/win.py
+    n = [int(x) for x in v.split(".") if x.isdigit()]
+    return n + [0] * (3 - len(n)) + [{"ALPHA": 0, "BETA": 1, "RC": 2}.get(v.rsplit(".", 1)[-1], 3)]
+
+
+def enterprise_latest(nightly: bool = False) -> dict:
     """For `laris update` on a customer's server: the same, with each file's signature (<file>.sig, from scripts/release.py sign) when it is there."""
-    m = enterprise() or {"version": None, "files": []}
+    all_ = [m for m in (enterprise(), enterprise("nightly.json") if nightly else None) if m]
+    m = max(all_, key=lambda x: _rank(x["version"])) if all_ else {"version": None, "files": []}  # nightly is never behind the release
 
     def signed(f):
         try:

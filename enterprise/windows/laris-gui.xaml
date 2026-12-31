@@ -73,6 +73,52 @@
     <Style x:Key="P" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,14"/><Setter Property="LineHeight" Value="21"/></Style>
     <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
     <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+    <Style x:Key="Spin" TargetType="Control">
+      <Setter Property="Focusable" Value="False"/><Setter Property="Visibility" Value="Collapsed"/><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Margin" Value="0,3,10,0"/>
+      <Setter Property="VerticalAlignment" Value="Top"/><Setter Property="DockPanel.Dock" Value="Left"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
+        <Grid x:Name="g" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><RotateTransform/></Grid.RenderTransform>
+          <Ellipse Stroke="#C9D5CF" StrokeThickness="2.5"/><Path Data="M 8,1.25 A 6.75,6.75 0 0 1 14.75,8" Stroke="{StaticResource Green}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <!-- it stands still when Windows is told to show no animations, and while nobody can see it -->
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions><Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/><Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource Self}}" Value="True"/></MultiDataTrigger.Conditions>
+            <MultiDataTrigger.EnterActions><BeginStoryboard x:Name="turn"><Storyboard><DoubleAnimation Storyboard.TargetName="g" Storyboard.TargetProperty="RenderTransform.Angle" From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/></Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+            <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="turn"/></MultiDataTrigger.ExitActions>
+          </MultiDataTrigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Glyph" TargetType="TextBlock"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="16"/><Setter Property="Foreground" Value="{StaticResource Green}"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style x:Key="CardTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="CardNow" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,1,0,0"/></Style>
+    <Style x:Key="Group" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="2,16,0,8"/></Style>
+    <!-- a part of the settings: closed it says how things are now, open it holds the controls. Tag: its picture, a letter of Segoe MDL2 Assets -->
+    <Style x:Key="Card" TargetType="Expander">
+      <Setter Property="Margin" Value="0,0,0,8"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+        <Border x:Name="b" Background="#FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+          <StackPanel>
+            <ToggleButton x:Name="h" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}" FocusVisualStyle="{StaticResource Focus}" HorizontalContentAlignment="Stretch">
+              <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="hb" Background="Transparent" CornerRadius="7" Padding="14,12"><ContentPresenter/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hb" Property="Background" Value="#F1F6F3"/></Trigger></ControlTemplate.Triggers>
+              </ControlTemplate></ToggleButton.Template>
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="8" Background="#E3EEE9" Margin="0,0,14,0" VerticalAlignment="Center"><TextBlock Style="{StaticResource Glyph}" Text="{TemplateBinding Tag}"/></Border>
+                <TextBlock x:Name="arrow" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Foreground="{StaticResource Muted}" FontSize="12" Text="&#xE70D;" Margin="12,0,2,0"/>
+                <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+              </DockPanel>
+            </ToggleButton>
+            <Border x:Name="c" Visibility="Collapsed" BorderBrush="#E3EAE6" BorderThickness="0,1,0,0" Margin="14,0" Padding="0,16,0,10"><ContentPresenter/></Border>
+          </StackPanel>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsExpanded" Value="True"><Setter TargetName="c" Property="Visibility" Value="Visible"/><Setter TargetName="arrow" Property="Text" Value="&#xE70E;"/><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Edge}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="Nav" TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,4"/><Setter Property="Margin" Value="0,0,0,1"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
@@ -88,9 +134,9 @@
   </Window.Resources>
 
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-    <DockPanel Background="{StaticResource Green}">
+    <DockPanel x:Name="RailPanel" Width="210" Background="{StaticResource Green}">
       <StackPanel DockPanel.Dock="Top" Margin="24,26,16,24">
         <TextBlock Text="LARIS" Foreground="#FFFFFF" FontSize="26" FontWeight="Bold"/>
         <TextBlock Text="Enterprise" Foreground="#FFFFFF" FontSize="15"/>
@@ -205,6 +251,7 @@
             <TextBlock x:Name="WorkText" Style="{StaticResource P}" Text="Keep this window open. This takes a few minutes."/>
             <StackPanel x:Name="WorkSteps" Margin="0,4,0,10"/>
             <TextBlock x:Name="WorkError" Style="{StaticResource Err}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <Button x:Name="BtnWorkBack" Content="_Back to LARIS Enterprise" Visibility="Collapsed"/>
           </StackPanel>
 
           <StackPanel x:Name="PageDone" Visibility="Collapsed">
@@ -224,7 +271,7 @@
           </StackPanel>
 
           <StackPanel x:Name="PageHome" Visibility="Collapsed">
-            <TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Looking at LARIS..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="HomeTitleSpin" Style="{StaticResource Spin}" Width="22" Height="22" Margin="0,7,12,0"/><TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Looking at LARIS..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <TextBlock x:Name="HomeText" Style="{StaticResource P}"/>
             <WrapPanel Margin="0,6,0,0">
               <Button x:Name="BtnOpen" Style="{StaticResource Main}" Content="_Open LARIS"/>
@@ -233,7 +280,7 @@
               <Button x:Name="BtnStop" Content="S_top"/>
               <Button x:Name="BtnRefresh" Content="Re_fresh"/>
             </WrapPanel>
-            <TextBlock x:Name="FactsText" Style="{StaticResource P}" Foreground="{StaticResource Muted}" Margin="0,12,0,0" Text="Looking at the licence, the disk and the backups..."/>
+            <DockPanel><Control x:Name="FactsTextSpin" Style="{StaticResource Spin}" Margin="0,14,10,0"/><TextBlock x:Name="FactsText" Style="{StaticResource P}" Foreground="{StaticResource Muted}" Margin="0,12,0,0" Text="Looking at the licence, the disk and the backups..."/></DockPanel>
             <Border x:Name="FactsBox" Background="{StaticResource Soft}" Padding="18,8" CornerRadius="4" Margin="0,14,0,8" Visibility="Collapsed"><StackPanel x:Name="FactList"/></Border>
             <StackPanel x:Name="TroubleBox" Visibility="Collapsed">
               <TextBlock Style="{StaticResource H2}" Text="Last lines that need a look"/>
@@ -300,7 +347,7 @@
 
           <StackPanel x:Name="PageUsage" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Usage and limits"/>
-            <TextBlock x:Name="UsageText" Style="{StaticResource P}" Text="Measuring what LARIS uses..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="UsageTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="UsageText" Style="{StaticResource P}" Text="Measuring what LARIS uses..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <StackPanel x:Name="UsageBox" Visibility="Collapsed">
               <TextBlock x:Name="DiskTitle" Style="{StaticResource H2}"/>
               <Grid x:Name="DiskBar" Height="26" Margin="0,2,0,8"/>
@@ -338,7 +385,7 @@
             <TextBlock Style="{StaticResource H1}" Text="AI services"/>
             <TextBlock Style="{StaticResource P}" Text="AI reads messages, photos and voice notes for LARIS. It asks the first service in this list; the next one is asked when one fails or has reached your limit. Phone numbers, emails and ID numbers in messages are hidden before anything is sent. Photos and voice notes go as they are, so AI on your own computer is the most private."/>
             <ListBox x:Name="AiList" AutomationProperties.Name="AI services" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"/>
-            <TextBlock x:Name="AiEmpty" Style="{StaticResource P}" Text="Looking at your AI services..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="AiEmptySpin" Style="{StaticResource Spin}"/><TextBlock x:Name="AiEmpty" Style="{StaticResource P}" Text="Looking at your AI services..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <WrapPanel><Button x:Name="BtnAiAdd" Style="{StaticResource Main}" Content="A_dd a service"/><Button x:Name="BtnAiCloud" Content="Ask _LARIS Cloud first"/><Button x:Name="BtnAiTestAll" Content="_Test them all"/></WrapPanel>
             <TextBlock x:Name="AiCloudText" Style="{StaticResource Hint}" Margin="0,-2,0,14" Text="LARIS Cloud counts against your plan's monthly numbers, and your licence key opens it."/>
             <WrapPanel x:Name="AiButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected service"><Button x:Name="BtnAiChange" Content="C_hange"/><Button x:Name="BtnAiUp" Content="Move _up"/><Button x:Name="BtnAiTest" Content="T_est it"/><Button x:Name="BtnAiOff" Content="Pau_se"/><Button x:Name="BtnAiRemove" Content="_Remove"/></WrapPanel>
@@ -377,18 +424,24 @@
             <TextBlock Style="{StaticResource P}" Text="An AI tool on this computer, such as Claude Code, can look after this server for you: read the health check, make a backup, install an update. You decide what each one may do, and what it has to ask first."/>
             <CheckBox x:Name="CkControl" Content="_Let the AI tools below work with this server"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,-4,0,14" Text="Untick it and all of them stop at once. No port is opened: only a program on this computer can use it, with its own key."/>
+            <Border x:Name="ControlOffBox" Background="#FFF6E0" BorderBrush="#E0B04A" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,14" Visibility="Collapsed"><StackPanel>
+              <TextBlock Text="AI control is off" FontWeight="SemiBold"/>
+              <TextBlock TextWrapping="Wrap" Margin="0,2,0,10" Text="The AI tools below can connect, but they find nothing they may do. Turn it on when you are ready."/>
+              <Button x:Name="BtnControlOn" Style="{StaticResource Main}" Content="Turn AI control _on" Margin="0"/>
+            </StackPanel></Border>
             <StackPanel x:Name="WaitBox" Visibility="Collapsed">
               <TextBlock Style="{StaticResource H2}" Text="Waiting for your answer"/>
               <StackPanel x:Name="WaitList" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="AI tools"/>
             <ListBox x:Name="ControlList" AutomationProperties.Name="AI tools" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"/>
-            <TextBlock x:Name="ControlEmpty" Style="{StaticResource P}" Text="Looking at your AI tools..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="ControlEmptySpin" Style="{StaticResource Spin}"/><TextBlock x:Name="ControlEmpty" Style="{StaticResource P}" Text="Looking at your AI tools..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <WrapPanel><Button x:Name="BtnControlAdd" Style="{StaticResource Main}" Content="A_dd an AI tool"/></WrapPanel>
             <WrapPanel x:Name="ControlButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected AI tool"><Button x:Name="BtnControlChange" Content="C_hange what it may do"/><Button x:Name="BtnControlPause" Content="Pau_se"/><Button x:Name="BtnControlKey" Content="Make a new _key"/><Button x:Name="BtnControlRemove" Content="_Remove"/></WrapPanel>
             <StackPanel x:Name="ControlKeyBox" Visibility="Collapsed">
               <TextBlock Style="{StaticResource H2}" Text="Paste this into the AI tool"/>
-              <TextBlock Style="{StaticResource P}" Text="It holds the key, which is shown only now. Whoever has it can do what you allow this AI tool."/>
+              <TextBlock Style="{StaticResource P}" Text="It holds the key, which is shown only now. Whoever has it can do what you allow this AI tool. Run it in a normal command window, never in a chat."/>
+              <TextBlock x:Name="ControlKeyOff" Style="{StaticResource Err}" Foreground="#7A4B00" Visibility="Collapsed" Text="AI control is still off: turn it on above, or the AI tool finds nothing it may do."/>
               <TextBox x:Name="ControlKey" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12.5" AutomationProperties.Name="Lines for the AI tool"/>
               <WrapPanel><Button x:Name="BtnControlCopy" Style="{StaticResource Main}" Content="Copy the line for Claude Code"/><Button x:Name="BtnControlKeyDone" Content="I have pasted it"/></WrapPanel>
             </StackPanel>
@@ -424,7 +477,7 @@
             <TextBlock Style="{StaticResource P}" Text="Customers write to your own bot or your own number, and LARIS answers from it. Every business connects its own. Tokens are kept encrypted on this computer and are never shown again."/>
             <StackPanel x:Name="ChatShopBox" Visibility="Collapsed"><Label Target="{Binding ElementName=ChatShop}" Content="For which _business"/><ComboBox x:Name="ChatShop" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/></StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="Telegram"/>
-            <TextBlock x:Name="TgText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="TgTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="TgText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <StackPanel x:Name="TgForm" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Hint}" Text="In Telegram, open @BotFather, send /newbot and choose a name. It gives you a token: paste it here. This works without a web address and without opening a port."/>
               <Label Target="{Binding ElementName=InTgToken}" Content="Bot _token"/><PasswordBox x:Name="InTgToken"/>
@@ -432,7 +485,7 @@
             </StackPanel>
             <WrapPanel x:Name="TgButtons" Visibility="Collapsed"><Button x:Name="BtnTgOpen" Content="_Open the bot"/><Button x:Name="BtnTgOff" Style="{StaticResource Danger}" Content="_Disconnect the bot"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="WhatsApp Business"/>
-            <TextBlock x:Name="WaText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel><Control x:Name="WaTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="WaText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <StackPanel x:Name="WaForm" Visibility="Collapsed">
               <TextBlock Style="{StaticResource Hint}" Text="At Meta, make an app for your business and add WhatsApp to it. Its WhatsApp page has the phone number ID. Make a permanent access token (a system user token): the one Meta shows first stops after a day."/>
               <Label Target="{Binding ElementName=InWaNumber}" Content="Phone _number ID, digits only"/><TextBox x:Name="InWaNumber" MaxLength="32"/>
@@ -452,7 +505,7 @@
             <TextBlock Style="{StaticResource H1}" Text="Backups"/>
             <TextBlock Style="{StaticResource P}" Text="Everything in LARIS is copied to the places below, in this order. Copies outside this computer are encrypted first."/>
             <ListBox x:Name="PlaceList" AutomationProperties.Name="Backup places" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-            <TextBlock x:Name="PlaceEmpty" Style="{StaticResource P}" Text="Looking at your backup places..."/>
+            <DockPanel><Control x:Name="PlaceEmptySpin" Style="{StaticResource Spin}"/><TextBlock x:Name="PlaceEmpty" Style="{StaticResource P}" Text="Looking at your backup places..."/></DockPanel>
             <WrapPanel><Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now, to all"/><Button x:Name="BtnPlaceAdd" Content="A_dd a place"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
             <WrapPanel x:Name="PlaceButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected place"><Button x:Name="BtnPlaceChange" Content="C_hange"/><Button x:Name="BtnPlaceUp" Content="Move _up"/><Button x:Name="BtnPlaceRun" Content="Copy to it no_w"/><Button x:Name="BtnPlaceTest" Content="_Test its newest copy"/><Button x:Name="BtnPlaceGet" Content="_Fetch its newest copy"/><Button x:Name="BtnPlaceOff" Content="Pau_se"/><Button x:Name="BtnPlaceRemove" Style="{StaticResource Danger}" Content="_Remove..."/></WrapPanel>
             <StackPanel x:Name="PlaceForm" Visibility="Collapsed">
@@ -497,47 +550,98 @@
 
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Settings"/>
-            <TextBlock Style="{StaticResource H2}" Text="Starting by itself"/>
-            <StackPanel x:Name="StartBox">
-              <RadioButton x:Name="RbStartBoot" GroupName="start" Content="With the _computer, before anybody signs in"/>
-              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="Best for a computer that serves the whole shop. LARIS also keeps running when you sign out. Windows asks an administrator once."/>
-              <RadioButton x:Name="RbStartSignin" GroupName="start" Content="When I s_ign in to Windows"/>
-              <RadioButton x:Name="RbStartOff" GroupName="start" Content="Not by itself"/>
-              <Button x:Name="BtnStartup" Content="Sa_ve"/>
-            </StackPanel>
-            <TextBlock x:Name="StartText" Style="{StaticResource Hint}" Text="If LARIS stops or hangs, it is started again within minutes. Overview shows when that happened. Stop on the Overview page keeps it off."/>
-            <TextBlock Style="{StaticResource H2}" Text="Web address"/>
-            <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>
-            <Button x:Name="BtnDomain" Content="_Change address"/>
-            <TextBlock Style="{StaticResource H2}" Text="Reach it from anywhere"/>
-            <TextBlock Style="{StaticResource P}" x:Name="AnywhereText" Text="Get an address of ours that leads to this computer. No domain, no router settings. LARIS and its data stay here, and it works while this computer is on."/>
-            <StackPanel x:Name="AnywhereForm">
-              <Label Target="{Binding ElementName=InAnywhere}" Content="Name for the address, for e_xample kedai-ali"/><TextBox x:Name="InAnywhere" MaxLength="40"/>
-              <TextBlock Style="{StaticResource Hint}" Text="Activate your licence key in LARIS first. People come in through Cloudflare, not through our servers. Everyone who knows the address sees your sign-in page, so use strong passwords."/>
-            </StackPanel>
-            <WrapPanel><Button x:Name="BtnAnywhere" Content="_Turn on"/><Button x:Name="BtnAnywhereOff" Content="Turn o_ff" Visibility="Collapsed"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Your own home page"/>
-            <TextBlock Style="{StaticResource P}" x:Name="SiteText"/>
-            <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
-            <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Forgotten password"/>
-            <Label Target="{Binding ElementName=InResetUser}" Content="_Person's name, exactly as in LARIS"/><TextBox x:Name="InResetUser"/>
-            <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
-            <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
-            <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Approved devices"/>
-            <TextBlock Style="{StaticResource P}" Text="LARIS can let only devices you approved sign in: switch it on in LARIS, Settings, Advanced. When none of your approved devices is left, approve one here."/>
-            <Label Target="{Binding ElementName=InDevice}" Content="Co_de of the device, from the list"/><TextBox x:Name="InDevice" MaxLength="36"/>
-            <WrapPanel><Button x:Name="BtnDevices" Content="Show de_vices"/><Button x:Name="BtnDeviceYes" Content="App_rove it"/><Button x:Name="BtnDevicesOff" Content="Let any device sign in"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="The laris command"/>
-            <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>
-            <TextBlock Style="{StaticResource H2}" Text="Other settings"/>
-            <TextBlock Style="{StaticResource P}" Text="Email and the rest, by name. The guide lists them. Secrets are never shown."/>
-            <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
-            <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
-            <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>
+            <TextBlock Style="{StaticResource P}" Margin="0,0,0,0" Foreground="{StaticResource Muted}" Text="Each line says how it is now. Press one to change it."/>
+            <TextBlock Style="{StaticResource Group}" Text="This server"/>
+            <Expander x:Name="CardStart" Style="{StaticResource Card}" Tag="&#xE7E8;" AutomationProperties.Name="Starting by itself">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Starting by itself"/><TextBlock x:Name="NowStart" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <StackPanel x:Name="StartBox">
+                <RadioButton x:Name="RbStartBoot" GroupName="start" Content="With the _computer, before anybody signs in"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="Best for a computer that serves the whole shop. LARIS also keeps running when you sign out. Windows asks an administrator once."/>
+                <RadioButton x:Name="RbStartSignin" GroupName="start" Content="When I s_ign in to Windows"/>
+                <RadioButton x:Name="RbStartOff" GroupName="start" Content="Not by itself"/>
+                <Button x:Name="BtnStartup" Content="Sa_ve"/>
+              </StackPanel>
+              <TextBlock x:Name="StartText" Style="{StaticResource Hint}" Text="If LARIS stops or hangs, it is started again within minutes. Overview shows when that happened. Stop on the Overview page keeps it off."/>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardDomain" Style="{StaticResource Card}" Tag="&#xE774;" AutomationProperties.Name="Web address">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Web address"/><TextBlock x:Name="NowDomain" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>
+              <Button x:Name="BtnDomain" Content="_Change address"/>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardAnywhere" Style="{StaticResource Card}" Tag="&#xE753;" AutomationProperties.Name="Reach it from anywhere">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Reach it from anywhere"/><TextBlock x:Name="NowAnywhere" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <TextBlock Style="{StaticResource P}" x:Name="AnywhereText" Text="Get an address of ours that leads to this computer. No domain, no router settings. LARIS and its data stay here, and it works while this computer is on."/>
+              <StackPanel x:Name="AnywhereForm">
+                <Label Target="{Binding ElementName=InAnywhere}" Content="Name for the address, for e_xample kedai-ali"/><TextBox x:Name="InAnywhere" MaxLength="40"/>
+                <TextBlock Style="{StaticResource Hint}" Text="Activate your licence key in LARIS first. People come in through Cloudflare, not through our servers. Everyone who knows the address sees your sign-in page, so use strong passwords."/>
+              </StackPanel>
+              <WrapPanel><Button x:Name="BtnAnywhere" Content="_Turn on"/><Button x:Name="BtnAnywhereOff" Content="Turn o_ff" Visibility="Collapsed"/></WrapPanel>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardSite" Style="{StaticResource Card}" Tag="&#xE80F;" AutomationProperties.Name="Your own home page">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Your own home page"/><TextBlock x:Name="NowSite" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <TextBlock Style="{StaticResource P}" x:Name="SiteText"/>
+              <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
+              <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
+              </StackPanel>
+            </Expander>
+            <TextBlock Style="{StaticResource Group}" Text="People"/>
+            <Expander x:Name="CardReset" Style="{StaticResource Card}" Tag="&#xE8D7;" AutomationProperties.Name="Forgotten password">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Forgotten password"/><TextBlock x:Name="NowReset" Style="{StaticResource CardNow}" Text="Give somebody a new one"/></StackPanel></Expander.Header>
+              <StackPanel>
+              <Label Target="{Binding ElementName=InResetUser}" Content="_Person's name, exactly as in LARIS"/><TextBox x:Name="InResetUser"/>
+              <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
+              <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
+              <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardDevices" Style="{StaticResource Card}" Tag="&#xE8EA;" AutomationProperties.Name="Approved devices">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Approved devices"/><TextBlock x:Name="NowDevices" Style="{StaticResource CardNow}" Text="Let a device in, or let any device in"/></StackPanel></Expander.Header>
+              <StackPanel>
+              <TextBlock Style="{StaticResource P}" Text="LARIS can let only devices you approved sign in: switch it on in LARIS, Settings, Advanced. When none of your approved devices is left, approve one here."/>
+              <Label Target="{Binding ElementName=InDevice}" Content="Co_de of the device, from the list"/><TextBox x:Name="InDevice" MaxLength="36"/>
+              <WrapPanel><Button x:Name="BtnDevices" Content="Show de_vices"/><Button x:Name="BtnDeviceYes" Content="App_rove it"/><Button x:Name="BtnDevicesOff" Content="Let any device sign in"/></WrapPanel>
+              </StackPanel>
+            </Expander>
+            <TextBlock Style="{StaticResource Group}" Text="Advanced settings"/>
+            <Expander x:Name="CardChannel" Style="{StaticResource Card}" Tag="&#xE895;" AutomationProperties.Name="Update channel">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Update channel"/><TextBlock x:Name="NowChannel" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <RadioButton x:Name="RbRelease" GroupName="channel" IsChecked="True" Content="_Release"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="Versions that were out on Nightly first and held up. Best for a server your shop depends on."/>
+              <RadioButton x:Name="RbNightly" GroupName="channel" Content="_Nightly"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="New versions as soon as we have them. You see everything first, faults included. Best for a second computer."/>
+              <Button x:Name="BtnChannel" Content="Chan_ge channel"/>
+              <StackPanel x:Name="BackBox" Visibility="Collapsed">
+                <TextBlock x:Name="BackText" Style="{StaticResource P}" Margin="0,8,0,10"/>
+                <Button x:Name="BtnBackNow" Content="Go back to the release no_w..."/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,-2,0,8" Text="LARIS makes a new database in the form the release knows, copies everything it has a place for, compares both and tells you what stays behind. If anything does not fit, nothing is changed. The full database of today is kept as a backup."/>
+              </StackPanel>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardPath" Style="{StaticResource Card}" Tag="&#xE756;" AutomationProperties.Name="The laris command">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="The laris command"/><TextBlock x:Name="NowPath" Style="{StaticResource CardNow}" Text="Looking..."/></StackPanel></Expander.Header>
+              <StackPanel>
+              <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>
+              </StackPanel>
+            </Expander>
+            <Expander x:Name="CardOther" Style="{StaticResource Card}" Tag="&#xE713;" AutomationProperties.Name="Settings by name">
+              <Expander.Header><StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Settings by name"/><TextBlock x:Name="NowOther" Style="{StaticResource CardNow}" Text="Email and the rest"/></StackPanel></Expander.Header>
+              <StackPanel>
+              <TextBlock Style="{StaticResource P}" Text="Email and the rest, by name. The guide lists them. Secrets are never shown."/>
+              <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
+              <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
+              <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>
+              </StackPanel>
+            </Expander>
           </StackPanel>
 
           <StackPanel x:Name="PageConsole" Visibility="Collapsed">
@@ -597,6 +701,7 @@
         <StackPanel>
           <DockPanel>
             <Button x:Name="BtnDetails" DockPanel.Dock="Right" Content="Show _details" Margin="12,0,0,0" Padding="12,5" MinHeight="30"/>
+            <Control x:Name="JobTextSpin" Style="{StaticResource Spin}" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <TextBlock x:Name="JobText" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
           <TextBlock x:Name="JobLine" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" Visibility="Collapsed"/>

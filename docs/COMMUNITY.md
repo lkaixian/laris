@@ -13,7 +13,7 @@ How the program could look on Windows: `Community-Preview.cmd` (also with `-Plan
 - Help with LARIS itself follows the plan (Pro first). Help with the computer, Windows, Docker and network comes from the community; with Enterprise, from our team.
 - Free is smaller: one page in an uploaded shop website (built, `site_pages` in `src/license.py`) and one encrypted backup copy online.
 - A Community shop takes one of the 16/16/4/4 places: it starts with a LARIS Cloud account, and the account holds the place. One account is one place, also when it moves to its own computer or back. `src/slots.py` already counts this way.
-- Blue.
+- Blue. The look of the Windows program in the preview is approved (2026-12-31), with the full menu as in Enterprise.
 
 ## To build, in this order
 

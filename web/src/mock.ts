@@ -248,6 +248,10 @@ const cal = { on: false, made_at: null as string | null, read_at: null as string
 const rev = { enabled: false, url: null as string | null, sent: 3, missed: 1, last_at: '2026-12-20T03:00:00Z' }
 const papers = [['quote', 'QT', 58], ['proforma', 'PF', 12], ['delivery_order', 'DO', 31], ['invoice', 'INV', 40], ['receipt', 'RC', 39], ['credit_note', 'CN', 2], ['cpo', 'CPO', 1], ['so', 'SO', 1], ['spo', 'SPO', 9], ['grn', 'GRN', 8]]
   .map(([kind, std, next]) => ({ kind: String(kind), std, format: `${std}-{YYYY}-{0000}`, restart: 'year', next_number: Number(next), own: false }))
+const sampleBot = (n: number) => ({ bot_id: 100 + n, username: `acme_shop_laris${n}_bot`, name: `Acme Shop ${['', '', 'Klang', 'Johor Bahru'][n] ?? n}`, webhook_ok: n === 3 ? false : true, last_error: n === 3 ? 'Telegram refused the token. Connect the bot again.' : null, welcome: n === 2 ? 'Welcome to Acme Shop Klang.' : null, help: null as string | null, language: null as string | null })
+const extraBots = Array.from({ length: Math.max(0, Number(Q.get('bots') ?? 1) - 1) }, (_, i) => sampleBot(i + 2))
+const moreBots = () => ({ most: Q.get('bots') || Q.get('here') ? 10 : 1, more: extraBots.map(x => ({ ...x })) })
+let hereAsked = 0
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
@@ -677,7 +681,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockCustomers(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockRevenue(method, p, q, { owner, perm }, body); if (r !== undefined) return r }
   { const r = mockTrack(method, p, q, { owner, me: owner ? 'sample-owner' : 'sample-staff', perm, people: members.filter(x => x.active).map(x => x.id), doc: id => docs[id]?.doc }, body); if (r !== undefined) return r }
-  // Telegram. Switches: ?tg=1 connected, ?tg=none (or no switch) shows one-tap create and flips to connected after about 3 polls, ?tg=link_first, ?tg=unavailable, ?tg=attention, ?tg=env, ?tg=checking, ?helper=off. Token "bad", "inuse", "down", "nourl", "nokey" give each error.
+  // Telegram. Switches: ?tg=1 connected, ?tg=none (or no switch) shows one-tap create and flips to connected after about 3 polls, ?tg=link_first, ?tg=unavailable, ?tg=attention, ?tg=env, ?tg=checking, ?helper=off, ?bots=3 (an Enterprise account with 3 bots), ?here=1 (an own server). Token "bad", "inuse", "down", "nourl", "nokey" give each error.
   if (p === '/settings/telegram') {
     need()
     const src = Q.get('tg') === 'env' ? 'environment' : 'dashboard'
@@ -686,9 +690,20 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
       : { connected: false, username: null, name: null, webhook_ok: null, last_error: null, source: null, server_bot: Q.get('tg') === 'env' }
     const t = Q.get('tg')
     Object.assign(bot, { create_link: t === 'unavailable' || t === 'link_first' ? null : 'https://t.me/newbot/laris_helper_bot/acme_shop_bot?name=Acme+Shop', create_blocked: t === 'link_first' || t === 'unavailable' ? t : null })
+    if (Q.get('here')) Object.assign(bot, { create_link: null, create_blocked: null, create_here: true, new_token: false })
     if (!tg.on && t === 'none' && ++tg.gets >= 5) tg.on = true  // load + 3 polls, then the owner "tapped Create"
-    return { helper: Q.get('helper') === 'off' ? { configured: false, username: null, link: null } : { configured: true, username: 'laris_helper_bot', link: 'https://t.me/laris_helper_bot' }, bot,
+    return { helper: Q.get('helper') === 'off' ? { configured: false, username: null, link: null } : { configured: true, username: 'laris_helper_bot', link: 'https://t.me/laris_helper_bot' }, bot, bots: moreBots(),
       staff: members.map(x => ({ user_id: x.id, name: x.name, role: x.role_name, linked: tg.linked.has(x.id) })) }
+  }
+  if (p === '/settings/telegram/create') { need(); hereAsked = 0; return { link: 'https://t.me/laris_helper_bot?start=own_SAMPLE2345', code: 'SAMPLE2345' } }
+  if (p === '/settings/telegram/created') { need(); if (++hereAsked < 3) return { done: false }; if (tg.on) extraBots.push(sampleBot(extraBots.length + 2)); tg.on = true; return { done: true } }
+  if ((m = p.match(/^\/settings\/telegram\/bots(?:\/(\d+)(\/new-token)?)?$/))) {
+    need()
+    const i = extraBots.findIndex(x => String(x.bot_id) === m![1])
+    if (!m[1]) { if (body?.token === 'bad') throw new ApiError(422, 'bad_token', 'Telegram does not accept that token. Check it in BotFather and try again.'); extraBots.push(sampleBot(extraBots.length + 2)) }
+    else if (method === 'DELETE') extraBots.splice(i, 1)
+    else if (!m[2]) Object.assign(extraBots[i], { welcome: body?.welcome || null, help: body?.help || null, language: body?.language ?? null })
+    return moreBots()
   }
   if (p === '/settings/telegram/bot-settings') {
     need()

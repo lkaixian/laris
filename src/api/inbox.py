@@ -298,7 +298,7 @@ def say(eid: UUID, body: Say, request: Request, ctx: Ctx = Depends(write_ctx)):
     throttle(f"inbox-reply:{ctx.tenant_id}", 60, 600, "Too many messages in 10 minutes. Wait a while.")
     pn = c.execute("select wa_phone_number_id from tenants where id=%s", (ctx.tenant_id,)).fetchone()["wa_phone_number_id"]
     try:
-        wid = svc(request).send(e["channel"], to, text, tgbots.via(c, ctx.tenant_id, e["channel"], pn))
+        wid = svc(request).send(e["channel"], to, text, tgbots.via(c, ctx.tenant_id, e["channel"], pn, to))
     except Exception as x:
         if isinstance(x, httpx.HTTPStatusError) and e["channel"] == "whatsapp" and whatsapp.is_outside_window(x):
             raise ApiError(409, "window_closed", "WhatsApp lets you answer only within 24 hours of the customer's last message. Call them instead.")

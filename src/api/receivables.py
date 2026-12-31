@@ -69,7 +69,7 @@ def _reach(conn, job_id) -> dict | None:
         digits = "".join(ch for ch in contact if ch.isdigit())
         return {"channel": "whatsapp", "to": digits, "phone_id": row["pn"]} if digits else None
     to = contact if row["channel"] == "telegram" else telegram.chat_of(contact)
-    return {"channel": "telegram", "to": to, "phone_id": tgbots.via(conn, row["tenant_id"], "telegram", row["pn"])} if to else None
+    return {"channel": "telegram", "to": to, "phone_id": tgbots.via(conn, row["tenant_id"], "telegram", row["pn"], to)} if to else None
 
 
 def _last_level(conn, invoice_id) -> int:

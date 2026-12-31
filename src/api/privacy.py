@@ -237,6 +237,8 @@ def decide_request(rid: UUID, body: RequestAct, request: Request, ctx: Ctx = Dep
         raise ApiError(422, "bad_action", "only an erase request can be erased")
     p = c.execute("select contact, email from parties where id=%s and tenant_id=%s", (q["party_id"], t)).fetchone()
     to = chat_to(p, q["channel"]) if p else None  # read now: the contact is gone after the erase
+    pn = c.execute("select wa_phone_number_id from tenants where id=%s", (t,)).fetchone()["wa_phone_number_id"]
+    via = tgbots.via(c, t, q["channel"], pn, to) if to else None  # and which bot they wrote to
     if body.action == "erase":
         erase_party(q["party_id"], ctx)
     c.execute("update data_requests set status=%s, decided_at=now(), decided_by=%s where id=%s",
@@ -246,8 +248,7 @@ def decide_request(rid: UUID, body: RequestAct, request: Request, ctx: Ctx = Dep
         try:
             lang = webhooks._lang(webhooks.bot_settings(c, t) if q["channel"] == "telegram" else webhooks.NO_ROW, None)
             text = webhooks.T[lang]["erased"] if body.action == "erase" else webhooks.T[lang]["kept"].format(dpo=webhooks.dpo_line(c, t, lang))
-            pn = c.execute("select wa_phone_number_id from tenants where id=%s", (t,)).fetchone()["wa_phone_number_id"]
-            svc(request).send(q["channel"], to, text.strip(), tgbots.via(c, t, q["channel"], pn))
+            svc(request).send(q["channel"], to, text.strip(), via)
         except Exception as e:
             log.warning("privacy request %s: customer not told (%s)", rid, type(e).__name__)
     return reply(ctx, c.execute(REQ_SQL + "q.id = %s and q.tenant_id = %s", (rid, t)).fetchone())

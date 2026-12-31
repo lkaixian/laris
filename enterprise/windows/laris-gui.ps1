@@ -76,12 +76,13 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
-function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json', 'aitools --json', 'chats --json') }  # only reading for the page that is open, or waiting for the browser
+function Test-TgNew { $Job -and $Job.Args[0] -eq 'chats' -and $Job.Args -contains 'new' }
+function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or (Test-TgNew) -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json', 'aitools --json', 'chats --json') }  # only reading for the page that is open, or waiting for the browser
 function Update-Spin {  # a circle turns beside every text that says it is looking or measuring, and beside the name of a job that goes on
     foreach ($k in @($Ui.Keys)) { if ($k -like '?*Spin') { $x = $Ui[$k.Substring(0, $k.Length - 4)]; Show-If $Ui[$k] ([bool]$Job -and $x.Visibility -eq 'Visible' -and ($x.Text.EndsWith('...') -or ($k -eq 'JobTextSpin' -and -not $Job.Quiet))) } }
 }
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
-    if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
+    if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } elseif (Test-TgNew) { Stop-TgNew } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
@@ -123,6 +124,7 @@ function Add-JobLine([string]$raw) {
     $t = Remove-Color $raw
     $Job.Lines.Add($t)
     if ($t -cmatch '^OPEN (https?://[A-Za-z0-9.:-]+/#/installer\?code=([A-Z]{4}-[A-Z]{4}))$') { Show-Waiting $Matches[1] $Matches[2] }
+    if ($t -cmatch '^OPEN (https://t\.me/\w+\?start=own_\w+)$') { Show-TgWaiting $Matches[1] }
     if ($t -like 'SIGNED {*') { $Job.Busy = $true; Update-Enabled }  # from here on it may be changing the licence: not to be stopped half way
     if ($t.StartsWith('ERROR: ')) { $Job.Error = ConvertTo-WindowWords $t.Substring(7) }
     if ($Job.Quiet) { return }
@@ -933,9 +935,19 @@ function Show-Chats($j) {
 function Show-Shop {
     if ($Ui.ChatShop.SelectedIndex -lt 0) { return }
     $s = $Shops[$Ui.ChatShop.SelectedIndex]; $t = $s.telegram; $w = $s.whatsapp
-    $Ui.TgText.Text = if (-not $t.connected) { 'Not connected.' } elseif ($t.works) { "Connected: @$($t.username). Customers can write to it now, also when this computer has no web address." } else { "@$($t.username) does not work. $($t.error)" }
-    $Ui.TgText.Foreground = if ($t.connected -and -not $t.works) { '#B3261E' } else { '#1B2B25' }
-    Show-If $Ui.TgForm (-not $t.connected -or $t.error -like '*again*'); Show-If $Ui.TgButtons $t.connected
+    $script:Bots = @(if ($t.bots) { $t.bots } elseif ($t.connected) { $t }); $most = if ($t.most) { $t.most } else { 10 }
+    $broken = @($Bots | Where-Object { -not $_.works })
+    $Ui.TgText.Text = if (-not $Bots) { 'Not connected.' } elseif ($broken) { ($broken | ForEach-Object { "@$($_.username) does not work. $($_.error)" }) -join ' ' }
+        elseif ($Bots.Count -eq 1) { "Connected: @$($t.username). Customers can write to it now, also when this computer has no web address." }
+        else { "$($Bots.Count) of $most bots connected. Customers can write to each of them, also when this computer has no web address." }
+    $Ui.TgText.Foreground = if ($broken) { '#B3261E' } else { '#1B2B25' }
+    $was = $Ui.TgPick.SelectedIndex
+    $Ui.TgPick.Items.Clear(); foreach ($b in $Bots) { [void]$Ui.TgPick.Items.Add("@$($b.username)$(if ($b -eq $Bots[0]) { ' (first bot)' })") }
+    $Ui.TgPick.SelectedIndex = if ($was -ge 0 -and $was -lt $Bots.Count) { $was } elseif ($Bots) { 0 } else { -1 }
+    Show-If $Ui.TgPickBox ($Bots.Count -gt 1); Show-If $Ui.TgButtons ([bool]$Bots)
+    $room = $Bots.Count -lt $most; $again = [bool]($broken | Where-Object { $_.error -like '*again*' })
+    Show-If $Ui.TgAdd $room; Show-If $Ui.TgForm (-not $Bots -or $again); Show-If $Ui.BtnTgToken ($Bots -and $room -and -not $again)
+    $Ui.BtnTgNew.Content = if ($Bots) { 'Create _another bot in Telegram' } else { 'Create a bot in T_elegram' }
     $bad = $w.connected -and -not $w.readable; $name = "$($w.number)$(if ($w.name) { ", $($w.name)" })"
     $Ui.WaText.Text = if (-not $w.connected) { 'Not connected.' } elseif ($bad) { 'The saved token cannot be read any more. Connect the account again.' }
         elseif (-not $w.can_receive) { "Connected: $name. LARIS can send, but messages cannot come in yet: Meta delivers them only to a public web address, and this LARIS has none." }
@@ -951,6 +963,19 @@ function Start-Chat([string]$title, [string[]]$a, [hashtable]$vars = @{}, [strin
     Show-Log $false
     Start-Job2 $title (@('chats') + $a) $vars { param($j) if ($j.Ok) { foreach ($b in $ClearChat) { $Ui[$b].Clear() } }; Update-Status }
 }
+# The LARIS bot in Telegram makes the bot (src/own_bots.py): it opens Telegram and waits, and any other button ends the waiting
+function Start-TgNew {
+    if (-not (Test-Looking) -and $Job) { return }
+    $a = @('chats', 'telegram', 'new'); if ($Shops.Count -gt 1) { $a += '--business', "$($Ui.ChatShop.SelectedItem)" }
+    Start-Job2 'Creating a bot in Telegram' $a @{} { param($j) Stop-TgNew; [void]$Window.Activate(); if ($j.Ok) { $Ui.JobText.Text = 'Done: your new bot is connected'; $Ui.JobText.Foreground = '#1B2B25'; Update-Chats } else { Say-Wrong "$(if ($j.Error) { $j.Error } else { 'The bot was not created. Try again.' })" } } $true
+    $Ui.TgWaitText.Text = 'Asking LARIS for a link...'; Show-If $Ui.TgWait $true; Show-If $Ui.BtnTgAgain $false; Update-Spin
+}
+function Show-TgWaiting([string]$url) {
+    $script:TgUrl = $url
+    $Ui.TgWaitText.Text = 'Telegram opens the LARIS bot. Press Start there, then the button, and confirm the name of your bot. LARIS connects it here by itself. Waiting for you...'
+    Show-If $Ui.BtnTgAgain $true; Open-Site $url
+}
+function Stop-TgNew { if (Test-TgNew) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }; Show-If $Ui.TgWait $false; Update-Enabled; Update-Spin }
 function Connect-Tg {
     $k = $Ui.InTgToken.Password.Trim()
     if ($k -notmatch '^\d{5,}:[\w-]{30,}$') { Say-Wrong 'That is not a whole bot token. Copy it from BotFather: numbers, a colon, then letters.'; return }
@@ -1209,8 +1234,10 @@ $Ui.BtnAlertAdd.Add_Click({ Add-Alert })
 $Ui.BtnAlertTest.Add_Click({ Start-Limits 'Sending a test' @('test') })
 $Ui.BtnTgConnect.Add_Click({ Connect-Tg })
 $Ui.BtnBotFather.Add_Click({ Open-Site 'https://t.me/BotFather' })
-$Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Shops[$Ui.ChatShop.SelectedIndex].telegram.username)" })
-$Ui.BtnTgOff.Add_Click({ if (Ask-YesNo "Disconnect the Telegram bot?`n`nCustomers who write to it get no answer, and its token is deleted from this computer.") { Start-Chat 'Disconnecting the bot' @('telegram', 'off') } })
+$Ui.BtnTgNew.Add_Click({ Start-TgNew }); $Ui.BtnTgStop.Add_Click({ Stop-TgNew }); $Ui.BtnTgAgain.Add_Click({ Open-Site $TgUrl })
+$Ui.BtnTgToken.Add_Click({ Show-If $Ui.TgForm $true; Show-If $Ui.BtnTgToken $false; [void]$Ui.InTgToken.Focus() })
+$Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Bots[$Ui.TgPick.SelectedIndex].username)" })
+$Ui.BtnTgOff.Add_Click({ $b = $Bots[$Ui.TgPick.SelectedIndex].username; if (Ask-YesNo "Disconnect @$b`?`n`nCustomers who write to it get no answer, and its token is deleted from this computer.") { Start-Chat 'Disconnecting the bot' @('telegram', 'off', '--bot', $b) } })
 $Ui.BtnWaConnect.Add_Click({ Connect-Wa })
 $Ui.BtnMeta.Add_Click({ Open-Site 'https://developers.facebook.com/apps' })
 $Ui.BtnWaAddress.Add_Click({ $Ui.NavList.SelectedItem = @($Ui.NavList.Items | Where-Object { $_.Tag -eq 'Settings' })[0]; $Ui.CardAnywhere.IsExpanded = $true; $Ui.InAnywhere.BringIntoView() })

@@ -616,7 +616,7 @@ cmd_licence() {  # whose LARIS this is; another key, and with --owner another ad
 cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
   need_installed
   local -a a=("$@"); local s=0; [ -t 0 ] && [ "$YES" = 0 ] && s=1
-  case " $* " in *" off "* | *" --help "* | *" -h "*) s=0 ;; esac
+  case " $* " in *" off "* | *" new "* | *" --help "* | *" -h "*) s=0 ;; esac
   if [ "$s" = 1 ] && [ "${1:-}" = whatsapp ] && [[ " $* " != *" --number "* ]]; then local n; read -r -p "The phone number ID (digits), from the WhatsApp page of your app at Meta: " n </dev/tty; a+=(--number "$n"); fi
   if [ "$s" = 1 ] && [ -n "${1:-}" ] && [ -z "${LARIS_VALUE:-}" ]; then
     case "$1" in telegram) read -r -s -p "The token @BotFather gave you (it stays hidden): " LARIS_VALUE </dev/tty; echo ;;
@@ -1042,8 +1042,8 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
-    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
-      case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
+    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Create a Telegram bot with the LARIS bot" "Connect a Telegram bot with its token" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
+      case "$a" in Create*) printf 'telegram\nnew\n' ;; Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
     devices) a="$(pick "Devices that may sign in" "See the list" "Approve a device" "Refuse a device" "Remove a device" "Let any device sign in")" || return 1
       case "$a" in See*) ;; Let*) echo off ;; *) cmd_devices >&2 || true; local w="${a%% *}"; read -r -p "Its code, from the list (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n%s\n' "${w,,}" "$a" ;; esac ;;
     limits) a="$(pick "Limits and alerts" "See them" "Change a limit" "Tell me on Telegram" "Tell me by email" "Send a test")" || return 1
@@ -1114,8 +1114,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.
                  ai cloud, ai own KEY (ILMU), ai add NAME --url ADDRESS --text MODEL --photo MODEL --voice MODEL --limit CALLS --warn CALLS,
                  ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
-   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
-                 and off after either one takes it away
+   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one;
+                 chats telegram, chats whatsapp --number ID, and off after either one takes it away (--bot NAME when you have several, up to 10)
    aitools       AI control, what an AI tool may do with this server: on, off, add NAME --may look|care|full, change NAME, remove NAME, yes NUMBER, no NUMBER, log;
                  aitools change --help says more
    reset-owner   give someone a new password when they cannot sign in

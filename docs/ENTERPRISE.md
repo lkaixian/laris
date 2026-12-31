@@ -149,15 +149,19 @@ Customers write to your own Telegram bot or your own WhatsApp Business number, a
 
 ```
 laris chats                                what is connected
+laris chats telegram new                   the LARIS bot makes one: open the link it shows, confirm in Telegram
 laris chats telegram                       asks for the token @BotFather gave you
 laris chats whatsapp --number ID           asks for the access token and the app secret
-laris chats telegram off
+laris chats telegram off                   with several bots: --bot NAME
 laris chats whatsapp off
 ```
 
-(`laris.cmd chats` on Windows. With Docker on Windows: `-Number ID`.) With several businesses on one server, add `--business NAME`.
+(`laris.cmd chats` on Windows. With Docker on Windows: `-Number ID`, `-Bot NAME`.) With several businesses on one server, add `--business NAME`.
 
 - **Telegram** works at once, also on a computer without a web address: LARIS asks Telegram for new messages itself, so nothing outside has to reach your computer. What is sent while it is off is answered later, up to a day. Your people link their own Telegram to the same bot (Account, Link my Telegram). Use a bot that no other program reads.
+- **Two ways to a bot.** The LARIS bot in Telegram (@LarisNiagaBot) makes one for you: press the button, press Start, confirm the name. It needs an active licence key and the licence service. Or make it with @BotFather and paste the token. Bots of either kind talk to this server directly: customers' messages never pass through LARIS. For a bot it made, our service notes its name, your licence number, the business name and who made it. Telegram also lets the LARIS bot ask for that bot's token and replace it; we hand the token to your server once and do not keep it. If you do not want that, use @BotFather.
+- **Up to 10 bots** for one account, for example one for each branch. All of them answer for the same business. Each can have its own welcome message, help message and language (Settings, Channels, More bots); opening hours are the business's. LARIS answers a customer through the bot that customer last wrote to. The first bot also reaches your own people. When you disconnect the first one, the next oldest takes its place and uses the business's words.
+- Send **/mybots** to the LARIS bot, or open its page, to see how many bots you have and change the name and texts Telegram shows for each.
 - **WhatsApp** needs an app at [Meta for developers](https://developers.facebook.com/apps) with WhatsApp added. Take the phone number ID and a permanent access token (a system user token; the one Meta shows first stops after a day) from there, and the app secret from App settings, Basic. LARIS checks all three with Meta before it saves them.
 - LARIS can then send on WhatsApp. To receive, it needs a public web address with HTTPS, because Meta delivers messages nowhere else: use **Reach it from anywhere** or your own address. Then enter the Callback URL and the Verify token that LARIS shows at Meta, WhatsApp, Configuration, and subscribe to **messages**. After changing the web address, enter the new Callback URL at Meta; nothing else changes.
 - Tokens are kept encrypted with this server's `SECRET_KEY`. After moving to another computer without the old settings, connect both again.

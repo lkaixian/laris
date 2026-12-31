@@ -870,6 +870,12 @@ def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
     assert win.main(["chats", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"]) == 0
     assert calls[-1] == (("scripts/chats.py", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"), "one-secret", "two-secret")
     assert win.main(["chats", "telegram", "off"]) == 1 and "secret" not in capsys.readouterr().out
+    assert win.main(["chats", "telegram", "off", "--bot", "ali_bot"]) == 1 and calls[-1][0] == ("scripts/chats.py", "telegram", "off", "--bot", "ali_bot")
+    # making one waits for a person, so what it says is shown as it comes, and no token is asked for
+    monkeypatch.setattr(win, "python", lambda *a: [win.sys.executable, "-c", f"print('OPEN', {a!r})"])
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "app_env", lambda env: None)
+    assert win.main(["chats", "telegram", "new"]) == 0 and "OPEN ('scripts/chats.py', 'telegram', 'new')" in capsys.readouterr().out
 
 
 def test_limits_are_saved_and_kept_by_windows(home, monkeypatch, capsys):

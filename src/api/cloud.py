@@ -3,6 +3,7 @@
   POST /api/cloud/v1/chat/completions  AI, forwarded to our providers with our keys, counted against the plan's monthly numbers
   POST /api/cloud/v1/audio/transcriptions, GET /api/cloud/v1/models
   GET, POST /api/cloud/backups, GET, DELETE /api/cloud/backups/{box}/{name}  its encrypted backup copies, 1 GB for nothing (src/bucket.py)
+  POST /api/cloud/telegram/new, /result, /bots  a Telegram bot for that own server, made by the LARIS bot (src/own_bots.py)
   GET, PUT, DELETE /api/cloud/address  an address of ours that leads to that own server from anywhere (src/tunnels.py)
 The self-hosted copy needs no special code for AI: it sets ILMU_BASE_URL / RUNPOD_VISION_URL to .../api/cloud/v1 and uses the licence key as the API key.
 Text it sends is already masked by its own src/ilmu.py. Nothing sent here is stored or logged; only a count."""
@@ -16,9 +17,9 @@ from fastapi import APIRouter, BackgroundTasks, File, Path, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import ai_quota, ai_services, bucket, db, ilmu, license as lic, stores, tunnels
+from .. import ai_quota, ai_services, bucket, db, ilmu, license as lic, own_bots, stores, tunnels
 from ..errors import ApiError
-from .deps import throttle
+from .deps import svc, throttle
 
 r = APIRouter(prefix="/api/cloud")
 
@@ -126,6 +127,51 @@ def address_take(body: Address, request: Request):
 def address_back(request: Request):
     p, _ = _licence(request)  # giving it back works with an expired licence too
     return {"ok": tunnels.on() and tunnels.take_back(p["lid"])}
+
+
+# ---- Telegram bots for an own server
+def _bots(request: Request) -> dict:
+    p, withdrawn = _licence(request)
+    if withdrawn or p["expires_at"] <= time.time():
+        raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if not lic.own_server(p):
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
+    return p
+
+
+class Have(BaseModel, extra="forbid"):
+    have: list[int] = Field(max_length=100)
+
+
+@r.post("/telegram/bots")
+def bots_kept(body: Have, request: Request):
+    p = _bots(request)
+    throttle(f"cloudbots:{p['lid']}", 60, 3600, "Too many tries. Wait an hour and try again.")
+    own_bots.keep(p["lid"], body.have)
+    return {"ok": True}
+
+
+@r.post("/telegram/new")
+def bot_new(body: Have, request: Request):
+    from . import telegram_bots  # here, not at the top: it imports much of the rest
+    p = _bots(request)
+    throttle(f"cloudbot:{p['lid']}", 20, 3600, "Too many tries. Wait an hour and try again.")
+    if not (name := telegram_bots._manager(svc(request).http)):
+        raise ApiError(409, "bots_off", "The LARIS bot cannot make bots right now. Make one in BotFather and paste its token.")
+    own_bots.keep(p["lid"], body.have)
+    code = own_bots.begin(p["lid"], p["org"])
+    return Response(json.dumps({"link": f"https://t.me/{name}?start=own_{code}", "code": code}), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+class Code(BaseModel, extra="forbid"):
+    code: str = Field(min_length=6, max_length=40)
+
+
+@r.post("/telegram/result")
+def bot_result(body: Code, request: Request):
+    p = _bots(request)
+    throttle(f"cloudbotres:{p['lid']}", 900, 3600, "Too many tries. Wait an hour and try again.")
+    return Response(json.dumps(own_bots.result(p["lid"], body.code, svc(request).http)), media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 # ---- backup copies of an own server. They belong to the address of the licence, not to the licence: a renewal has a new number and must find the old copies.

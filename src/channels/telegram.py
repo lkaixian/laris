@@ -166,9 +166,9 @@ def _menu(**names) -> list[dict]:
     return [{"command": c, "description": d} for c, d in names.items()]
 
 
-HELPER_COMMANDS = {"": _menu(newbot="🤖 Create a Telegram bot for my shop", support="💬 Ask the LARIS team", tickets="🎫 My questions and their answers",
+HELPER_COMMANDS = {"": _menu(newbot="🤖 Create a Telegram bot for my shop", mybots="📋 My bots", support="💬 Ask the LARIS team", tickets="🎫 My questions and their answers",
                              link="🔗 Link my LARIS account", help="💡 What this bot can do", unlink="🔓 Disconnect my LARIS account"),
-                   "ms": _menu(newbot="🤖 Cipta bot Telegram untuk kedai saya", support="💬 Tanya pasukan LARIS", tickets="🎫 Soalan saya dan jawapannya",
+                   "ms": _menu(newbot="🤖 Cipta bot Telegram untuk kedai saya", mybots="📋 Bot saya", support="💬 Tanya pasukan LARIS", tickets="🎫 Soalan saya dan jawapannya",
                                link="🔗 Pautkan akaun LARIS saya", help="💡 Apa yang bot ini boleh buat", unlink="🔓 Putuskan akaun LARIS saya")}
 # What Telegram shows in the empty chat before Start (512 characters at most), and on the bot's profile (120)
 ABOUT = {"": ("👋 Welcome to LARIS!\n\n💬 Ask our team anything\n🤖 Create a Telegram bot for your shop\n📸 Add products by photo\n📄 Forward supplier price lists\n\nPress Start to begin.",
@@ -186,6 +186,25 @@ def about(*, client=None, token=None) -> None:
             _ok(r, "get" + name)
             if not (r.json()["result"] or {}).get(key):
                 _ok(c.post(_api("set" + name, token), json={key: words, "language_code": lang}), "set" + name)
+
+
+PROFILE = {"name": ("MyName", "name"), "about": ("MyShortDescription", "short_description"), "description": ("MyDescription", "description")}
+
+
+def profile(token, *, client=None) -> dict:
+    """What people see of a bot in Telegram: its name, the line on its profile, and the text in the empty chat."""
+    c, out = client or httpx.Client(timeout=20), {}
+    for k, (method, field) in PROFILE.items():
+        r = c.post(_api("get" + method, token), json={})
+        _ok(r, "get" + method)
+        out[k] = (r.json()["result"] or {}).get(field) or ""
+    return out
+
+
+def set_profile(token, *, client=None, **new) -> None:
+    for k, v in new.items():
+        method, field = PROFILE[k]
+        _ok((client or httpx.Client(timeout=20)).post(_api("set" + method, token), json={field: v}), "set" + method)
 
 
 def menu_button(url, *, client=None, token=None) -> None:

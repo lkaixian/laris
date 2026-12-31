@@ -303,9 +303,9 @@ def test_devices_go_to_their_script(box):
 
 def test_telegram_and_whatsapp_of_the_owner(box):
     fake = 'env_set A 1; dc() { echo "$* [$LARIS_VALUE] [$LARIS_VALUE2]" >> calls; echo done; }\n'
-    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off")
+    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off; cmd_chats telegram new --business 'Kedai Ali'")
     head = "exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py"
-    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []"]
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []", "telegram new --business Kedai Ali [] []"]
     assert "secret" not in p.stdout
 
 

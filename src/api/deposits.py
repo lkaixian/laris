@@ -96,7 +96,7 @@ def send_doc(conn, s, tenant_id, doc_id, pay_url: str | None = None, channel: st
                               reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"]), about=f"order/{doc_id}"):
                     raise RuntimeError("the email was not accepted; try again, or send it another way")
             else:
-                via = tgbots.via(conn, tenant_id, "telegram", tgt["pn"])
+                via = tgbots.via(conn, tenant_id, "telegram", tgt["pn"], to)
                 wid = s.send_document("telegram", to, pdf, name, text, via) if pdf else s.send("telegram", to, text, via)
     except RuntimeError as e:  # the channel's own plain reasons ("the customer must open the bot and press Start first"); they carry no token
         return _note(conn, tenant_id, doc_id, channel, "failed", str(e))

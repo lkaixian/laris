@@ -33,7 +33,8 @@ OPEN = {
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
     ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/photo"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
-    ("POST", "/api/telegram/app"), ("POST", "/api/telegram/app/unlink"), ("POST", "/api/telegram/app/ticket"),  # the page inside Telegram: signed by Telegram, tests/test_telegram_bots.py
+    ("POST", "/api/telegram/app"), ("POST", "/api/telegram/app/unlink"), ("POST", "/api/telegram/app/ticket"), ("POST", "/api/telegram/app/bot"), ("POST", "/api/telegram/app/bot/save"),  # the page inside Telegram: signed by Telegram, tests/test_telegram_bots.py, tests/test_more_bots.py
+    ("POST", "/api/cloud/telegram/bots"), ("POST", "/api/cloud/telegram/new"), ("POST", "/api/cloud/telegram/result"),  # the licence key of an own server is the way in, tests/test_more_bots.py
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/refunds/{bill}/paid"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
@@ -203,6 +204,12 @@ REQ = {
     ("POST", "/api/settings/telegram/disconnect"): {},
     ("POST", "/api/settings/telegram/server-bot"): {},
     ("POST", "/api/settings/telegram/new-token"): {},
+    ("POST", "/api/settings/telegram/bots"): {"json": {"token": "123456:" + "a" * 35}},
+    ("POST", "/api/settings/telegram/bots/{bot_id}"): {"json": {"welcome": "hi"}},
+    ("DELETE", "/api/settings/telegram/bots/{bot_id}"): {},
+    ("POST", "/api/settings/telegram/bots/{bot_id}/new-token"): {},
+    ("POST", "/api/settings/telegram/create"): {},
+    ("POST", "/api/settings/telegram/created"): {"json": {"code": "x" * 12}},
     ("POST", "/api/settings/telegram/bot-settings"): {"json": {"reactions": True}},
     ("POST", "/api/users/{uid}/telegram-link"): {},
     ("DELETE", "/api/users/{uid}/telegram-link"): {},
@@ -367,7 +374,7 @@ def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
         assert (m, path) in REQ, f"new write route {m} {path}: add a gate (require_perm / require_owner) and an entry in REQ"
         url = path
         for p in {x for x in path.split("/") if x.startswith("{")}:
-            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else "1" if p == "{number}" else ID)
+            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else "1" if p in ("{number}", "{bot_id}") else ID)
         r = e.c.request(m, url, headers=who, **{k: v for k, v in REQ[(m, path)].items()})
         seen += 1
         if r.status_code != 403 or r.json()["error"]["code"] not in ("permission_required", "owner_only"):

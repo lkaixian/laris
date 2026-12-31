@@ -478,12 +478,20 @@
             <StackPanel x:Name="ChatShopBox" Visibility="Collapsed"><Label Target="{Binding ElementName=ChatShop}" Content="For which _business"/><ComboBox x:Name="ChatShop" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/></StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="Telegram"/>
             <DockPanel><Control x:Name="TgTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="TgText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
+            <StackPanel x:Name="TgPickBox" Visibility="Collapsed"><Label Target="{Binding ElementName=TgPick}" Content="Which b_ot"/><ComboBox x:Name="TgPick" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/></StackPanel>
+            <WrapPanel x:Name="TgButtons" Visibility="Collapsed"><Button x:Name="BtnTgOpen" Content="_Open the bot"/><Button x:Name="BtnTgOff" Style="{StaticResource Danger}" Content="_Disconnect the bot"/></WrapPanel>
+            <StackPanel x:Name="TgAdd" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,14" Text="The LARIS bot in Telegram can make a bot for you, up to 10. Customers' messages go straight to this computer, never through LARIS. Because the LARIS bot makes it, Telegram also lets the LARIS bot replace its token. If you do not want that, make the bot with BotFather."/>
+              <WrapPanel><Button x:Name="BtnTgNew" Style="{StaticResource Main}" Content="Create a bot in T_elegram"/><Button x:Name="BtnTgToken" Content="I have a to_ken" Visibility="Collapsed"/></WrapPanel>
+              <Border x:Name="TgWait" Background="{StaticResource Soft}" Padding="18,14" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><StackPanel>
+                <DockPanel><Control x:Name="TgWaitTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="TgWaitText" Style="{StaticResource P}" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+                <WrapPanel><Button x:Name="BtnTgStop" Content="S_top waiting"/><Button x:Name="BtnTgAgain" Content="Open Telegram a_gain" Visibility="Collapsed"/></WrapPanel></StackPanel></Border>
+            </StackPanel>
             <StackPanel x:Name="TgForm" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource Hint}" Text="In Telegram, open @BotFather, send /newbot and choose a name. It gives you a token: paste it here. This works without a web address and without opening a port."/>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,14" Text="Or make it yourself: in Telegram, open @BotFather, send /newbot and choose a name. It gives you a token: paste it here. This works without a web address and without opening a port."/>
               <Label Target="{Binding ElementName=InTgToken}" Content="Bot _token"/><PasswordBox x:Name="InTgToken"/>
               <WrapPanel><Button x:Name="BtnTgConnect" Style="{StaticResource Main}" Content="_Connect the bot"/><Button x:Name="BtnBotFather" Content="Open Bot_Father"/></WrapPanel>
             </StackPanel>
-            <WrapPanel x:Name="TgButtons" Visibility="Collapsed"><Button x:Name="BtnTgOpen" Content="_Open the bot"/><Button x:Name="BtnTgOff" Style="{StaticResource Danger}" Content="_Disconnect the bot"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="WhatsApp Business"/>
             <DockPanel><Control x:Name="WaTextSpin" Style="{StaticResource Spin}"/><TextBlock x:Name="WaText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/></DockPanel>
             <StackPanel x:Name="WaForm" Visibility="Collapsed">

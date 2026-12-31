@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import os
+import re
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -27,8 +28,26 @@ def decrypt(blob: str) -> str:
         raise RuntimeError("stored Telegram bot token cannot be decrypted (SECRET_KEY changed?)") from None
 
 
+MOST = 10  # bots of one Enterprise account
+_COLS = "tenant_id, bot_id, bot_key, username, name, token_enc, secret_enc, created_at"
+EVERY = f"(select {_COLS}, true main from tenant_telegram_bots union all select {_COLS}, false from telegram_more_bots) b"  # every bot of every business the session may see
+
+
+def most(conn, tenant_id) -> int:
+    """How many bots this business may have."""
+    from . import license as lic, own
+    return MOST if own.own() or lic.status(conn, tenant_id)["plan"] == "enterprise" else 1
+
+
+def heard(conn, tenant_id, chat: str, bot_id) -> None:
+    """A chat wrote to this bot: from now on answers to it go out through the same one."""
+    if not conn.execute("""insert into telegram_chat_bots(tenant_id, chat, bot_id) select tenant_id, %s, bot_id from telegram_more_bots where bot_id=%s and tenant_id=%s
+                           on conflict (tenant_id, chat) do update set bot_id=excluded.bot_id""", (chat, bot_id, tenant_id)).rowcount:
+        conn.execute("delete from telegram_chat_bots where tenant_id=%s and chat=%s", (tenant_id, chat))
+
+
 def token_for(conn, tenant_id) -> str | None:
-    """This business's own bot token, or None = use the env bot (TELEGRAM_BOT_TOKEN)."""
+    """This business's own (first) bot token, or None = use the env bot (TELEGRAM_BOT_TOKEN)."""
     row = conn.execute("select token_enc from tenant_telegram_bots where tenant_id=%s", (tenant_id,)).fetchone()
     return decrypt(row["token_enc"]) if row else None
 
@@ -84,9 +103,13 @@ def number_for(conn, tenant_id) -> Number | None:
     return n
 
 
-def via(conn, tenant_id, channel, default=None):
-    """What Services.send / send_document take as `phone_id`: for Telegram the business bot's token (None = env bot),
+def via(conn, tenant_id, channel, default=None, to=None):
+    """What Services.send / send_document take as `phone_id`: for Telegram the business bot's token (None = env bot), of the bot the chat `to` last wrote to,
     for WhatsApp the business's own account, or else the number the caller already had."""
     if channel == "telegram":
+        row = to and conn.execute("select m.token_enc from telegram_chat_bots c join telegram_more_bots m on m.bot_id = c.bot_id where c.tenant_id=%s and c.chat=%s",
+                                  (tenant_id, re.sub(r"^\s*(tg|telegram):|\s+$", "", str(to), flags=re.I))).fetchone()
+        if row:
+            return decrypt(row["token_enc"])
         return token_for(conn, tenant_id) or (OFF if server_bot_off(conn, tenant_id) else None)
     return channel == "whatsapp" and number_for(conn, tenant_id) or default

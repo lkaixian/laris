@@ -46,9 +46,10 @@ switch ($args[0]) {
     elseif ($args[1] -eq 'add' -and $mode -eq 'badkey') { 'Trying it:'; 'ERROR: Nothing was changed: messages with x: it refused the key. Save it all the same with --anyway.'; exit 1 }
   }
   'chats' {
+    if ($args -contains 'new') { 'OPEN https://t.me/LarisNiagaBot?start=own_SAMPLE2345'; if ($mode -eq 'waiting') { Start-Sleep 60 }; if ($mode -eq 'toolate') { 'ERROR: That link is no longer good. Start again.'; exit 1 }; exit 0 }
     if ($args[1] -like '-*json') {
       $wa = if ($mode -eq 'nochats') { '{"connected":false,"can_receive":false}' } else { '{"connected":true,"readable":true,"number":"+60 12-345 6789","name":"SAMPLE Kedai Ali","heard_at":null,"verify_token":"sample-verify",' + $(if ($mode -eq 'chathook') { '"can_receive":true,"callback":"https://kedai-ali.larisniaga.test/webhooks/whatsapp/b/sample"}' } else { '"can_receive":false,"callback":null}' }) }
-      $tg = if ($mode -eq 'nochats') { '{"connected":false,"username":null,"works":null,"error":null}' } elseif ($mode -eq 'chathook') { '{"connected":true,"username":"kedai_ali_bot","works":false,"error":"Telegram refused the token. Connect the bot again."}' } else { '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null}' }
+      $tg = if ($mode -eq 'nochats') { '{"connected":false,"username":null,"works":null,"error":null}' } elseif ($mode -eq 'threebots') { $b = '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null'; $b + ',"most":10,"bots":[' + $b + '},' + $b.Replace('ali_bot', 'ali_klang_bot') + '},' + $b.Replace('ali_bot', 'ali_jb_bot') + '}]}' } elseif ($mode -eq 'chathook') { '{"connected":true,"username":"kedai_ali_bot","works":false,"error":"Telegram refused the token. Connect the bot again."}' } else { '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null}' }
       '{"businesses":[{"name":"SAMPLE Kedai Ali","telegram":' + $tg + ',"whatsapp":' + $wa + '}' + $(if ($mode -eq 'chathook') { ',{"name":"SAMPLE Kedai Siti","telegram":{"connected":false},"whatsapp":{"connected":false,"can_receive":true}}' }) + ']}'
     }
     elseif ($mode -eq 'badbot') { 'ERROR: Telegram does not accept that token. Check it in BotFather and try again.'; exit 1 }
@@ -315,6 +316,19 @@ try {
     Check 'Telegram and WhatsApp start with their forms' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.TgButtons) -and -not (Shown $Ui.WaButtons) -and -not (Shown $Ui.ChatShopBox))
     Press $Ui.BtnBotFather
     Check 'BotFather is one click away' ($script:Opened -eq 'https://t.me/BotFather')
+    'waiting' | Set-Content "$tmp\mode.txt"; $Ui.BtnTgNew.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $until = (Get-Date).AddSeconds(20); while ($script:Opened -notlike "*start=own_*" -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100; Step-Job }
+    Check 'the LARIS bot opens, and the window waits' ($script:Opened -ceq 'https://t.me/LarisNiagaBot?start=own_SAMPLE2345' -and (Shown $Ui.TgWait) -and (Shown $Ui.BtnTgAgain) -and $Ui.Pages.IsEnabled); Shot 'chats-new'
+    Press $Ui.BtnTgStop
+    Check 'waiting for Telegram can be stopped' (-not $Job -and -not (Shown $Ui.TgWait))
+    'toolate' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnTgNew
+    Check 'a link that is over says so' ($Ui.JobText.Text -like 'That link is no longer good*' -and -not (Shown $Ui.TgWait))
+    'threebots' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnTgNew; Wait-Idle; Shot 'chats-three'
+    Check 'several bots: how many, and which one' ($Ui.TgText.Text -like '3 of 10 bots connected*' -and $Ui.JobText.Text -like 'Done: your new bot*' -and (Shown $Ui.TgPickBox) -and $Ui.TgPick.Items.Count -eq 3 -and (Shown $Ui.BtnTgToken) -and -not (Shown $Ui.TgForm))
+    $Ui.TgPick.SelectedIndex = 1; Press $Ui.BtnTgOpen
+    Check 'the chosen bot opens' ($script:Opened -eq 'https://t.me/kedai_ali_klang_bot')
+    Press $Ui.BtnTgToken; Check 'a token goes in beside them' ((Shown $Ui.TgForm) -and -not (Shown $Ui.BtnTgToken))
+    'nochats' | Set-Content "$tmp\mode.txt"; Go 'Home'; Wait-Idle; Go 'Chats'; Wait-Idle
     $Ui.InTgToken.Password = 'hello'; Press $Ui.BtnTgConnect
     Check 'half a token is refused here' ($Ui.JobText.Text -like 'That is not a whole bot token*' -and -not (Last 'chats').LARIS_VALUE)
     $bot = '12345678:' + 'a' * 35; $Ui.InTgToken.Password = $bot
@@ -336,7 +350,7 @@ try {
     Check 'with an address it gives what Meta wants' ((Shown $Ui.WaHook) -and $Ui.WaCallback.Text -like 'https://*/webhooks/whatsapp/b/sample' -and $Ui.WaVerify.Text -eq 'sample-verify' -and $Ui.TgText.Text -like '*does not work*' -and (Shown $Ui.TgForm) -and (Shown $Ui.ChatShopBox)); Shot 'chats-hook'
     Press $Ui.BtnTgOff; Press $Ui.BtnWaOff
     $a = Calls | Where-Object { $_.args[0] -eq 'chats' -and $_.args[2] -eq 'off' } | ForEach-Object { $_.args -join ' ' }
-    Check 'disconnecting asks first and names the business' ($Said[-1] -like 'Disconnect WhatsApp?*' -and @($a).Count -eq 2 -and $a[0] -like 'chats telegram off *usiness SAMPLE Kedai Ali*')
+    Check 'disconnecting asks first and names the business' ($Said[-1] -like 'Disconnect WhatsApp?*' -and @($a).Count -eq 2 -and $a[0] -like 'chats telegram off *ot kedai_ali_bot *usiness SAMPLE Kedai Ali*')
     $Ui.ChatShop.SelectedIndex = 1
     Check 'another business shows its own' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.WaHook))
     '' | Set-Content "$tmp\mode.txt"; Go 'Settings'; Wait-Idle

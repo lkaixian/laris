@@ -20,7 +20,7 @@ def _bots() -> list[tuple]:
     out = [(env("TELEGRAM_BOT_TOKEN"), "/webhooks/telegram", env("TELEGRAM_WEBHOOK_SECRET"), ("message",)),
            (tgbots.helper(), "/webhooks/telegram/helper", tgbots.helper_secret(), telegram.HELPER_UPDATES)]
     with db.tx("staff", "system:telegram", tenant=db.ALL_TENANTS) as c:
-        for r in c.execute("select bot_key, token_enc, secret_enc from tenant_telegram_bots").fetchall():
+        for r in c.execute(f"select bot_key, token_enc, secret_enc from {tgbots.EVERY}").fetchall():
             try:
                 out.append((tgbots.decrypt(r["token_enc"]), f"/webhooks/telegram/b/{r['bot_key']}", tgbots.decrypt(r["secret_enc"]), ("message",)))
             except Exception:  # noqa: BLE001  the security key changed: the Channels page says to connect the bot again

@@ -477,7 +477,7 @@ def ask_reviews(c, tid, svc=None) -> int:
         try:
             if tgt["telegram"]:
                 channel = "telegram"
-                svc.send("telegram", tgt["telegram"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
+                svc.send("telegram", tgt["telegram"], text, tgbots.via(c, tid, "telegram", tgt["pn"], tgt["telegram"]))
                 ok = True
             elif j["email"]:
                 channel = "email"

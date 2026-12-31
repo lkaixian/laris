@@ -5,6 +5,8 @@ import { ConfirmDialog } from './kit'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import { BotSettings } from './BotSettings'
+import { CreateHere, MoreBots } from './MoreBots'
+import type { Bots } from './MoreBots'
 import { OWN } from './own'
 import { linkError, MyTelegram } from './TelegramLink'
 import { WhatsAppCard } from './WhatsAppCard'
@@ -107,8 +109,8 @@ const M = {
   linkWait: { en: 'Waiting for you to press Start in Telegram.', ms: 'Menunggu anda menekan Start dalam Telegram.', zh: '等待您在 Telegram 中点 Start。', ta: 'Telegram இல் நீங்கள் Start ஐ அழுத்தக் காத்திருக்கிறது.' },
   linkOpen: { en: 'Open it again', ms: 'Buka semula', zh: '再次打开', ta: 'மீண்டும் திற' },
 } satisfies Record<string, Text>
-interface Bot { server_bot?: boolean; new_token?: boolean; connected: boolean; username: string | null; name: string | null; webhook_ok: boolean | null; last_error: string | null; source: 'dashboard' | 'environment' | null; create_link?: string | null; create_blocked?: 'link_first' | 'unavailable' | null }
-interface Tg { helper: { configured: boolean; username: string | null; link: string | null }; bot: Bot }
+interface Bot { server_bot?: boolean; new_token?: boolean; connected: boolean; username: string | null; name: string | null; webhook_ok: boolean | null; last_error: string | null; source: 'dashboard' | 'environment' | null; create_link?: string | null; create_blocked?: 'link_first' | 'unavailable' | null; create_here?: boolean }
+interface Tg { helper: { configured: boolean; username: string | null; link: string | null }; bot: Bot; bots?: Bots }
 
 const CONNECT_ERR: Record<string, Text> = {
   bad_token: { en: 'Telegram did not accept that token. Copy it again from BotFather.', ms: 'Telegram tidak menerima token itu. Salin semula daripada BotFather.', zh: 'Telegram 不接受该令牌。请从 BotFather 重新复制。', ta: 'அந்த token ஐ Telegram ஏற்கவில்லை. BotFather இலிருந்து மீண்டும் நகலெடுக்கவும்.' },
@@ -220,6 +222,7 @@ function TelegramCards() {
               </div>
               {gaveUp && <p role="status" className="text-sm text-muted">{t({ en: 'We did not see your bot yet. If you tapped Create, wait a moment and reload this page.', ms: 'Kami belum nampak bot anda. Jika anda telah mengetik Create, tunggu sebentar dan muat semula halaman ini.', zh: '我们还没有看到你的机器人。如果你已点了 Create，请稍等片刻并刷新此页面。', ta: 'உங்கள் bot ஐ இன்னும் காணவில்லை. Create ஐத் தட்டியிருந்தால், சற்றுக் காத்திருந்து இந்தப் பக்கத்தை மீண்டும் ஏற்றவும்.' })}</p>}
             </>}
+            {b.create_here && <CreateHere onDone={() => { toast(t(BOT_ON)); s.reload() }} />}
             {b.server_bot && <div className="grid gap-2"><p className="text-sm">{t(M.wasServer)}</p><div><button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => act('/settings/telegram/server-bot', undefined, BOT_ON)}>{t(M.back)}</button></div></div>}
             {!b.create_link && b.create_blocked === 'link_first' && <>
               <ol className="grid list-decimal gap-1 pl-5 text-sm">{[M.l1, M.l2, M.l3].map(x => <li key={x.en}>{t(x).replace('{bot}', `@${h?.username}`)}</li>)}</ol>
@@ -228,13 +231,14 @@ function TelegramCards() {
                 {bindUrl && <span role="status" className="text-sm text-muted">{t(M.linkWait)} <a className="link" href={bindUrl} target="_blank" rel="noopener noreferrer">{t(M.linkOpen)}</a></span>}
               </div>
             </>}
-            {b.create_link || b.create_blocked === 'link_first'
+            {b.create_link || b.create_here || b.create_blocked === 'link_first'
               ? <details><summary className="cursor-pointer text-sm font-semibold">{t({ en: 'Create it myself instead', ms: 'Cipta sendiri sebaliknya', zh: '改为自己创建', ta: 'அதற்கு பதிலாக நானே உருவாக்குகிறேன்' })}</summary><div className="mt-3">{manual}</div></details>
               : manual}
             {err && <p id="tg-err" role="alert" className="text-sm text-warn">{err}</p>}
           </div>
         )}
       </section>
+      {b?.connected && b.source === 'dashboard' && s.data?.bots && s.data.bots.most > 1 && <MoreBots bots={s.data.bots} renewable={!!b.new_token} createLink={b.create_link ?? null} createHere={!!b.create_here} reload={s.reload} />}
       {b && <BotSettings bot={b.connected || b.source === 'environment'} />}
       <section className="card mt-8 max-w-xl" aria-labelledby="tgh">
         <h2 id="tgh" className="text-md font-semibold">{t({ en: 'Telegram for you and your staff', ms: 'Telegram untuk anda dan kakitangan', zh: '供您和员工使用的 Telegram', ta: 'உங்களுக்கும் ஊழியர்களுக்கும் Telegram' })}</h2>

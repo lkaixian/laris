@@ -233,8 +233,11 @@ class Reply(str):
     document = None
 
 
-def bot_settings(conn, tid) -> dict:
-    """The owner's customisation of the customer bot (tenant_bot_settings); no row = the defaults."""
+def bot_settings(conn, tid, bot_id=None) -> dict:
+    """The owner's customisation of the customer bot (tenant_bot_settings); no row = the defaults. bot_id: one of several bots, which may have words of its own."""
+    own = bot_id and conn.execute("select welcome, help, language from telegram_more_bots where bot_id=%s and tenant_id=%s", (bot_id, tid)).fetchone()
+    if own:
+        return {**bot_settings(conn, tid), **{k: v for k, v in own.items() if v}}
     row = conn.execute("select welcome, help, language, quick_replies, after_hours, reactions from tenant_bot_settings where tenant_id=%s", (tid,)).fetchone()
     if not row:
         return NO_ROW

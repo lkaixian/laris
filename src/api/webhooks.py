@@ -330,7 +330,7 @@ def _handle(conn, s, m):
         log.warning("inbound from %s dropped: %s", _h(digits), why)
         return None
     db.zone(conn, tid)
-    cfg = bot_settings(conn, tid)
+    cfg = bot_settings(conn, tid, m.bot_id)
     if m.channel != "telegram":  # the bot's own words are for Telegram; the opening hours are the shop's, so they count on WhatsApp too
         cfg = {**NO_ROW, "after_hours": cfg["after_hours"]}
     args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
@@ -511,7 +511,7 @@ def _catalog(s, j: Catalog) -> str | None:
 def _no_prices(conn, m) -> str:
     from . import tickets  # here, not at the top: only this needs it
     tid, _ = resolve_tenant(conn, m, "".join(c for c in m.sender if c.isdigit()))
-    t = T[_lang(bot_settings(conn, tid) if m.channel == "telegram" else NO_ROW, m.text)]
+    t = T[_lang(bot_settings(conn, tid, m.bot_id) if m.channel == "telegram" else NO_ROW, m.text)]
     return t["no_prices"] + (t["ask_laris"] if m.to and m.to == tgbots.helper() and tickets._team() else "")
 
 
@@ -520,7 +520,7 @@ def _sorry(conn, m) -> str:
     try:
         with conn.transaction():
             tid, _ = resolve_tenant(conn, m, "".join(c for c in m.sender if c.isdigit()))
-            return T[_lang(bot_settings(conn, tid) if tid and m.channel == "telegram" else NO_ROW, m.text)]["sorry"]
+            return T[_lang(bot_settings(conn, tid, m.bot_id) if tid and m.channel == "telegram" else NO_ROW, m.text)]["sorry"]
     except Exception:
         return SORRY
 
@@ -536,6 +536,8 @@ def _process(s, msgs, statuses=(), only=None):
                              (at, wamid, only, only))
         for m in msgs:
             failed, note = False, None
+            if m.bot_id:  # outside the savepoint: a message we could not read is the one a person answers
+                tgbots.heard(conn, m.tenant_id, m.sender, m.bot_id)
             try:
                 with conn.transaction():  # savepoint per message
                     text = _handle(conn, s, m)
@@ -755,7 +757,7 @@ async def tg_inbound(request: Request):
 
 def _bot(key):
     with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
-        return conn.execute("select tenant_id, bot_id, token_enc, secret_enc from tenant_telegram_bots where bot_key=%s", (key,)).fetchone()
+        return conn.execute(f"select tenant_id, bot_id, token_enc, secret_enc from {tgbots.EVERY} where bot_key=%s", (key,)).fetchone()
 
 
 @r.post("/telegram/b/{bot_key}")

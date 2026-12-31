@@ -56,7 +56,7 @@ def send_followup(conn, send, doc_id) -> bool:
     if not d:
         return False
     to = telegram.chat_of(d["contact"]) or d["contact"] if d["channel"] == "telegram" else d["contact"]  # a tg:<id> contact is not a chat id
-    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], to, body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"])))
+    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], to, body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"], to)))
     return True
 
 
@@ -123,7 +123,7 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
     else:
         w = mailer.Q[t["doc_language"]]
         wid = svc.send_document(channel, to, pdf, name, w["quote"].format(no=m["doc_no"]) + (f"\n{note}" if note else "")
-                                + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, t["id"], channel, t["wa_phone_number_id"]))
+                                + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, t["id"], channel, t["wa_phone_number_id"], to))
     _record_message(conn, None, doc_id, "out", channel, f"Quotation {m['doc_no']} sent as a PDF" + (f": {note}" if note else ""), wid)
 
 
@@ -151,7 +151,7 @@ def send_quote(conn, svc, doc_id, accept_url: str | None = None) -> bool:
         [w["quote"].format(no=d["doc_no"])]
         + [f"{l['line_no']}. {l['description']} x {l['qty']:f} {l['uom']} @ {cur} {l['unit_price']:.2f}" for l in ls]
         + [f"{w['total']}: {cur} {total:.2f}"] + ([f"{w['until']}: {mailer.day(d['valid_until'], t['doc_language'])}"] if d["valid_until"] else []) + ([t["own"]] if t["own"] else []))
-    wid = svc.send(d["channel"], d["contact"], body + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"]))
+    wid = svc.send(d["channel"], d["contact"], body + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"], d["contact"]))
     _record_message(conn, None, doc_id, "out", d["channel"], body, wid)
     try:  # the text is out; the PDF is a bonus that must not turn a delivered quote into a failed one
         deliver_quote(conn, svc, doc_id, d["channel"], d["contact"])

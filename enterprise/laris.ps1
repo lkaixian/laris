@@ -13,7 +13,7 @@ param(
     [string]$Sig = '', [string]$ConfirmWord = '',
     [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
     [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
-    [string]$Number = '',  # chats, limits
+    [string]$Number = '', [string]$Bot = '',  # chats, limits
     [string]$Cores = '', [string]$Memory = '', [string]$Disk = '', [string]$To = '',  # limits, with -At
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
@@ -542,7 +542,7 @@ function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business
             if ($A1 -eq 'whatsapp') { $env:LARIS_VALUE2 = Read-Hidden 'The app secret, from App settings, Basic' }
         }
     }
-    if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
+    if ($Bot) { $a += '--bot', $Bot }; if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
     if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
     $id = Get-Box app
     & { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE -e LARIS_VALUE2 $id python scripts/chats.py @a }
@@ -921,8 +921,8 @@ function Show-Help {
     Say '                 devices off lets any device in'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'
-    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp -Number ID,'
-    Say '                 and off after either one takes it away'
+    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one;'
+    Say '                 chats telegram, chats whatsapp -Number ID, and off after either one takes it away (-Bot NAME when you have several, up to 10)'
     Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME, places add cloud (1 GB free),'
     Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
     Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'

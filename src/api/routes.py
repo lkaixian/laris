@@ -708,7 +708,7 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """PDPA erasure request for a customer: identity and chat text go, the quote rows stay (financial record)."""
     require_perm(ctx, "erase_party")
     c = ctx.conn
-    p = c.execute("select id, role from parties where id=%s and tenant_id=%s for update", (party_id, ctx.tenant_id)).fetchone()
+    p = c.execute("select id, role, contact from parties where id=%s and tenant_id=%s for update", (party_id, ctx.tenant_id)).fetchone()
     if not p:
         raise ApiError(404, "not_found", "party not found")
     if p["role"] != "customer":
@@ -728,6 +728,7 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
     c.execute("delete from form_answers where enquiry_id in (select id from enquiries where party_id=%s)", (party_id,))  # their pictures go with them
     c.execute("delete from same_person where keep_id=%s or other_id=%s", (party_id, party_id))  # it holds the details of a customer who was joined into this one
+    c.execute("delete from telegram_chat_bots where tenant_id=%s and chat=regexp_replace(%s, '^\\s*(tg|telegram):|\\s+$', '', 'gi')", (ctx.tenant_id, p["contact"] or ""))
     c.execute("delete from tin_checks where tenant_id=%s and party_id=%s", (ctx.tenant_id, party_id))  # the TIN and registration number LHDN was asked about
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})

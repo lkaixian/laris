@@ -3,7 +3,7 @@ import hashlib
 import logging
 import re
 
-from .. import db, mailer, tgbots, tgpoll
+from .. import db, mailer, own_bots, tgbots, tgpoll
 from ..channels import telegram
 from ..channels.base import InboundMessage
 from ..errors import ApiError
@@ -14,6 +14,8 @@ log = logging.getLogger("laris")
 SUPPORT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+support|support(?:@\w+)?)(?:\s+(.+))?\s*$", re.I | re.S)
 TICKETS_CMD = re.compile(r"\s*/tickets?(@\w+)?\s*$", re.I)
 NEWBOT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+newbot|newbot(?:@\w+)?)\s*$", re.I)
+MYBOTS_CMD = re.compile(r"\s*/mybots?(?:@\w+)?\s*$", re.I)
+OWN_CMD = re.compile(r"\s*/start(?:@\w+)?\s+own_(\w{6,40})\s*$", re.I)  # the link an own server showed (src/own_bots.py)
 T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {shop}. \x02 and \x03 = bold from here to there (telegram.bold)
     "en": {"hello": "👋 \x02Hello, this is LARIS.\x03\n\n💬 \x02Need help?\x03\nWrite your question here. A person from our team answers in this chat.\n\n"
                     "🤖 \x02Want a Telegram bot for your shop?\x03\nLink your LARIS account first (/link). Then you create the bot with one tap.",
@@ -32,6 +34,11 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
            "not_owner": "🙏 Only the owner of the business can create its bot.",
            "several": "🙏 You own more than one business on LARIS, so we cannot tell which one the bot is for. Create it in BotFather and paste its token under Settings, Channels.",
            "unavailable": "🙏 Bots cannot be created here right now. Try again later, or create one in BotFather and paste its token under Settings, Channels.",
+           "bots": "📋 \x02{shop}\x03: {n} of {most}", "bots_own": " (your own server)", "no_bot": "no bot yet", "bots_end": "\n\n⚙️ Open your page to change the name, description and replies of each one.",
+           "bots_none": "📋 You have no bot yet.",
+           "own_make": "🤖 \x02Create a bot for {shop}\x03\n\nIt will belong to the LARIS server of that business. Go on only if you started this in LARIS yourself.\n\n1. Press the button below.\n2. Confirm in Telegram.\n3. Go back to LARIS: it connects the bot by itself.",
+           "own_bad": "⚠️ That link is no longer good. Start again in LARIS on your server.",
+           "own_done": "🎉 \x02@{bot} is made.\x03\n\nGo back to LARIS on your server. It connects the bot within a few seconds.\n\n📋 /mybots shows all your bots.",
            "tries": "⏳ Too many tries. Please wait an hour, or ask for a new link in the LARIS dashboard.", "bad_code": w.BAD_CODE,
            "taken": "⚠️ This Telegram account is already linked to someone else at {shop}. Send /unlink from it first.",
            "done": "✅ \x02Linked to {shop}\x03 as {name}{span}.\n\n📸 \x02Add products:\x03 send a product photo with the caption /catalog\n📄 \x02Record prices:\x03 forward a supplier's price list\n\n🔓 /unlink ends the link.",
@@ -55,6 +62,11 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
            "not_owner": "🙏 Hanya pemilik perniagaan boleh mencipta botnya.",
            "several": "🙏 Anda memiliki lebih daripada satu perniagaan di LARIS, jadi kami tidak tahu bot itu untuk yang mana. Cipta dalam BotFather dan tampal tokennya di Tetapan, Saluran.",
            "unavailable": "🙏 Bot tidak dapat dicipta di sini sekarang. Cuba lagi nanti, atau cipta dalam BotFather dan tampal tokennya di Tetapan, Saluran.",
+           "bots": "📋 \x02{shop}\x03: {n} daripada {most}", "bots_own": " (pelayan anda sendiri)", "no_bot": "belum ada bot", "bots_end": "\n\n⚙️ Buka halaman anda untuk menukar nama, penerangan dan balasan setiap satu.",
+           "bots_none": "📋 Anda belum mempunyai bot.",
+           "own_make": "🤖 \x02Cipta bot untuk {shop}\x03\n\nBot ini akan menjadi milik pelayan LARIS perniagaan itu. Teruskan hanya jika anda sendiri memulakannya dalam LARIS.\n\n1. Tekan butang di bawah.\n2. Sahkan dalam Telegram.\n3. Kembali ke LARIS: ia menyambungkan bot itu sendiri.",
+           "own_bad": "⚠️ Pautan itu tidak lagi boleh digunakan. Mulakan semula dalam LARIS di pelayan anda.",
+           "own_done": "🎉 \x02@{bot} sudah dicipta.\x03\n\nKembali ke LARIS di pelayan anda. Ia menyambungkan bot itu dalam beberapa saat.\n\n📋 /mybots menunjukkan semua bot anda.",
            "tries": "⏳ Terlalu banyak percubaan. Sila tunggu sejam, atau minta pautan baharu di papan pemuka LARIS.", "bad_code": "⚠️ Pautan itu tidak berfungsi. Minta yang baharu di papan pemuka LARIS (Pasukan, Pautkan Telegram).",
            "taken": "⚠️ Akaun Telegram ini sudah dipautkan kepada orang lain di {shop}. Hantar /unlink daripadanya dahulu.",
            "done": "✅ \x02Dipautkan kepada {shop}\x03 sebagai {name}{span}.\n\n📸 \x02Tambah produk:\x03 hantar gambar produk dengan kapsyen /catalog\n📄 \x02Rekod harga:\x03 majukan senarai harga pembekal\n\n🔓 /unlink menamatkan pautan.",
@@ -63,7 +75,7 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
            "bot_on": "🎉 \x02Bot anda @{bot} telah disambungkan.\x03\n\nPelanggan boleh menghantar mesej kepadanya sekarang. Buka dan tulis \"hai\" untuk mencubanya."},
 }
 ICON = {"open": "🕒", "waiting": "💬", "closed": "✅"}  # a question's state, in the list of them
-PRESS = {"/support", "/tickets", "/newbot", "/link"}  # what a button of this bot may say in the person's place: only commands that change nothing by themselves
+PRESS = {"/support", "/tickets", "/newbot", "/link", "/mybots"}  # what a button of this bot may say in the person's place: only commands that change nothing by themselves
 
 
 def _ms(lang) -> str:
@@ -114,6 +126,30 @@ def _new_bot(conn, m, http) -> tuple[str, dict | None]:
         return _say(m, "make", shop=x["business"]), {"inline_keyboard": [[{"text": _say(m, "make_b"), "url": x["link"]}]]}
     keys = _sign_key(m) if x["why"] == "not_linked" else [{"text": _say(m, "bot_b", bot=x["bot"]), "url": f"https://t.me/{x['bot']}"}] if x["why"] == "has_bot" and x["bot"] != "?" else None
     return _say(m, x["why"], shop=x["business"], bot=x["bot"]), {"inline_keyboard": [keys]} if keys else None
+
+
+def _my_bots(conn, m, http) -> tuple[str, dict | None]:
+    """/mybots -> each business with its bots and how many it may have, and the page where each one is set."""
+    from .telegram_bots import mine
+    x, base = mine(conn, m.sender, http), mailer.base_url() or ""
+    told = "\n\n".join(_say(m, "bots", shop=a["shop"], n=len(a["bots"]), most=a["most"]) + (_say(m, "bots_own") if a["own"] else "") + "\n"
+                       + ("\n".join(f"• @{b['username']}" for b in a["bots"]) or _say(m, "no_bot")) for a in x["accounts"])
+    page = [[{"text": _say(m, "page_b"), "web_app": {"url": f"{base}/telegram.html"}}]] if base.startswith("https://") and not tgpoll.on() else []
+    rows = (page if told else []) + ([[{"text": _say(m, "make_b"), "url": x["link"]}]] if x["link"] else [] if x["linked"] or told else [_sign_key(m)])
+    return (told or _say(m, "bots_none")) + (_say(m, "bots_end") if page and any(a["bots"] for a in x["accounts"]) else ""), {"inline_keyboard": rows} if rows else None
+
+
+def _own_bot(conn, m, code: str, http) -> tuple[str, dict | None]:
+    """The link of somebody's own server -> what to do, and the button that makes the bot."""
+    from .telegram_bots import _create_url, _manager
+    try:
+        throttle(f"ownbot:{m.sender}", 20, 3600, "too many tries", HITS)
+    except ApiError:
+        return _say(m, "tries"), None
+    got, manager = own_bots.opened(conn, code, m.sender), _manager(http)
+    if not got or not manager:
+        return _say(m, "unavailable" if got else "own_bad"), None
+    return _say(m, "own_make", shop=got[0]), {"inline_keyboard": [[{"text": _say(m, "make_b"), "url": _create_url(manager, *got)}]]}
 
 
 def _helper_link(conn, m, code, scope=None) -> tuple[str, bool]:
@@ -202,6 +238,10 @@ def _helper(s, m, token, scope=None):
             mine = tickets.of_chat(conn, chat)
             reply = f"{telegram.bold(tickets.CHAT_HEAD)}\n\n{_say(m, 'tickets' if mine else 'no_tickets')}"
             markup = {"inline_keyboard": [[{"text": f"{ICON[x['status']]} {x['no']} ({_say(m, x['status'])}) {x['title']}"[:60], "url": x["link"]}] for x in mine] + [_ask_keys(m)[:1]]}
+        elif scope is None and (o := OWN_CMD.match(cmd)):
+            reply, markup = _own_bot(conn, m, o.group(1), s.http)
+        elif scope is None and MYBOTS_CMD.match(cmd):
+            reply, markup = _my_bots(conn, m, s.http)
         elif scope is None and NEWBOT_CMD.match(cmd):
             reply, markup = _new_bot(conn, m, s.http)
         elif desk and (sup := SUPPORT_CMD.match(cmd)):
@@ -271,8 +311,14 @@ def _managed_bot(s, mb, token):
     keys = None
     try:
         with db.tx("staff", "system:helper", tenant=db.ALL_TENANTS) as conn:
-            owners = conn.execute(f"select id, tenant_id from users where active and role = 'owner' and {w.HANDLE_Q}", {"s": uid}).fetchall()
-            if len(owners) != 1:
+            words = T[_ms((mb.get("user") or {}).get("language_code"))]
+            theirs = own_bots.made(conn, uid, mb["bot"])
+            if theirs is False:
+                return  # a changed name or token of a bot on somebody's own server
+            owners = [] if theirs else conn.execute(f"select id, tenant_id from users where active and role = 'owner' and {w.HANDLE_Q}", {"s": uid}).fetchall()
+            if theirs:
+                msg = words["own_done"].format(bot=mb["bot"].get("username"))
+            elif len(owners) != 1:
                 msg = w.NOT_OWNER
             else:
                 tid = owners[0]["tenant_id"]
@@ -281,10 +327,10 @@ def _managed_bot(s, mb, token):
                 if gone and gone["event"].endswith("disconnected"):
                     return  # Telegram also reports a changed token: a bot the owner took away stays away
                 new = telegram.managed_bot_token(bot, client=s.http, token=token)
-                if tgbots.token_for(conn, tid) == new:
+                had = conn.execute(f"select token_enc from {tgbots.EVERY} where tenant_id=%s and bot_id=%s", (tid, bot)).fetchone()
+                if had and tgbots.decrypt(had["token_enc"]) == new:
                     return  # our own "New token" button: already in use
-                me = telegram_bots.connect_bot(Ctx(conn, "owner", owners[0]["id"], owners[0]["tenant_id"], "", frozenset()), new, s.http)
-                words = T[_ms((mb.get("user") or {}).get("language_code"))]
+                me = telegram_bots.connect_bot(Ctx(conn, "owner", owners[0]["id"], owners[0]["tenant_id"], "", frozenset()), new, s.http, more=tgbots.most(conn, tid) > 1)
                 msg, keys = words["bot_on"].format(bot=me.get("username")), {"inline_keyboard": [[{"text": words["bot_b"].format(bot=me.get("username")), "url": f"https://t.me/{me.get('username')}"}]]}
     except ApiError as e:
         msg = e.message

@@ -18,9 +18,14 @@
       ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .35rem; }
       section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; display: grid; gap: .7rem; }
       ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
-      li button { width: 100%; text-align: start; font-weight: 400; }
-      textarea { font: inherit; width: 100%; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical; }
-      textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+      li button { width: 100%; text-align: start; font-weight: 400; white-space: pre-line; overflow-wrap: anywhere; }
+      section > div { display: grid; gap: .3rem; }
+      label { font-weight: 600; }
+      h2:focus { outline: none; }
+      input, select, textarea { font: inherit; width: 100%; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical; }
+      input, select { min-height: 48px; }
+      button:disabled { opacity: .6; }
+      input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
       button { font: inherit; font-weight: 600; min-height: 48px; border: 0; border-radius: 10px; background: var(--go); color: var(--go-ink); cursor: pointer; padding: .5rem 1rem; }
       button.second { background: transparent; color: var(--ink); border: 1px solid var(--line); }
       button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

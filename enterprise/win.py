@@ -156,6 +156,18 @@ def python(*a: str, windowless: bool = False) -> list[str]:
     return [str(live() / "runtime" / ("pythonw.exe" if windowless else "python.exe")), "-X", "utf8", *a]
 
 
+def script_shown(*a: str) -> bool:
+    """The same, with what it says shown at once: for one that waits for a person."""
+    p = subprocess.Popen(python(*a), cwd=live(), env=app_env(None), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDE)
+    try:
+        while t := p.stdout.read(1):
+            print(t, end="", flush=True)
+    except KeyboardInterrupt:
+        p.kill()
+        raise
+    return p.wait() == 0
+
+
 def script(*a: str, env: dict | None = None, quiet: bool = False) -> tuple[bool, str]:
     """Run one of LARIS's own scripts with the settings of this server."""
     r = subprocess.run(python(*a), cwd=live(), env=app_env(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDE)
@@ -1359,8 +1371,10 @@ def cmd_chats(a) -> int:
         os.environ["LARIS_VALUE"] = asked("LARIS_VALUE", "The token @BotFather gave you" if a.what == "telegram" else "The access token of your app at Meta", hide=True)
         if a.what == "whatsapp":
             os.environ["LARIS_VALUE2"] = asked("LARIS_VALUE2", "The app secret, from App settings, Basic", hide=True)
-    for k in ("number", "business"):
+    for k in ("bot", "number", "business"):
         w += [f"--{k}", getattr(a, k)] if getattr(a, k) else []
+    if a.off == "new":
+        return 0 if script_shown("scripts/chats.py", *w) else 1
     return 0 if script("scripts/chats.py", *w, *(["--json"] if a.json else []))[0] else 1
 
 
@@ -2041,8 +2055,8 @@ def parser() -> argparse.ArgumentParser:
     add("signin", cmd_signin, "sign in with your LARIS account in the browser: finds your licence key and puts it in", "--json", ("--site", opt))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "the AI services LARIS asks, in your order: list them, or cloud, own KEY (ILMU), add, change, remove, test, models; ai add --help says more", ("words", {"nargs": argparse.REMAINDER}))
-    add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp, and off after either one",
-        ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off"]}), ("--number", opt), ("--business", opt), "--json")
+    add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one, chats telegram and chats whatsapp take a token, and off after either one (--bot NAME when you have several)",
+        ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off", "new"]}), ("--bot", opt), ("--number", opt), ("--business", opt), "--json")
     add("aitools", cmd_aitools, "AI control, what an AI tool on this computer may do with this server: on, off, add NAME, change, remove, yes NUMBER, no NUMBER, log; aitools add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("mcp", cmd_mcp, "(used by an AI tool) the program it talks to")
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))

@@ -2,14 +2,27 @@
 
 ## 2026.0.11.ALPHA
 
+### New
+
+- LARIS Builder: make your own forms and share the link. Every answer arrives as an enquiry, and you choose how long answers are kept
+- Connect your own n8n, with three ready-made workflows to start from
+- Codex and OpenClaw can be connected as AI tools too, and Support has a guide for each
+- No limit on people, or on lookups by your own AI tools
+
 ### Your customers
 
+- Customers waiting for a first answer show on Home and in the menu
+- Two customers with the same phone number or email are pointed out. Join them, keep them apart, or separate them again
+- The enquiry form speaks the customer's language, and the page after an online payment says what really happened
 - A customer can ask for a person. The automatic answers stop in that chat, and you answer from Enquiries, in WhatsApp or Telegram
 - Set your own opening hours for each day, with breaks, nights past midnight and holidays with a message of their own. Or be open 24 hours
 - Asking for a review shows the message first, and nobody is asked after a delivery that had a problem
 
 ### Your papers
 
+- Quotes a colleague prepared show on Home and under Approvals for the person who approves them
+- An order can finish without a signature, with the reason
+- Sending a quote asks for a missing phone number or email there and then
 - Number quotes, invoices and other papers your own way, and carry on from your last number
 - An AI tool may suggest a new look for your papers, if you allow it. Nothing changes before you press Use it
 
@@ -20,6 +33,8 @@
 
 ### People and safety
 
+- Erasing a customer clears every personal detail
+- With Docker, the database has no way to the internet
 - Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner. All are off until you turn them on
 - Your business has its own time zone, for due dates, reminders and reports
 - Tabs of the same browser share one sign-in
@@ -27,6 +42,11 @@
 
 ### Mended
 
+- Revenue, performance and long lists stay quick with years of records, and old unfinished work no longer drops off a list
+- Backups to Cloudflare R2 finish, and a backup made while LARIS is starting tries again
+- When only Telegram, WhatsApp or the AI is down, LARIS says which one and goes on working
+- Pages fit phones and tablets, and Tamil has no gaps in the app
+- One recurring invoice with a problem no longer holds back the others
 - LARIS comes back by itself after Windows restarts, also on a server that was updated from an older version
 - Stop says that LARIS stays off after a restart too
 - Dates on papers made before 8 in the morning could be a day early, and a quote could end at 8 in the morning of its last day

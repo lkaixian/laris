@@ -2,6 +2,8 @@
 
 The same LARIS as Enterprise, on the customer's own computer, with the plan their account already has. Not built yet; planned for after the first pilot shops. The page is `#/community` (`web/src/Community.tsx`) on the branch `community-draft`; nothing links to it.
 
+How the program could look on Windows: `Community-Preview.cmd` (also with `-Plan free`, `-Plan pro` or `-Setup`). It opens the real Enterprise window in blue with sample data, and adds the page Your plan. It installs and changes nothing.
+
 ## Decided by the owner
 
 - Free to use, not open source. Enterprise keeps its name; this is not a new name for it.

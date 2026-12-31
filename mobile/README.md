@@ -71,7 +71,7 @@ Without a key of its own the release build is signed with this computer's debug 
 ## Publish a test version
 
 1. Once: `powershell -ExecutionPolicy Bypass -File mobile\make-key.ps1` makes the signing key. Keep a copy of both files it names away from this computer: without them no phone can be updated.
-2. Raise `version:` in `pubspec.yaml` (the number after `+` too) and `versionName` in `android/app/build.gradle.kts`.
+2. Raise `version:` in `pubspec.yaml` (the number after `+` too).
 3. `bash mobile/release.sh` tests, builds, checks the signature and writes `mobile/build/download/`.
 4. Copy the `.apk` and then `latest.json` to `downloads/android/` on the server. `/download/android` shows the button at once.
 

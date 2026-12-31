@@ -800,6 +800,14 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Every day", "Setiap hari"), &[
+        ("Home shows customers waiting for an answer, and quotes waiting for your approval", "Utama menunjukkan pelanggan yang menunggu jawapan, dan sebut harga yang menunggu kelulusan anda"),
+    ]),
+    (("Problems fixed", "Masalah yang dibaiki"), &[
+        ("When only Telegram or the AI does not answer, the message says so and LARIS goes on working", "Apabila hanya Telegram atau AI tidak menjawab, mesej menyatakannya dan LARIS terus berfungsi"),
+        ("Phone numbers written as 0060 or +60 (0) open the right WhatsApp chat", "Nombor telefon yang ditulis sebagai 0060 atau +60 (0) membuka sembang WhatsApp yang betul"),
+        ("A security update in the part that talks to the Linux desktop", "Kemas kini keselamatan pada bahagian yang berhubung dengan desktop Linux"),
+    ]),
     (("Getting started", "Bermula"), &[
         ("Home shows a new shop its first three steps: business details, first customer, first quote", "Utama menunjukkan tiga langkah pertama kepada kedai baharu: butiran perniagaan, pelanggan pertama, sebut harga pertama"),
         ("An empty list says how it gets filled, and reports use plain words in a sensible order", "Senarai kosong menyatakan cara ia diisi, dan laporan menggunakan perkataan mudah dalam susunan yang teratur"),

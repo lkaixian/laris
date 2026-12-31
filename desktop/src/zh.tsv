@@ -7,6 +7,7 @@ A heading or paragraph is still empty.	有标题或段落还是空的。
 A newer LARIS is installed	已安装更新的 LARIS
 A newer version is available:	有新版本可用：
 A page that shows buyers who you are.	向买家介绍你是谁的页面。
+A security update in the part that talks to the Linux desktop	更新了与 Linux 桌面通信的部分，修复安全问题
 A simple online shop page.	一个简单的网店页面。
 A summary sent to you each morning.	每天早上发给你的摘要。
 A supplier cost has changed since pricing.	报价后供应商成本有变动。
@@ -1368,6 +1369,7 @@ When it is ready, make the delivery order	货品准备好后，开送货单
 Waiting for the customer to sign for the delivery	等待客户签收
 Everything has arrived. Issue the invoice	货品已全部送达，请开发票
 Check your bank, then record the payment that is left	核对银行账户，然后登记余款
+Home shows customers waiting for an answer, and quotes waiting for your approval	首页显示等待回复的客户，以及等待您批准的报价
 This order is finished	此订单已完成
 Open the documents below	请打开下方的单据
 Delivery	送货
@@ -1985,6 +1987,7 @@ Changes pause on	暂停更改日期
 Paused, only reading works	已暂停，仅可查看
 Quotes approved	已批准报价
 Free quotes a month	每月免费报价
+Phone numbers written as 0060 or +60 (0) open the right WhatsApp chat	写成 0060 或 +60 (0) 的电话号码会打开正确的 WhatsApp 聊天
 Requests from other software	其他软件的请求
 What the AI may do	AI 可以做什么
 AI provider	AI 供应商
@@ -2154,3 +2157,4 @@ Accept supplier prices into the cost book	把供应商价格收入成本册
 Erase a customer's personal data	删除客户的个人数据
 Approve or ignore proposed extra fields	批准或忽略建议的额外字段
 Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner	把单项店主权限（如批准报价或开具发票）授予某个角色，而无需让对方成为店主
+When only Telegram or the AI does not answer, the message says so and LARIS goes on working	如果只是 Telegram 或 AI 没有回应，消息会说明，LARIS 仍可继续使用

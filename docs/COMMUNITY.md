@@ -10,6 +10,7 @@ The same LARIS as Enterprise, on the customer's own computer, with the plan thei
 - A web address from us: yes. AI control of the server: yes. Fully offline: no. Company sign-in (OIDC): no.
 - Help with LARIS itself follows the plan (Pro first). Help with the computer, Windows, Docker and network comes from the community; with Enterprise, from our team.
 - Free is smaller: one page in an uploaded shop website (built, `site_pages` in `src/license.py`) and one encrypted backup copy online.
+- A Community shop takes one of the 16/16/4/4 places: it starts with a LARIS Cloud account, and the account holds the place. One account is one place, also when it moves to its own computer or back. `src/slots.py` already counts this way.
 - Blue.
 
 ## To build, in this order
@@ -24,6 +25,5 @@ The same LARIS as Enterprise, on the customer's own computer, with the plan thei
 
 ## Still open
 
-- Do Community shops use up one of the 16/16/4/4 places? Suggested: no, their data is not on our server.
 - Some companies will take Pro here instead of Enterprise. Accepted for now.
 - The terms need a part for this edition, and a lawyer's look.

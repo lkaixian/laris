@@ -7,11 +7,11 @@ import logging
 import os
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
 from .. import auth, db, download_notify, mailer, ocr, pipeline, tgbots, ticket_mail, two_step_reset, worktime
 from ..channels import telegram
@@ -88,6 +88,40 @@ def of_chat(conn, chat: str) -> list[dict]:
     return [{"no": x["no"], "title": x["title"], "status": x["status"], "link": _link(x["id"])} for x in rows]
 
 
+def _theirs(c, chat: str, no: int, lock=False) -> dict:
+    """A report of this Telegram chat. Nobody else learns whether the number exists."""
+    t = c.execute("select * from tickets where no=%s and tg_chat=%s" + (" for update" if lock else ""), (no, chat)).fetchone()
+    if not t:
+        raise ApiError(404, "not_found", "There is no report at this link. It may have been deleted.")
+    return t
+
+
+def chat_view(c, t: dict) -> dict:
+    """One report for the page inside Telegram: what the report's own page shows, and the way to that page (pictures, deleting)."""
+    v = _view(c, t)
+    return {**v, "link": _link(t["id"]), "files": [{**f, "url": f"/api/tickets/{t['id']}/files/{f['id']}"} for f in v["files"]]}
+
+
+def chat_read(chat: str, no: int) -> dict:
+    with _tx() as c:
+        return chat_view(c, _theirs(c, chat, no))
+
+
+def chat_say(svc, chat: str, no: int, text: str) -> dict:
+    throttle(f"ticket-tg:{chat}", 20, 3600, SLOW)
+    with _tx() as c:
+        t = _theirs(c, chat, no, lock=True)
+        _say(c, t, "sender", text, "open")
+        out, priority = chat_view(c, _theirs(c, chat, no)), first(c, t["id"])
+    _team_mail(svc, t["no"], t["app"], "The sender wrote again", priority)
+    return out
+
+
+def follow(c, chat: str, key: str) -> dict | None:
+    """The secret of a report's own page opened in this chat: from now on it is listed and answered here too. None: no such report, or another chat has it."""
+    return c.execute("update tickets set tg_chat=%s where id=%s and (tg_chat is null or tg_chat=%s) returning no, title", (chat, UUID(key), chat)).fetchone()
+
+
 def from_chat(svc, chat: str, text: str, lang: str, no: int | None = None, fresh: bool = False) -> str | None:
     """Words from a Telegram chat go on in the report they answer (no), start a new one (fresh), or else go on in the last one that is not finished.
     What to say back, or None (the bot's thumbs-up is enough)."""
@@ -109,18 +143,18 @@ def from_chat(svc, chat: str, text: str, lang: str, no: int | None = None, fresh
         return None
     h = {"days": worktime.REPLY_DAYS, "open": worktime.SUPPORT["open"], "close": worktime.SUPPORT["close"], "link": _link(t["id"])}
     return (telegram.bold(f"{CHAT_HEAD} ({t['no']})") + "\n\n" + ("✅ Terima kasih. Mesej anda telah sampai kepada kami. Kami menjawab di sini dalam {days} hari bekerja (Isnin hingga Jumaat, {open} hingga {close}, waktu Malaysia).\n\n"
-            "📎 Untuk menambah gambar atau memadam laporan: {link}\n\n🔒 Pautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
+            "↩️ Untuk menulis lagi, balas mesej ini.\n📎 Untuk menambah gambar atau memadam laporan: {link}\n\n🔒 Pautan ini peribadi. Kami tidak pernah meminta kata laluan atau kod." if ms else
             "✅ Thank you. Your message has reached us. We answer here within {days} working day (Monday to Friday, {open} to {close}, Malaysia time).\n\n"
-            "📎 To add a picture or delete the report: {link}\n\n🔒 The link is private. We never ask for a password or a code.").format(**h))
+            "↩️ To write more, reply to this message.\n📎 To add a picture or delete the report: {link}\n\n🔒 The link is private. We never ask for a password or a code.").format(**h))
 
 
 def _to_chat(svc, t: dict, text: str, closed: bool) -> None:
     ms = t["lang"] == "ms"
-    end = "" if not closed else "\n\n✅ Laporan ini ditutup. Jika belum selesai, tulis di sini dan ia akan dibuka semula." if ms else "\n\n✅ This report is closed. If it is not solved, write here and it opens again."
-    whole = telegram.bold(f"{CHAT_HEAD} ({t['no']})") + f"\n\n{text}{end}"
+    end = ("✅ Laporan ini ditutup. Jika belum selesai, balas mesej ini dan ia akan dibuka semula." if ms else "✅ This report is closed. If it is not solved, reply to this message and it opens again.") if closed else (
+        "↩️ Mahu menjawab? Tekan lama mesej ini, pilih Balas, dan tulis. Ia terus sampai kepada kami." if ms else "↩️ Want to answer? Hold this message, choose Reply, and write. It comes straight to us.")
     try:
-        for i in range(0, len(whole), 4000):  # Telegram takes 4096 characters in one message
-            svc.send("telegram", t["tg_chat"], whole[i:i + 4000], tgbots.helper())
+        for i in range(0, len(text), 3500):  # Telegram takes 4096 characters in one message; each part says which report it is, so each can be answered
+            svc.send("telegram", t["tg_chat"], telegram.bold(f"{CHAT_HEAD} ({t['no']})") + f"\n\n{text[i:i + 3500]}" + (f"\n\n{end}" if i + 3500 >= len(text) else ""), tgbots.helper())
     except Exception as e:  # noqa: BLE001  the answer is on the desk and on the report's page; never the text: it can hold a token
         log.warning("an answer to a Telegram chat failed: %s", type(e).__name__)
 
@@ -156,6 +190,17 @@ class Answer(Words):
     close: bool = False
 
 
+def _tag(v):
+    return " ".join(v.replace("\x00", "").lower().split()) if isinstance(v, str) else v
+
+
+Tag = Annotated[str, BeforeValidator(_tag), Field(min_length=1, max_length=30, pattern=r"^[^,\x00-\x1f\x7f]+$")]
+
+
+class Tags(BaseModel, extra="forbid"):
+    tags: list[Tag] = Field(max_length=10)
+
+
 class Status(BaseModel, extra="forbid"):
     status: Literal["open", "waiting", "closed"]
 
@@ -163,8 +208,13 @@ class Status(BaseModel, extra="forbid"):
 def _view(c, t: dict, team: bool = False) -> dict:
     m = c.execute("select id, author, body, by_mail, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
     f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
-    keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
-    return {**{k: t[k] for k in keys}, "helped": t["helped"], "answers_by_email": bool(t["email"]), "answers_by_telegram": bool(t["tg_chat"]), "messages": m, "files": f}
+    keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang", "tags") if team else ())
+    return {**{k: t[k] for k in keys}, "helped": t["helped"], "answers_by_email": bool(t["email"]), "answers_by_telegram": bool(t["tg_chat"]), "messages": m, "files": f, **({"known_tags": [x["tag"] for x in _tags(c)]} if team else {})}
+
+
+def _tags(c, status: str | None = None) -> list[dict]:
+    """Every tag in use, and how many reports (with this status) carry it."""
+    return c.execute("select tag, count(*) filter (where status=%s or %s::text is null) n from tickets, unnest(tags) tag group by tag order by lower(tag) limit 200", (status, status)).fetchall()
 
 
 def _get(c, tid, lock=False) -> dict:
@@ -216,9 +266,12 @@ def create(body: New, request: Request, tasks: BackgroundTasks):
     return JR({"id": t["id"], "no": t["no"]}, status_code=201)
 
 
+READS = 1500  # an hour: the page looks for new answers every ten seconds while it is open
+
+
 @r.get("/tickets/{tid}")
 def read(tid: UUID, request: Request):
-    throttle(f"ticket-read:{auth.caller(request)}", 300, 3600, SLOW)
+    throttle(f"ticket-read:{auth.caller(request)}", READS, 3600, SLOW)
     with _tx() as c:
         return JR(_view(c, _get(c, tid)), headers={"Cache-Control": "no-store"})
 
@@ -290,7 +343,7 @@ def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
 @r.get("/tickets/{tid}/files/{fid}")
 def file_(tid: UUID, fid: UUID, request: Request):
     """Also what the team's page shows: a picture tag cannot send a session."""
-    throttle(f"ticket-read:{auth.caller(request)}", 300, 3600, SLOW)
+    throttle(f"ticket-read:{auth.caller(request)}", READS, 3600, SLOW)
     with _tx() as c:
         f = c.execute("select name, picture, data from ticket_files where id=%s and ticket_id=%s", (fid, tid)).fetchone()
     if not f:
@@ -327,17 +380,18 @@ def _by_no(c, no: int, lock=False) -> dict:
 
 @r.get("/admin/tickets")
 def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App | None = None, before: int | None = Query(None, ge=1),
-               q: str | None = Query(None, max_length=140), ctx: Ctx = Depends(read_ctx)):
-    """q looks in the number, the title and the email address, in every status."""
+               q: str | None = Query(None, max_length=140), tag: Annotated[list[Tag], Query(max_length=10)] = [], ctx: Ctx = Depends(read_ctx)):
+    """q looks in the number, the title and the email address, in every status. tag, once or more: only reports that carry all of them."""
     _admin(ctx)
     q = (q or "").replace("\x00", "").strip()
     like = "%" + re.sub(r"([%_\\])", r"\\\1", q) + "%"
     with _all_tenants(ctx):
-        n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets group by status").fetchall()}
-        rows = ctx.conn.execute(f"""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at, helped, {PRIORITY} priority, {SINCE} since from tickets t
+        n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets where (%s::text is null or app=%s) and tags @> %s::text[] group by status", (app, app, tag)).fetchall()}
+        rows = ctx.conn.execute(f"""select no, app, version, kind, title, lang, status, tags, email is not null answers_by_email, created_at, updated_at, helped, {PRIORITY} priority, {SINCE} since from tickets t
                                    where (status=%s or %s <> '') and (%s::text is null or app=%s) and (%s::bigint is null or no < %s)
-                                     and (%s = '' or no::text = %s or title ilike %s or email ilike %s) order by no desc limit 50""",
-                                (status, q, app, app, before, before, q, q, like, like)).fetchall()
+                                     and (%s = '' or no::text = %s or title ilike %s or email ilike %s) and tags @> %s::text[] order by no desc limit 50""",
+                                (status, q, app, app, before, before, q, q, like, like, tag)).fetchall()
+        tags = _tags(ctx.conn, None if q else status)
         h = ctx.conn.execute("select count(*) filter (where helped) yes, count(*) filter (where not helped) no from tickets where updated_at > now() - interval '90 days'").fetchone()
     for x in rows:
         since = x.pop("since")
@@ -345,7 +399,7 @@ def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App |
         x["late"] = x["waited"] is not None and x["waited"] > worktime.promised(x["priority"])
     if status == "open" and not q:  # ponytail: first within a page of 50, not across pages
         rows.sort(key=lambda x: (not x["priority"], not x["late"]))
-    return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50, "helped": h})
+    return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50, "helped": h, "tags": tags})
 
 
 @r.get("/admin/tickets/{no}")
@@ -377,6 +431,16 @@ def admin_status(no: int, body: Status, ctx: Ctx = Depends(write_ctx)):
     with _all_tenants(ctx):
         _by_no(ctx.conn, no, lock=True)
         ctx.conn.execute("update tickets set status=%s, updated_at=now() where no=%s", (body.status, no))
+        return reply(ctx, _view(ctx.conn, _by_no(ctx.conn, no), team=True))
+
+
+@r.put("/admin/tickets/{no}/tags")
+def admin_tags(no: int, body: Tags, ctx: Ctx = Depends(write_ctx)):
+    """The whole list: what is not in it is taken off. Tags are for the team; the sender never sees them."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        _by_no(ctx.conn, no, lock=True)
+        ctx.conn.execute("update tickets set tags=%s where no=%s", (list(dict.fromkeys(body.tags)), no))
         return reply(ctx, _view(ctx.conn, _by_no(ctx.conn, no), team=True))
 
 

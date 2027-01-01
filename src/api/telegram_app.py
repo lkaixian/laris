@@ -1,5 +1,5 @@
 """The page of the LARIS bot inside Telegram (a Mini App, web/telegram.html). Telegram signs who opened it with the bot's token; nothing else is believed.
-It shows the bots of the shop (and those made for an own server), changes what each one says, gives the link that creates one, unlinks the chat, and asks the LARIS team. Whatever takes something away (disconnect, a new token) stays in LARIS itself, behind its sign-in."""
+It shows the bots of the shop (and those made for an own server), changes what each one says, gives the link that creates one, unlinks the chat, and holds the questions to the LARIS team: asking, reading the answers, writing back. Whatever takes something away (disconnect, a new token) stays in LARIS itself, behind its sign-in."""
 import hashlib
 import hmac
 import json
@@ -146,6 +146,32 @@ def save(body: Set, request: Request):
             raise ApiError(429, "telegram_busy", "Telegram allows only a few changes a day. Try again tomorrow.") from None
         raise NO from None
     return JR(out, headers={"Cache-Control": "no-store"})
+
+
+class Report(Open):
+    no: int = Field(ge=1, le=10**12)
+
+
+class Words(Report):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@r.post("/telegram/app/ticket/read")
+def ticket(body: Report, request: Request):
+    uid, _ = _who(body, request)
+    tickets.here()
+    return JR(tickets.chat_read(uid, body.no), headers={"Cache-Control": "no-store"})
+
+
+@r.post("/telegram/app/ticket/say")
+def ticket_say(body: Words, request: Request):
+    """More words in a question of this chat; a closed one opens again."""
+    uid, _ = _who(body, request)
+    tickets.here()
+    words = body.text.replace("\x00", "").strip()
+    if not words:
+        raise ApiError(422, "empty", "Write your question first.")
+    return JR(tickets.chat_say(svc(request), uid, body.no, words), headers={"Cache-Control": "no-store"})
 
 
 class Ask(Open):

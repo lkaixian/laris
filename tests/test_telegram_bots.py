@@ -474,6 +474,9 @@ def test_words_to_the_laris_bot_reach_the_desk_and_the_answer_goes_back(tge, mon
     from src.api import tickets
     tickets._to_chat(e.svc, {"no": t["no"], "tg_chat": "5551", "lang": "ms"}, "x" * 5000, True)
     assert len(e.svc.sent) == n + 2 and e.svc.sent[-2][2].startswith("LARIS support") and "dibuka semula" in e.svc.sent[-1][2] and e.svc.via[-1] == HELPER
+    assert all(x[2].startswith(f"LARIS support ({t['no']})") for x in e.svc.sent[-2:])  # either part can be answered
+    tickets._to_chat(e.svc, {"no": t["no"], "tg_chat": "5551", "lang": "en"}, "Press Save.", False)
+    assert "Press Save." in e.svc.sent[-1][2] and "choose Reply" in e.svc.sent[-1][2]
     # a linked person: plain words stay staff work, /support and an answer to our message go to the desk
     helper(e, f"/start link_{newcode(e)['code']}", chat=6100, mid=1)
     e.tg.calls.clear()
@@ -572,8 +575,30 @@ def test_reports_and_unlinking_from_telegram(tge, monkeypatch):
     e.tg.calls.clear()
     helper(e, "/tickets", mid=5)
     (_, b), = e.tg.of("sendMessage")
-    assert len(b["reply_markup"]["inline_keyboard"]) == 3 and b["reply_markup"]["inline_keyboard"][0][0]["text"].startswith("🕒 ") and "/#/ticket/" in b["reply_markup"]["inline_keyboard"][0][0]["url"]
+    assert len(b["reply_markup"]["inline_keyboard"]) == 3 and b["reply_markup"]["inline_keyboard"][0][0]["text"].startswith("🕒 ") and b["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"].endswith(f"/telegram.html?ticket={one[0]['no']}")
     assert app(chat=9901).json()["tickets"] == []
+    # one question, read and answered on the page inside Telegram
+    no = one[0]["no"]
+    e.sql("insert into ticket_messages(ticket_id, author, body) select id, a, b from tickets, (values ('team', 'We look into it.'), ('note', 'ask Wei')) v(a, b) where no=%s" % no)
+    e.sql("update tickets set status='closed' where no=%s" % no)
+    x = app("/ticket/read", no=no).json()
+    assert [m["author"] for m in x["messages"]] == ["sender", "sender", "team"] and "Wei" not in str(x) and "/#/ticket/" in x["link"] and x["status"] == "closed"
+    x = app("/ticket/say", no=no, text="Thank you").json()
+    assert x["messages"][-1]["body"] == "Thank you" and x["status"] == "open"
+    for chat, path, more in ((9901, "/ticket/read", {}), (9901, "/ticket/say", {"text": "x"}), (5551, "/ticket/read", {"no": 999999})):
+        assert app(path, chat=chat, **{"no": no, **more}).status_code == 404
+    assert app("/ticket/say", no=no, text="  ").status_code == 422
+    # a report from the website: its secret, opened in a chat, shows it there; a second chat cannot take it over
+    w = e.c.post("/api/tickets", json={"app": "web", "title": "The list is empty", "text": "I saw nothing."}).json()
+    key = f"/start t_{w['id'].replace('-', '')}"
+    e.tg.calls.clear()
+    helper(e, key, chat=9902, mid=1)
+    (_, b), = e.tg.of("sendMessage")
+    assert f"({w['no']})" in b["text"] and "The list is empty" in b["text"] and b["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"].endswith(f"?ticket={w['no']}")
+    assert [t["no"] for t in app(chat=9902).json()["tickets"]] == [w["no"]] and e.c.get(f"/api/tickets/{w['id']}").json()["answers_by_telegram"]
+    helper(e, key, chat=9903, mid=1)
+    helper(e, "/start t_" + "0" * 32, chat=9903, mid=2)
+    assert all("does not work" in x[2] for x in e.svc.sent[-2:]) and app(chat=9903).json()["tickets"] == []
     helper(e, f"/start link_{newcode(e)['code']}", mid=6)
     assert app("/unlink", chat=9901).json()["linked"] is False and handle(e, e.owner) == "tg:5551"  # only the chat that Telegram signed
     assert app("/unlink").json()["linked"] is False and handle(e, e.owner) is None

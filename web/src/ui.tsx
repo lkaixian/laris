@@ -44,12 +44,13 @@ export const focusTop = (preventScroll = false) => (document.querySelector<HTMLE
 // path === null means "do not fetch" (a call that only some roles can make).
 export function useFetch<T>(path: string | null) {
   const [s, set] = useState<{ data?: T; error?: string; err?: unknown; loading: boolean }>({ loading: path !== null })
-  const [n, setN] = useState(0)
+  const [n, setN] = useState(0), quiet = useRef(false)
   useEffect(() => {
+    const soft = quiet.current; quiet.current = false
     if (path === null) return set({ loading: false })
     let live = true
-    set(p => ({ ...p, loading: true, error: undefined, err: undefined }))
-    api<T>('GET', path).then(data => live && set({ data, loading: false }), e => live && set({ loading: false, error: errText(e), err: e }))
+    if (!soft) set(p => ({ ...p, loading: true, error: undefined, err: undefined }))
+    api<T>('GET', path).then(data => live && set({ data, loading: false }), e => live && set(p => soft && p.data ? p : { loading: false, error: errText(e), err: e }))
     return () => { live = false }
   }, [path, n])
   // Back online: a load that failed is tried again (one that worked is left alone).
@@ -57,17 +58,19 @@ export function useFetch<T>(path: string | null) {
   useEffect(() => { if (!failed) return; const h = () => setN(x => x + 1); addEventListener('laris:online', h); return () => removeEventListener('laris:online', h) }, [failed])
   // Something changed the data from outside this page (the floating assistant after a confirmed action): load again.
   useEffect(() => { const h = () => setN(x => x + 1); addEventListener('laris:changed', h); return () => removeEventListener('laris:changed', h) }, [])
-  return { ...s, reload: () => setN(x => x + 1) }
+  return { ...s, reload: () => setN(x => x + 1), look: () => { quiet.current = true; setN(x => x + 1) } }  // look: for a page that keeps itself fresh. If it fails, what is on screen stays
 }
 
 // For something that also changes elsewhere (in Telegram, on a phone): load again when the person comes back to this window, and every `ms` while it is in view (0: only then).
 export function useLookAgain(reload: () => void, ms: number) {
+  const now = useRef(reload)
+  useEffect(() => { now.current = reload })
   useEffect(() => {
-    const look = () => { if (!document.hidden) reload() }
+    const look = () => { if (!document.hidden) now.current() }
     const i = ms ? setInterval(look, ms) : undefined
     addEventListener('focus', look); document.addEventListener('visibilitychange', look)
     return () => { clearInterval(i); removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
-  }, [ms]) // eslint-disable-line react-hooks/exhaustive-deps -- reload of useFetch does the same on every render
+  }, [ms])
 }
 
 // One in-flight action with a shared error shape. Retry is offered when the failure is the AI service or the network.

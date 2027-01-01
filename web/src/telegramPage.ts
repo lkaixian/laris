@@ -58,6 +58,16 @@ const W: Record<string, Text> = {
   fail: { en: 'It was not sent. Try again.', ms: 'Ia tidak dihantar. Cuba lagi.', zh: '未能发送，请重试。', ta: 'அனுப்பப்படவில்லை. மீண்டும் முயலவும்.' },
   helpP: { en: 'Write your question. A person from our team answers in this chat.', ms: 'Tulis soalan anda. Ahli pasukan kami menjawab dalam sembang ini.', zh: '写下您的问题，我们的团队会在此聊天中答复。', ta: 'உங்கள் கேள்வியை எழுதவும். எங்கள் குழுவினர் இந்த உரையாடலில் பதிலளிப்பார்கள்.' },
   write: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
+  back1: { en: 'Back', ms: 'Kembali', zh: '返回', ta: 'திரும்பு' },
+  you: { en: 'You', ms: 'Anda', zh: '您', ta: 'நீங்கள்' },
+  team: { en: 'LARIS team', ms: 'Pasukan LARIS', zh: 'LARIS 团队', ta: 'LARIS குழு' },
+  reply: { en: 'Write back', ms: 'Balas', zh: '回复', ta: 'பதில் எழுதவும்' },
+  sent1: { en: 'Sent. You can stay here: our answer appears by itself.', ms: 'Dihantar. Anda boleh kekal di sini: jawapan kami muncul sendiri.', zh: '已发送。可停留在此页，答复会自动显示。', ta: 'அனுப்பப்பட்டது. இங்கேயே இருக்கலாம்: எங்கள் பதில் தானாகத் தோன்றும்.' },
+  reopen: { en: 'This question is closed. Writing opens it again.', ms: 'Soalan ini ditutup. Menulis akan membukanya semula.', zh: '此问题已关闭，回复即可重新打开。', ta: 'இந்தக் கேள்வி மூடப்பட்டது. எழுதினால் மீண்டும் திறக்கும்.' },
+  page: { en: 'Add a picture or delete it', ms: 'Tambah gambar atau padam', zh: '添加图片或删除', ta: 'படம் சேர்க்க அல்லது நீக்க' },
+  gone: { en: 'This question is no longer here.', ms: 'Soalan ini tiada lagi di sini.', zh: '此问题已不存在。', ta: 'இந்தக் கேள்வி இப்போது இங்கே இல்லை.' },
+  full: { en: 'This question is full. Go back and send a new one.', ms: 'Soalan ini penuh. Kembali dan hantar yang baharu.', zh: '此问题已满，请返回并发送新问题。', ta: 'இந்தக் கேள்வி நிறைந்துவிட்டது. திரும்பிச் சென்று புதியதை அனுப்பவும்.' },
+  many: { en: 'Too many messages. Try again in an hour.', ms: 'Terlalu banyak mesej. Cuba lagi dalam satu jam.', zh: '消息过多，请一小时后再试。', ta: 'அதிகச் செய்திகள். ஒரு மணி நேரத்தில் மீண்டும் முயலவும்.' },
   again: { en: 'Close this page and open it again from the LARIS bot in Telegram.', ms: 'Tutup halaman ini dan buka semula daripada bot LARIS dalam Telegram.', zh: '请关闭此页，再从 Telegram 的 LARIS 机器人重新打开。', ta: 'இந்தப் பக்கத்தை மூடி, Telegram இல் உள்ள LARIS bot இலிருந்து மீண்டும் திறக்கவும்.' },
   net: { en: 'LARIS could not be reached. Check your connection.', ms: 'LARIS tidak dapat dihubungi. Semak sambungan anda.', zh: '无法连接 LARIS，请检查网络。', ta: 'LARIS ஐ அடைய முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்க்கவும்.' },
   retry: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயல்' },
@@ -65,6 +75,7 @@ const W: Record<string, Text> = {
 interface WebApp { initData: string; initDataUnsafe?: { user?: { language_code?: string } }; ready(): void; expand(): void; close(): void; openLink(u: string): void; openTelegramLink(u: string): void }
 interface Bot { id: number; username: string; name: string | null; main: boolean }
 interface One { id: number; name: string; about: string; description: string; main: boolean; words: { welcome: string | null; help: string | null; language: string | null } | null }
+interface Report { no: number; title: string; status: string; link: string; messages: { id: number; author: 'sender' | 'team'; body: string; created_at: string }[]; files: { id: string; name: string; picture: boolean; url: string }[] }
 interface State { accounts: { shop: string; own: boolean; most: number; bots: Bot[] }[]; linked: boolean; business: string | null; bot: string | null; link: string | null; why: string | null; support: boolean; shops: string[]; until: string | null; tickets: { no: number; title: string; status: string; link: string }[] }
 
 const tg = (window as { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp
@@ -153,6 +164,53 @@ async function openBot(b: Bot) {
     put(name.w, about.w, description.w, ...(w ? [welcome.w, help.w, sw] : [el('p', tx('ownW'))]), save, button(tx('bot'), () => tg!.openTelegramLink(`https://t.me/${b.username}`), true))
   } catch (e) { status.textContent = tx(e === 401 ? 'again' : 'net') }
 }
+// One question to the LARIS team: the whole conversation, and a box to write back. New answers appear while it is open; the box is never drawn again.
+let look: (() => Promise<void>) | undefined
+async function openReport(no: number) {
+  one = -no; shown = ''
+  const status = el('p', tx('wait')); status.setAttribute('role', 'status')
+  const head = el('h2', String(no)); head.tabIndex = -1
+  const state = el('p'), talk = el('ol'), live = el('div'), files = el('ul'), more = el('section'); talk.className = 'talk'; live.setAttribute('role', 'log'); live.append(talk); files.className = 'files'; more.hidden = true
+  let was = '', link = ''
+  const put = (x: Report) => {
+    const now = JSON.stringify(x)
+    if (now === was) return
+    was = now; link = x.link; more.hidden = false
+    head.textContent = `${x.no} ${x.title}`; state.textContent = x.status === 'closed' ? tx('reopen') : ''; state.hidden = x.status !== 'closed'
+    const time = (v: string) => new Date(v).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })
+    for (const m of x.messages.slice(talk.childElementCount)) {  // they are only ever added
+      const l = el('li'), by = el('small', `${tx(m.author === 'team' ? 'team' : 'you')}, ${time(m.created_at)}`)
+      l.className = m.author; l.append(by, el('p', m.body)); talk.append(l)
+    }
+    files.hidden = !x.files.length
+    files.replaceChildren(...x.files.map(f => {
+      const l = el('li'), a = el('a', f.picture ? '' : f.name); a.href = f.url
+      a.onclick = e => { e.preventDefault(); tg!.openLink(location.origin + f.url) }
+      if (f.picture) { const i = el('img'); i.src = f.url; i.alt = f.name; a.append(i) }
+      l.append(a); return l
+    }))
+  }
+  const box = el('textarea'); box.id = 'r-box'; box.rows = 3; box.maxLength = 4000
+  const label = el('label', tx('reply')); label.htmlFor = box.id
+  const go = button(tx('write'), () => void (async () => {
+    const text = box.value.trim()
+    if (busy) return
+    if (!text) { box.focus(); return }
+    busy = true; go.disabled = true; status.textContent = tx('wait')
+    try { put(await post<Report>('/ticket/say', { no, text })); box.value = ''; status.textContent = tx('sent1') }
+    catch (e) { status.textContent = tx(e === 401 ? 'again' : e === 404 ? 'gone' : e === 409 ? 'full' : e === 429 ? 'many' : 'fail') }
+    finally { busy = false; go.disabled = false }
+  })())
+  more.append(label, box, go, button(tx('page'), () => tg!.openLink(link), true))
+  draw(card(head, state, live, files, status), more, button(tx('back1'), () => { one = 0; shown = ''; look = undefined; if (last) show(last); void load() }, true))
+  head.focus()
+  const mine = async () => {
+    try { const x = await post<Report>('/ticket/read', { no }); if (one === -no && !busy) { put(x); if (status.textContent === tx('wait') || status.textContent === tx('net')) status.textContent = '' } }
+    catch (e) { if (!was || e === 401 || e === 404) status.textContent = tx(e === 401 ? 'again' : e === 404 ? 'gone' : 'net') }
+  }
+  look = mine
+  await mine()
+}
 function show(s: State) {
   last = s
   if (one) return
@@ -179,7 +237,7 @@ function show(s: State) {
     ...(s.until ? [el('p', tx('until', new Date(s.until).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })))] : []),
     ...(asking ? [el('p', tx('sure')), button(tx('yes'), () => void unlink()), button(tx('no'), () => ask(false), true)] : [button(tx('unlink'), () => ask(true), true)]))
   const help = el('h2', tx('help')); help.id = 'help'
-  const list = () => { const u = el('ul'); u.append(...s.tickets.map(x => { const l = el('li'); l.append(button(`${x.no} (${tx('st_' + x.status)}) ${x.title}`, () => tg!.openLink(x.link), true)); return l })); return u }
+  const list = () => { const u = el('ul'); u.append(...s.tickets.map(x => { const l = el('li'); l.append(button(`${x.no} (${tx('st_' + x.status)}) ${x.title}`, () => void openReport(x.no), true)); return l })); return u }
   draw(...(main ? [main] : lists), ...(!main && !s.linked ? [card(el('h2', tx('link')), steps(), button(tx('open'), () => openLaris('account/telegram'), true))] : []), ...(s.support ? [card(help, el('p', tx('helpP')), words, button(tx('write'), () => void send()), note), ...(s.tickets.length ? [card(el('h2', tx('mine')), list())] : [])] : []),
     ...(s.linked ? [account] : []))
 }
@@ -187,11 +245,12 @@ async function load() {
   try {
     return show(await post('', {}))
   } catch (e) { if (e === 401) { clearInterval(timer); shown = ''; return draw(card(el('p', tx('again')))) } }
-  if (!shown) draw(card(el('p', tx('net')), button(tx('retry'), () => void load())))
+  if (!shown && !one) draw(card(el('p', tx('net')), button(tx('retry'), () => void load())))
 }
 draw(card(el('p', tx('wait'))))
 // The account was linked, or the bot was made, in another window: every 6 seconds while that is what we wait for, else once a minute and on coming back.
 let ticks = 0
-const timer = setInterval(() => { if (tg?.initData && !one && !document.hidden && (++ticks % 10 === 0 || waiting || !last?.linked)) void load() }, 6000)
-document.addEventListener('visibilitychange', () => { if (tg?.initData && !one && !document.hidden) void load() })
-if (tg?.initData) { tg.ready(); tg.expand(); void load() } else { clearInterval(timer); draw(card(el('p', tx('again')))) }
+const timer = setInterval(() => { if (!tg?.initData || document.hidden) return; if (look && one < 0) void look(); else if (!one && (++ticks % 10 === 0 || waiting || !last?.linked)) void load() }, 6000)
+document.addEventListener('visibilitychange', () => { if (!tg?.initData || document.hidden) return; if (look && one < 0) void look(); else if (!one) void load() })
+const asked = Number(new URLSearchParams(location.search).get('ticket'))  // a button in the chat opens one question
+if (tg?.initData) { tg.ready(); tg.expand(); if (asked > 0) void openReport(asked); void load() } else { clearInterval(timer); draw(card(el('p', tx('again')))) }

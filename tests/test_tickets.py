@@ -55,13 +55,33 @@ def test_only_the_admin_sees_the_desk(env, on, admin):
     t = send(e)
     for who in (e.S, e.O):
         for m, path, body in (("get", A, None), ("get", f"{A}/{t['no']}", None), ("post", f"{A}/{t['no']}/reply", {"text": "x"}),
-                              ("post", f"{A}/{t['no']}/status", {"status": "closed"}), ("post", f"{A}/{t['no']}/delete", {})):
+                              ("post", f"{A}/{t['no']}/status", {"status": "closed"}), ("post", f"{A}/{t['no']}/delete", {}), ("put", f"{A}/{t['no']}/tags", {"tags": ["bug"]})):
             assert getattr(e.c, m)(path, headers=who, **({} if body is None else {"json": body})).status_code == 404, (path, who)
     d = e.c.get(A, headers=admin).json()
     assert d["counts"]["open"] == 1 and d["rows"][0]["no"] == t["no"] and "text" not in d["rows"][0]
     with db.tx("owner", e.owner, tenant=e.sql("select tenant_id from users where id=%s", (e.O["X-User"],))[0]["tenant_id"]) as c:
         assert c.execute("select count(*) n from tickets").fetchone()["n"] == 0  # the database itself hides the desk from a business
     assert e.c.post(f"{A}/{t['no']}/delete", json={}, headers=admin).status_code == 200
+
+
+def test_tags_are_for_the_team_and_filter_the_desk(env, on, admin):
+    e = env
+    a, b, c = send(e), send(e, app="web"), send(e)
+    tag = lambda t, *x: e.c.put(f"{A}/{t['no']}/tags", json={"tags": list(x)}, headers=admin)  # noqa: E731
+    assert tag(a, "  Bug ", "bug", "Sign-in  page").json()["tags"] == ["bug", "sign-in page"]  # one spelling, each once
+    assert tag(b, "bug", "கட்டணம்").json()["known_tags"] == ["bug", "sign-in page", "கட்டணம்"]
+    for bad in (["a,b"], [""], ["x" * 31], ["a\nb" * 20], [str(i) for i in range(11)]):
+        assert tag(c, *bad).status_code == 422, bad
+    look = lambda **q: e.c.get(A, params=q, headers=admin).json()  # noqa: E731
+    nos = lambda d: {x["no"] for x in d["rows"]}  # noqa: E731
+    d = look()
+    assert nos(d) == {a["no"], b["no"], c["no"]} and {x["tag"]: x["n"] for x in d["tags"]} == {"bug": 2, "sign-in page": 1, "கட்டணம்": 1}
+    assert nos(look(tag="BUG")) == {a["no"], b["no"]} and look(tag="bug")["counts"]["open"] == 2
+    assert nos(look(tag=["bug", "sign-in page"])) == {a["no"]} and nos(look(tag="bug", app="web")) == {b["no"]} and not nos(look(tag="nothing"))
+    e.c.post(f"{A}/{a['no']}/status", json={"status": "closed"}, headers=admin)
+    assert {x["tag"]: x["n"] for x in look()["tags"]} == {"bug": 1, "sign-in page": 0, "கட்டணம்": 1}
+    assert "tags" not in e.c.get(f"/api/tickets/{a['id']}").json() and "sign-in page" not in e.c.get(f"/api/tickets/{a['id']}").text
+    assert tag(a).json()["tags"] == [] and len(look()["tags"]) == 2  # a tag nobody uses is gone
 
 
 def test_priority_support_comes_first(env, on, admin):

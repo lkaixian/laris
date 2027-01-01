@@ -7,7 +7,7 @@ import { ContactUs, Promised, useDesk } from './ContactUs'
 import { ConfirmDialog } from './kit'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 import { useToast } from './Toast'
-import { Skeleton, msg } from './ui'
+import { Skeleton, msg, useLookAgain } from './ui'
 import { APPS, Choice, KINDS, Problem, Thread, nameOf } from './ticketKit'
 import type { App, Kind, Ticket } from './ticketKit'
 
@@ -47,6 +47,8 @@ const S = {
   no: { en: 'Report {0}', ms: 'Laporan {0}', zh: '报告 {0}', ta: 'அறிக்கை {0}' },
   sent: { en: 'Sent. Keep the link to this page: it is the only way back to it.', ms: 'Dihantar. Simpan pautan halaman ini: ia satu-satunya cara untuk kembali.', zh: '已发送。请保存本页链接，这是返回此处的唯一方式。', ta: 'அனுப்பப்பட்டது. இந்தப் பக்கத்தின் இணைப்பை வைத்திருங்கள்: திரும்பி வர அதுவே ஒரே வழி.' },
   lost: { en: 'These files did not arrive. Add them again below: {0}', ms: 'Fail ini tidak sampai. Tambah semula di bawah: {0}', zh: '以下文件未送达，请在下方重新添加：{0}', ta: 'இந்தக் கோப்புகள் வந்து சேரவில்லை. கீழே மீண்டும் சேர்க்கவும்: {0}' },
+  tg: { en: 'Follow it on Telegram', ms: 'Ikuti di Telegram', zh: '在 Telegram 上跟进', ta: 'Telegram இல் பின்தொடரவும்' },
+  tgOn: { en: 'Our answers also come to your Telegram.', ms: 'Jawapan kami juga tiba di Telegram anda.', zh: '我们的答复也会发送到您的 Telegram。', ta: 'எங்கள் பதில்கள் உங்கள் Telegram க்கும் வரும்.' },
   copy: { en: 'Copy the link', ms: 'Salin pautan', zh: '复制链接', ta: 'இணைப்பை நகலெடு' },
   copied: { en: 'Link copied', ms: 'Pautan disalin', zh: '链接已复制', ta: 'இணைப்பு நகலெடுக்கப்பட்டது' },
   open: { en: 'With us. Our answer will appear on this page.', ms: 'Dengan kami. Jawapan akan dipaparkan di halaman ini.', zh: '正在处理，我们的答复会显示在本页。', ta: 'எங்களிடம் உள்ளது. பதில் இந்தப் பக்கத்தில் தோன்றும்.' },
@@ -185,7 +187,8 @@ export function TicketPage({ id = '', dark, setDark }: { id?: string; dark: bool
   const [lang] = useLang(), toast = useToast()
   const [x, setX] = useState<Ticket>(), [err, setErr] = useState(''), [bad, setBad] = useState(''), [text, setText] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false), [n, setN] = useState(0)
   const [news] = useState(() => { const f = fresh?.id === id ? fresh : undefined; fresh = undefined; return f })
-  const pick = useRef<HTMLInputElement>(null)
+  const pick = useRef<HTMLInputElement>(null), desk = useDesk()
+  useLookAgain(() => { if (x && !busy) void publicApi<Ticket>('GET', `/tickets/${encodeURIComponent(id)}`).then(v => setX(o => o && o.updated_at > v.updated_at ? o : v), () => undefined) }, 10_000)  // our answer appears by itself; what is being written stays
   useEffect(() => { setErr(''); publicApi<Ticket>('GET', `/tickets/${encodeURIComponent(id)}`).then(setX, e => setErr(e instanceof ApiError && e.status === 422 ? t({ en: 'There is no report at this link. It may have been deleted.', ms: 'Tiada laporan di pautan ini. Mungkin sudah dipadam.', zh: '此链接没有报告，可能已被删除。', ta: 'இந்த இணைப்பில் அறிக்கை இல்லை. நீக்கப்பட்டிருக்கலாம்.' }) : msg(e))) }, [id, n])
   const act = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); setBad(''); try { await fn() } catch (e) { setBad(msg(e)) } finally { setBusy(false) } }
   const send = (e: FormEvent) => {
@@ -211,7 +214,9 @@ export function TicketPage({ id = '', dark, setDark }: { id?: string; dark: bool
         <p className="text-base text-muted">{name} · {nameOf(APPS, x.app)}{x.version && ` · ${x.version}`}{x.reference && ` · ${x.reference}`}</p>
         <h1 tabIndex={-1} className={`${H1} mt-1 [overflow-wrap:anywhere]`}>{x.title}</h1>
         <p className="mt-3 text-md">{t(S[x.status], lang)}</p>
-        <p className="mb-8 mt-3"><button type="button" className="btn min-h-11" onClick={() => void navigator.clipboard?.writeText(location.href).then(() => toast(t(S.copied, lang)))}>{t(S.copy, lang)}</button></p>
+        {x.answers_by_telegram && <p className="mt-1 text-base text-muted">{t(S.tgOn, lang)}</p>}
+        <p className="mb-8 mt-3 flex flex-wrap gap-3"><button type="button" className="btn min-h-11" onClick={() => void navigator.clipboard?.writeText(location.href).then(() => toast(t(S.copied, lang)))}>{t(S.copy, lang)}</button>
+          {desk?.telegram && !x.answers_by_telegram && <a className="btn min-h-11" target="_blank" rel="noreferrer" href={`https://t.me/${desk.telegram}?start=t_${id.replaceAll('-', '')}`}>{t(S.tg, lang)}</a>}</p>
         <Thread x={x} id={id} who={a => t(a === 'team' ? S.team : S.you, lang)} />
         {x.messages.some(m => m.author === 'team') && (x.helped !== null || x.status !== 'open') && (
           <section aria-labelledby="t-help" className="mt-6 rounded-ui bg-tint p-4">

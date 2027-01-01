@@ -15,6 +15,7 @@ SUPPORT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+support|support(?:@\w+)?)(?:\
 TICKETS_CMD = re.compile(r"\s*/tickets?(@\w+)?\s*$", re.I)
 NEWBOT_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+newbot|newbot(?:@\w+)?)\s*$", re.I)
 MYBOTS_CMD = re.compile(r"\s*/mybots?(?:@\w+)?\s*$", re.I)
+FOLLOW_CMD = re.compile(r"\s*/start(?:@\w+)?\s+t_([0-9a-f]{32})\s*$", re.I)  # the button on a report's own page (web/src/Report.tsx)
 OWN_CMD = re.compile(r"\s*/start(?:@\w+)?\s+own_(\w{6,40})\s*$", re.I)  # the link an own server showed (src/own_bots.py)
 T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {shop}. \x02 and \x03 = bold from here to there (telegram.bold)
     "en": {"hello": "👋 \x02Hello, this is LARIS.\x03\n\n💬 \x02Need help?\x03\nWrite your question here. A person from our team answers in this chat.\n\n"
@@ -26,7 +27,9 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
            "page_b": "📊 Open my page", "ask_b": "💬 Ask LARIS", "tickets_b": "🎫 My questions", "bot_b": "🤖 Open @{bot}", "sign_b": "🔗 Link my account", "make_b": "🤖 Create my shop's bot",
            "how": "🔗 \x02Link your LARIS account\x03\n\n1. Sign in to LARIS and open your Account page.\n2. Press \"Link my Telegram\" and choose for how long: until you unlink it, 7 days, 1 day or 1 hour.\n\n🔓 Send /unlink here at any time to end it.",
            "open": "with us", "waiting": "answered", "closed": "closed",
-           "tickets": "🎫 Your questions. Press one to read it, add a picture or delete it.\n\n✏️ To write more about one, reply to our message about it here.",
+           "tickets": "🎫 Your questions. Press one to read it and write back.\n\n✏️ You can also reply to our message about it here.",
+           "open_b": "🎫 Open this question", "follow": "🔔 \x02You follow this report here:\x03 {title}\n\nOur answers come to this chat.\n\n↩️ To write to us about it, reply to this message.",
+           "no_follow": "⚠️ That link does not work. The report was deleted, or another Telegram already follows it.",
            "no_tickets": "🎫 You have not asked us anything from this chat yet.", "next": "\n\n👉 \x02Next:\x03 create a Telegram bot for {shop}. Press the button, or send /newbot.",
            "make": "🤖 \x02Create the bot of {shop}\x03\n\n1. Press the button below.\n2. Confirm in Telegram.\n\nLARIS connects it by itself, and we write here when it works.",
            "has_bot": "🤖 {shop} already has a bot: @{bot}.\n\nTo use another one, disconnect it first in LARIS under Settings, Channels.",
@@ -54,7 +57,9 @@ T = {  # the words of the LARIS bot; {home} = this server's address, {bot}, {sho
            "page_b": "📊 Buka halaman saya", "ask_b": "💬 Tanya LARIS", "tickets_b": "🎫 Soalan saya", "bot_b": "🤖 Buka @{bot}", "sign_b": "🔗 Pautkan akaun saya", "make_b": "🤖 Cipta bot kedai saya",
            "how": "🔗 \x02Pautkan akaun LARIS anda\x03\n\n1. Log masuk ke LARIS dan buka halaman Akaun anda.\n2. Tekan \"Pautkan Telegram saya\" dan pilih tempohnya: sehingga anda menyahpautnya, 7 hari, 1 hari atau 1 jam.\n\n🔓 Hantar /unlink di sini pada bila-bila masa untuk menamatkannya.",
            "open": "dengan kami", "waiting": "dijawab", "closed": "ditutup",
-           "tickets": "🎫 Soalan anda. Tekan satu untuk membacanya, menambah gambar atau memadamnya.\n\n✏️ Untuk menulis lagi tentangnya, balas mesej kami mengenainya di sini.",
+           "tickets": "🎫 Soalan anda. Tekan satu untuk membacanya dan membalas.\n\n✏️ Anda juga boleh membalas mesej kami mengenainya di sini.",
+           "open_b": "🎫 Buka soalan ini", "follow": "🔔 \x02Anda mengikuti laporan ini di sini:\x03 {title}\n\nJawapan kami akan tiba dalam sembang ini.\n\n↩️ Untuk menulis kepada kami tentangnya, balas mesej ini.",
+           "no_follow": "⚠️ Pautan itu tidak berfungsi. Laporan itu sudah dipadam, atau Telegram lain sudah mengikutinya.",
            "no_tickets": "🎫 Anda belum bertanya apa-apa daripada sembang ini.", "next": "\n\n👉 \x02Seterusnya:\x03 cipta bot Telegram untuk {shop}. Tekan butang, atau hantar /newbot.",
            "make": "🤖 \x02Cipta bot {shop}\x03\n\n1. Tekan butang di bawah.\n2. Sahkan dalam Telegram.\n\nLARIS menyambungkannya sendiri, dan kami akan menulis di sini apabila ia berfungsi.",
            "has_bot": "🤖 {shop} sudah mempunyai bot: @{bot}.\n\nUntuk menggunakan bot lain, putuskan sambungannya dahulu dalam LARIS di Tetapan, Saluran.",
@@ -90,6 +95,16 @@ def _ask_keys(m) -> list[dict]:
     return [{"text": _say(m, "ask_b"), "callback_data": "/support"}, {"text": _say(m, "tickets_b"), "callback_data": "/tickets"}]
 
 
+def _page() -> str | None:
+    """The page inside Telegram, which takes only https addresses."""
+    base = mailer.base_url() or ""
+    return f"{base}/telegram.html" if base.startswith("https://") and not tgpoll.on() else None
+
+
+def _open_key(m, no: int) -> dict:
+    return {"text": _say(m, "open_b"), "web_app": {"url": f"{_page()}?ticket={no}"}}
+
+
 def _sign_key(m) -> list[dict]:
     """The page where Telegram is linked; without a web address the command says how."""
     base = mailer.base_url() or ""
@@ -98,9 +113,9 @@ def _sign_key(m) -> list[dict]:
 
 def _keys(m, x: dict, desk: bool) -> dict | None:
     """The buttons of a linked person. x: telegram_bots.mine."""
-    base, rows = mailer.base_url() or "", []
-    if base.startswith("https://") and not tgpoll.on():  # the page opens inside Telegram, which takes only https addresses
-        rows.append([{"text": _say(m, "page_b"), "web_app": {"url": f"{base}/telegram.html"}}])
+    rows = []
+    if _page():
+        rows.append([{"text": _say(m, "page_b"), "web_app": {"url": _page()}}])
     if x["link"]:
         rows.append([{"text": _say(m, "make_b"), "url": x["link"]}])
     elif x["bot"] and x["bot"] != "?":
@@ -131,10 +146,10 @@ def _new_bot(conn, m, http) -> tuple[str, dict | None]:
 def _my_bots(conn, m, http) -> tuple[str, dict | None]:
     """/mybots -> each business with its bots and how many it may have, and the page where each one is set."""
     from .telegram_bots import mine
-    x, base = mine(conn, m.sender, http), mailer.base_url() or ""
+    x = mine(conn, m.sender, http)
     told = "\n\n".join(_say(m, "bots", shop=a["shop"], n=len(a["bots"]), most=a["most"]) + (_say(m, "bots_own") if a["own"] else "") + "\n"
                        + ("\n".join(f"• @{b['username']}" for b in a["bots"]) or _say(m, "no_bot")) for a in x["accounts"])
-    page = [[{"text": _say(m, "page_b"), "web_app": {"url": f"{base}/telegram.html"}}]] if base.startswith("https://") and not tgpoll.on() else []
+    page = [[{"text": _say(m, "page_b"), "web_app": {"url": _page()}}]] if _page() else []
     rows = (page if told else []) + ([[{"text": _say(m, "make_b"), "url": x["link"]}]] if x["link"] else [] if x["linked"] or told else [_sign_key(m)])
     return (told or _say(m, "bots_none")) + (_say(m, "bots_end") if page and any(a["bots"] for a in x["accounts"]) else ""), {"inline_keyboard": rows} if rows else None
 
@@ -237,7 +252,12 @@ def _helper(s, m, token, scope=None):
         elif desk and TICKETS_CMD.match(cmd):
             mine = tickets.of_chat(conn, chat)
             reply = f"{telegram.bold(tickets.CHAT_HEAD)}\n\n{_say(m, 'tickets' if mine else 'no_tickets')}"
-            markup = {"inline_keyboard": [[{"text": f"{ICON[x['status']]} {x['no']} ({_say(m, x['status'])}) {x['title']}"[:60], "url": x["link"]}] for x in mine] + [_ask_keys(m)[:1]]}
+            markup = {"inline_keyboard": [[{"text": f"{ICON[x['status']]} {x['no']} ({_say(m, x['status'])}) {x['title']}"[:60], **({"web_app": {"url": f"{_page()}?ticket={x['no']}"}} if _page() else {"url": x["link"]})}] for x in mine] + [_ask_keys(m)[:1]]}
+        elif desk and (f := FOLLOW_CMD.match(cmd)):
+            x = tickets.follow(conn, chat, f.group(1))
+            head = f"{tickets.CHAT_HEAD} ({x['no']})" if x else tickets.CHAT_HEAD
+            reply = f"{telegram.bold(head)}\n\n" + (_say(m, "follow", title=x["title"]) if x else _say(m, "no_follow"))
+            markup = {"inline_keyboard": [[_open_key(m, x["no"])]]} if x and _page() else None
         elif scope is None and (o := OWN_CMD.match(cmd)):
             reply, markup = _own_bot(conn, m, o.group(1), s.http)
         elif scope is None and MYBOTS_CMD.match(cmd):

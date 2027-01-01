@@ -19,6 +19,15 @@
       section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; display: grid; gap: .7rem; }
       ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
       li button { width: 100%; text-align: start; font-weight: 400; white-space: pre-line; overflow-wrap: anywhere; }
+      section[hidden], [hidden] { display: none; }
+      .talk { list-style: none; padding: 0; gap: .6rem; }
+      .talk li { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; margin-right: 1.5rem; }
+      .talk .sender { margin: 0 0 0 1.5rem; background: var(--bg); }
+      .talk p { white-space: pre-wrap; }
+      small { font-size: .85rem; font-weight: 600; }
+      .files { display: flex; flex-wrap: wrap; }
+      .files img { height: 88px; padding: 0; border-radius: 10px; display: block; }
+      a { color: inherit; display: inline-block; min-height: 44px; overflow-wrap: anywhere; }
       section > div { display: grid; gap: .3rem; }
       label { font-weight: 600; }
       h2:focus { outline: none; }

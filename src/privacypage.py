@@ -89,7 +89,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Sign-ups that were never verified</td><td>7 days</td></tr>
 <tr><td>An email address left on the download page to hear about the Mac version</td><td>Until we send that one email or you remove it; 7 days if you never confirm it. Used for nothing else.</td></tr>
 <tr><td>An email address left on the status page to hear about outages</td><td>Until you remove it, on the status page or with the link in every such email; 7 days if you never confirm it. Used for nothing else.</td></tr>
-<tr><td>Problem reports you send us, with their files, and your e-mail address or Telegram chat number if you wrote from there</td><td>12 months after the report is closed. You can delete a report yourself, at any time, from its link.</td></tr>
+<tr><td>Problem reports you send us, with their files, and your e-mail address or Telegram chat number if you wrote from there or follow the report there</td><td>12 months after the report is closed. You can delete a report yourself, at any time, from its link.</td></tr>
 <tr><td>A Telegram bot that the LARIS bot made for your own server (LARIS Enterprise): your Telegram chat number, the bot's name, the business name and the licence number. Customers' messages go straight to that server, not to us</td><td>Until that server tells us it no longer uses the bot. Then only the numbers of the bot and the licence stay</td></tr>
 <tr><td>Quotes, orders, jobs, deliveries, invoices and payments</td><td>As long as the business needs them for its accounts, warranties and tax duties. Malaysian tax law generally requires business records to be kept for seven years.</td></tr>
 <tr><td>Account data</td><td>While the account is active, then removed or anonymised after closure unless a law requires it to be kept.</td></tr>
@@ -265,7 +265,7 @@ def _privacy_ms(host: str) -> str:
         ("Berapa lama data disimpan", """<ul><li>Teks mesej dan transkrip: dikosongkan selepas 180 hari. Rakaman suara tidak disimpan.</li>
 <li>Balasan pembekal serta nama dan nombor temu janji lepas: 180 hari. Gambar katalog: 90 hari. Pendaftaran tidak disahkan: 7 hari.</li>
 <li>Alamat e-mel yang ditinggalkan di halaman muat turun untuk berita versi Mac: sehingga kami menghantar satu e-mel itu atau anda membuangnya; 7 hari jika tidak disahkan. Tidak digunakan untuk tujuan lain.</li>
-<li>Laporan masalah yang anda hantar kepada kami, bersama fail, dan alamat e-mel atau nombor sembang Telegram jika anda menulis dari situ: 12 bulan selepas laporan ditutup. Anda boleh memadamnya sendiri pada bila-bila masa melalui pautannya.</li>
+<li>Laporan masalah yang anda hantar kepada kami, bersama fail, dan alamat e-mel atau nombor sembang Telegram jika anda menulis dari situ atau mengikuti laporan di situ: 12 bulan selepas laporan ditutup. Anda boleh memadamnya sendiri pada bila-bila masa melalui pautannya.</li>
 <li>Bot Telegram yang dicipta oleh bot LARIS untuk pelayan anda sendiri (LARIS Enterprise): nombor sembang Telegram anda, nama bot, nama perniagaan dan nombor lesen, sehingga pelayan itu memberitahu kami bahawa bot tidak lagi digunakan. Selepas itu hanya nombor bot dan lesen yang kekal. Mesej pelanggan pergi terus ke pelayan itu, bukan kepada kami.</li>
 <li>Rekod perniagaan (sebut harga, invois, bayaran): selagi diperlukan untuk akaun dan cukai, lazimnya tujuh tahun.</li>
 <li>Data akaun: selagi akaun aktif. Sandaran harian dipadam selepas 90 hari.</li></ul>"""),

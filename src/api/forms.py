@@ -429,7 +429,7 @@ def _find(c, slug: str):
                      where f.slug=%s and f.open and f.published is not null""", (slug,)).fetchone()
     if f:
         db.enter(c, f["tenant_id"])
-    return f
+    return None if f and lic.shut(c, f["tenant_id"]) else f
 
 
 def _products(c, tid, d: Draft) -> dict:

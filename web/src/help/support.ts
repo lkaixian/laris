@@ -226,6 +226,15 @@ export const SUPPORT: Article[] = [
       p('Home reminds you seven days before a bill is due, and the cash forecast counts it until it is paid.', 'Laman Utama mengingatkan anda tujuh hari sebelum bil perlu dibayar, dan ramalan tunai mengiranya sehingga dibayar.', '账单到期前七天首页会提醒您，付清前现金流预测会一直计入。'),
       note('If a bill is more than you ordered, LARIS says so when you save it. Check it with the supplier before you pay.', 'Jika bil melebihi pesanan anda, LARIS memberitahu semasa anda menyimpannya. Semak dengan pembekal sebelum membayar.', '如果账单金额高于订单，保存时 LARIS 会提示。付款前请先与供应商核对。'),
     ], ['ask-suppliers-and-catalog', 'stale-costs'], 'bill|supplier|owe|payable|due|pay supplier|creditor', 'bil|pembekal|hutang|bayar pembekal|pemiutang', '账单|供应商|应付|欠款|付款'),
+  art('how-customers-pay', ['See who pays on time', 'Lihat siapa yang membayar tepat masa', '查看谁按时付款'],
+    ['LARIS counts late invoices for each customer, by rules you can read.', 'LARIS mengira invois lewat bagi setiap pelanggan, mengikut peraturan yang boleh anda baca.', 'LARIS 按公开的规则统计每位客户的迟付发票。'], [
+      steps(
+        ['Open Customers, then Address book. The column Payment says Pays on time, Sometimes late or Often late.', 'Buka Pelanggan, kemudian Buku alamat. Lajur Bayaran menunjukkan Bayar tepat masa, Kadang-kadang lewat atau Kerap lewat.', '打开"客户"，再打开"通讯录"。"付款"一列显示按时付款、有时迟付或经常迟付。'],
+        ['Open a customer to see the numbers behind it, and press How is this worked out? for the rules.', 'Buka pelanggan untuk melihat angkanya, dan tekan Bagaimana ini dikira? untuk peraturannya.', '打开某位客户可查看具体数字；点击"这是如何得出的？"查看规则。'],
+        ['Want to be careful with someone? Set a credit limit on the same page. Orders then wait for the owner when that customer is over the limit or has an overdue invoice.', 'Mahu berhati-hati dengan seseorang? Tetapkan had kredit pada halaman yang sama. Pesanan kemudian menunggu pemilik apabila pelanggan itu melebihi had atau mempunyai invois lewat.', '想对某位客户谨慎些？在同一页面设置信用额度。客户超出额度或有逾期发票时，订单会等待负责人放行。']),
+      p('It looks at the last 10 invoices with a due date. Late means more than 3 days after it, and with fewer than 3 such invoices it says nothing. An invoice has a due date when the customer has days to pay, or when you type one.', 'Ia melihat 10 invois terakhir yang mempunyai tarikh akhir. Lewat bermaksud lebih 3 hari selepasnya, dan dengan kurang daripada 3 invois sebegini ia tidak menilai apa-apa. Invois mempunyai tarikh akhir apabila pelanggan ada tempoh bayaran, atau apabila anda menaipnya.', '只看最近 10 张有到期日的发票。逾期 3 天以上算迟付；此类发票少于 3 张时不作判断。客户设有付款天数，或您自己填写了日期，发票才有到期日。'),
+      note('It never stops an order by itself, no AI is involved, and the customer does not see it. Only people who may record payments see it.', 'Ia tidak pernah menahan pesanan dengan sendirinya, tiada AI terlibat, dan pelanggan tidak melihatnya. Hanya orang yang boleh merekod bayaran melihatnya.', '它本身不会拦下订单，不使用 AI，客户也看不到。只有可以记录付款的人能看到。'),
+    ], ['bills-to-pay', 'take-deposits-billplz'], 'late|pays|payment|credit|overdue|score|risk|owe|customer standing|limit', 'lewat|bayar|kredit|tertunggak|skor|risiko|hutang', '迟付|付款|信用|逾期|评分|风险|欠款'),
   art('send-to-bukku', ['Send your invoices and payments to Bukku', 'Hantar invois dan bayaran ke Bukku', '把发票和付款发送到 Bukku'],
     ['Your sales go into your own Bukku account, so nobody types them again.', 'Jualan anda masuk ke akaun Bukku anda sendiri, jadi tiada siapa menaipnya semula.', '您的销售直接进入自己的 Bukku 账户，无需重复录入。'], [
       p('You need a paid Bukku plan. LARIS is not part of Bukku; it uses the connection Bukku offers to its customers.', 'Anda memerlukan pelan Bukku berbayar. LARIS bukan sebahagian daripada Bukku; ia menggunakan sambungan yang Bukku tawarkan kepada pelanggannya.', '您需要付费的 Bukku 套餐。LARIS 不隶属于 Bukku，只是使用 Bukku 提供给客户的连接方式。'),
@@ -738,9 +747,21 @@ export const SUPPORT: Article[] = [
         ['An unpaid bill: press Pay there. LARIS opens again by itself.', 'Bil belum dibayar: tekan Bayar di situ. LARIS dibuka semula sendiri.', '账单未付：在该页点击支付，LARIS 会自动恢复。'],
         ['Expired or missing: activate a waiting offer, paste a key, or press Request a licence.', 'Tamat atau tiada: aktifkan tawaran yang menunggu, tampal kunci, atau tekan Request a licence.', '已过期或缺失：激活待处理的许可证、粘贴密钥，或申请许可证。'],
         ['Enterprise, no answer from the licence service: check the server\'s internet, then press Check now.', 'Enterprise, tiada jawapan daripada perkhidmatan lesen: semak internet pelayan, kemudian tekan Check now.', 'Enterprise 未收到许可证服务回应：检查服务器网络，然后点击"立即检查"。'],
+        ['Limited or suspended by the LARIS team: read the reason there, and press Appeal if it is wrong.', 'Dihadkan atau digantung oleh pasukan LARIS: baca sebabnya di situ, dan tekan Rayu jika ia silap.', '被 LARIS 团队限制或暂停：在该页查看原因，如有误请点击"申诉"。'],
         ['The clock is wrong: set the date and time of the server to automatic.', 'Jam salah: tetapkan tarikh dan masa pelayan kepada automatik.', '时间不正确：将服务器的日期和时间设为自动。']),
       p('Staff: tell the owner. Only the owner can change the licence.', 'Staf: beritahu pemilik. Hanya pemilik boleh menukar lesen.', '员工：请告知负责人，只有负责人可以更改许可证。'),
-    ], ['pay-your-plan', 'licence', 'enterprise-licence-check'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
+    ], ['pay-your-plan', 'account-standing', 'enterprise-licence-check'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
+  art('account-standing', ['The LARIS team put a notice on my account', 'Pasukan LARIS meletakkan notis pada akaun saya', 'LARIS 团队对我的账户发出了通知'],
+    ['What each step means, and how to say that it is wrong.', 'Maksud setiap langkah, dan cara menyatakan bahawa ia silap.', '每一步的含义，以及如何提出异议。'], [
+      table([['Step', 'Langkah', '步骤'], ['What happens', 'Apa yang berlaku', '会怎样']],
+        [['Warning', 'Amaran', '警告'], ['Everything keeps working. You have 7 days to put it right.', 'Semuanya masih berfungsi. Anda ada 7 hari untuk membetulkannya.', '一切照常。您有 7 天时间纠正。']],
+        [['Limited', 'Dihadkan', '受限'], ['Nothing can be sent to customers, and your shop, forms and booking pages are closed. Everything else works.', 'Tiada apa boleh dihantar kepada pelanggan, dan halaman kedai, borang serta tempahan anda ditutup. Yang lain berfungsi.', '无法向顾客发送内容，店面、表单和预约页面关闭。其他功能照常。']],
+        [['Suspended', 'Digantung', '已暂停'], ['You can read and download everything, but not change it. Nothing is deleted.', 'Anda boleh membaca dan memuat turun semuanya, tetapi tidak boleh mengubahnya. Tiada apa dipadam.', '可以查看和下载所有内容，但不能更改。数据不会删除。']]),
+      steps(
+        ['Owner: open Licence. The reason is at the top, and we sent it by email too.', 'Pemilik: buka Lesen. Sebabnya ada di bahagian atas, dan kami turut menghantarnya melalui e-mel.', '负责人：打开"许可证"，页面顶部有原因，我们也已发送邮件。'],
+        ['Put it right, or press Appeal and tell us why it is wrong. A person reads it and answers you.', 'Betulkannya, atau tekan Rayu dan beritahu kami mengapa ia silap. Seorang manusia membacanya dan menjawab anda.', '纠正问题，或点击"申诉"说明为何有误。会有真人阅读并回复。']),
+      p('A person decides every step and writes the reason. LARIS has no hidden score, and we do not read your customers, quotes or messages to decide. A limit or a suspension comes after a warning of at least 7 days, unless people are in danger or the law requires it at once.', 'Seorang manusia membuat keputusan bagi setiap langkah dan menulis sebabnya. LARIS tiada skor tersembunyi, dan kami tidak membaca pelanggan, sebut harga atau mesej anda untuk membuat keputusan. Had atau penggantungan dibuat selepas amaran sekurang-kurangnya 7 hari, melainkan orang dalam bahaya atau undang-undang menghendakinya serta-merta.', '每一步都由真人决定并写明原因。LARIS 没有隐藏评分，我们也不会为此查看您的客户、报价或消息。除非有人身危险或法律要求立即处理，受限或暂停之前至少会有 7 天的警告期。'),
+    ], ['changes-not-saved', 'report-a-problem'], 'warning|limited|suspended|banned|blocked|appeal|account standing|notice', 'amaran|dihadkan|digantung|disekat|rayu|notis', '警告|受限|暂停|封禁|申诉|通知'),
   art('windows-warning', ['"Windows protected your PC"', '"Windows protected your PC"', '"Windows 已保护你的电脑"'],
     ['Our Windows programs are not code-signed yet. Check the file before you run it.', 'Program Windows kami belum ditandatangani kod. Semak fail sebelum menjalankannya.', '我们的 Windows 程序尚未进行代码签名。运行前请先核对文件。'], [
       steps(
@@ -787,7 +808,7 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password your-email profile-picture passkeys scan-qr two-step-sign-in approved-devices lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot talk-to-a-person link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board document-templates paper-numbers get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop own-shop-website'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot talk-to-a-person link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board document-templates paper-numbers get-paid-by-qr take-deposits-billplz how-customers-pay invoices-and-myinvois send-to-bukku online-shop own-shop-website'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs bills-to-pay orders-from-another-shop buy-overseas'),
@@ -805,7 +826,7 @@ export const TOPICS: Topic[] = [
     'enterprise-choose enterprise-windows enterprise-docker enterprise-linux enterprise-address enterprise-backups enterprise-ai enterprise-ai-control enterprise-chats enterprise-limits enterprise-updates enterprise-problems enterprise-commands enterprise-licence-check enterprise-remove'),
   topic('fix', 'warn', { en: 'Fix a problem', ms: 'Baiki masalah', zh: '解决问题', ta: 'சிக்கலைச் சரிசெய்' },
     { en: 'What a message means and what to do next.', ms: 'Maksud mesej dan apa yang perlu dibuat.', zh: '消息的含义和下一步操作。', ta: 'ஒரு செய்தியின் பொருளும் அடுத்து செய்ய வேண்டியதும்.' },
-    'cannot-reach-laris error-messages email-code-missing changes-not-saved windows-warning report-a-problem'),
+    'cannot-reach-laris error-messages email-code-missing changes-not-saved account-standing windows-warning report-a-problem'),
 ]
 
 export const EVERY: Article[] = [...ARTICLES, ...SUPPORT]

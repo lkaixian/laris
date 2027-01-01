@@ -151,7 +151,7 @@ impl Prefs {
     fn parse(text: &str) -> Prefs {
         let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
         Prefs {
-            server: get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string(),
+            server: get("server=").and_then(|s| api::base_url(s).ok()).unwrap_or_else(|| api::DEFAULT_SERVER.into()),
             lang: match get("lang=") {
                 Some("ms") => "ms",
                 Some("zh") => "zh",

@@ -946,6 +946,7 @@ Set-Location $Root
 if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = $Utf8 }
 Add-DockerPath
 try {
+    if ((Get-Setting 'LARIS_CLOUD_URL') -eq 'https://laris.larmkx.com') { Set-Setting 'LARIS_CLOUD_URL' 'https://larisniaga.com' }  # set up before we moved: the same service, at its new address
     switch ($Command) {
         'install' { Invoke-Install }
         'check' { $c = @(Get-HostChecks); if ($Json) { ConvertTo-Json -Compress -InputObject $c } else { $c | ForEach-Object { "[$($_.level)] $($_.name): $($_.message) $($_.fix)" } } }

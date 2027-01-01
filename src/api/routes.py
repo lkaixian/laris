@@ -284,6 +284,8 @@ def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depe
     if to == d["status"]:  # the DB guard treats same-status as a no-op; we must not re-send / re-stamp
         raise ApiError(409, "conflict", f"document is already {to}")
     if to == "sent" and d["direction"] == "out":
+        if body.deliver and lic.configured() and lic.status(c, ctx.tenant_id)["quiet"]:
+            raise ApiError(403, "account_limited", lic.LIMITED)
         lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))

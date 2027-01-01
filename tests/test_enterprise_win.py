@@ -32,6 +32,15 @@ def home(tmp_path, monkeypatch):
 
 
 @windows
+def test_a_server_set_up_before_we_moved_uses_the_new_address(home):
+    win.save({"LARIS_CLOUD_URL": win.OLD_SITE, "A": "1"})
+    win.main(["config", "get", "A"])
+    assert win.settings()["LARIS_CLOUD_URL"] == win.SITE
+    win.save({"LARIS_CLOUD_URL": "https://elsewhere.test"})  # anybody else's choice stays
+    win.main(["config", "get", "A"])
+    assert win.settings()["LARIS_CLOUD_URL"] == "https://elsewhere.test"
+
+
 def test_settings_are_private_and_survive_a_change(home):
     win.save({"A_KEY": "x$y \"z\" #1", "B": "2"})
     win.save({"A_KEY": "new=1", "C": "明", "B": None})

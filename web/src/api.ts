@@ -292,11 +292,12 @@ export class ApiError extends Error {
 
 // ---- licence (docs/licensing.md). A 402 license_required on a write never signs out: it raises an event, the shell refreshes the licence and shows a toast with a link.
 export interface License {
-  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; custom?: { name: string } | null; seats_used: number
+  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required' | 'suspended'; plan: string | null; seats: number | null; custom?: { name: string } | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   link?: { last_ok: string | null; days_left: number; last_error: string | null } | null  // Enterprise with the LARIS licence service on: days left of the 14 without an answer
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
   halts_at?: string | null  // overdue: the day changes pause
+  standing?: { level: 'warning' | 'limited' | 'suspended'; reason: string | null; since: string } | null  // a step the LARIS team took; the reason is for the owner only
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
   offer?: { plan: string; name: string; seats: number | null; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
 }

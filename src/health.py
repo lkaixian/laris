@@ -65,6 +65,8 @@ def ntp_offline(ctx):
 
 def licence(ctx):
     s = lic.status(ctx.conn, ctx.tenant_id)
+    if s["standing"]:
+        return _item("warn" if s["standing"]["level"] == "warning" else "critical", "account_standing", "The LARIS team has put a notice on this account.", "Owner: open Licence to read the reason, put it right or appeal.")
     if s["status"] == "expired":
         return _item("critical", "licence_expiring", "Your licence has expired and changes are paused.", "Owner: open Licence, request or activate a new licence.")
     if s["status"] == "overdue":

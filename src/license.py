@@ -68,7 +68,7 @@ PHOTO_PACK, PHOTO_PACKS_MAX = 500, 20
 GRACE_DAYS = 7                       # a renewal bill may be overdue this long before changes pause (src/api/billing.py)
 LEAD_DAYS = {"month": 7, "year": 14}  # days before the end the next bill is made
 MY = timezone(timedelta(hours=8))
-BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
+BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required", "suspended")  # statuses that put an enforced installation into read-only mode
 ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/email", "/api/me/confirm", "/api/me/2fa", "/api/me/app", "/api/me/passkeys", "/api/settings/devices",
            "/api/me/business/deletion")  # writes that stay open: licensing itself, and keeping one's own account safe
 _CACHE: dict = {}
@@ -326,6 +326,22 @@ def _link(conn, tenant_id, now) -> dict:
     return {"last_ok": _iso(row["ok"]), "days_left": max(0, LINK_GRACE_DAYS - max(0, int((now - row["ok"]) // 86400))), "last_error": row["last_error"]}
 
 
+# What waits while an account is limited: whatever goes out to people who are not in the business, and its public pages (shut()). Everything else works.
+SENDS = re.compile(r"/api/(documents/[^/]+/(send|whatsapp)|deal-docs/[^/]+/(send|delivery-link)|jobs/[^/]+/deposit-link|receivables/reminders/run|rfq|inbox/[^/]+/reply|followups/[^/]+|chain/[^/]+/shipping-requests)")
+LIMITED = "Your LARIS account is limited, so nothing can be sent to customers now. The owner can see why, and appeal, under Licence."
+
+
+def standing(conn, tenant_id) -> dict | None:
+    """The step the LARIS team set for this account, {level, reason, since}; None = good."""
+    x = conn.execute("select level, reason, set_at as since from account_standing where tenant_id=%s order by id desc limit 1", (tenant_id,)).fetchone()
+    return None if not x or x["level"] == "good" else {**x, "since": x["since"].isoformat()}
+
+
+def shut(conn, tenant_id) -> bool:
+    """Its public pages (shop, forms, bookings) are closed: the account is limited or suspended."""
+    return configured() and (status(conn, tenant_id).get("standing") or {}).get("level") in ("limited", "suspended")
+
+
 def status(conn, tenant_id) -> dict:
     """missing | active | expiring (<=14 days; a plan paid through LARIS: when its next bill is out) | overdue (unpaid, GRACE_DAYS more) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
@@ -335,7 +351,7 @@ def status(conn, tenant_id) -> dict:
         return hit[1]
     enforced = configured()
     out = {"status": "missing", "plan": None, "seats": None, "seats_used": conn.execute("select count(*) n from users where tenant_id=%s and active", (tenant_id,)).fetchone()["n"],
-           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "custom": None, "addons": {}, "halts_at": None}
+           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "custom": None, "addons": {}, "halts_at": None, "standing": None, "quiet": False}
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
@@ -362,7 +378,11 @@ def status(conn, tenant_id) -> dict:
                         out["status"] = "check_required"
         if out["status"] == "missing" and free_tier() and not (tok and tok["slot"] == "none"):  # none: it signed up while the Free plan was full (src/slots.py)
             out.update(status="free", plan="free", seats=PLANS["free"]["seats"])
+        out["standing"] = standing(conn, tenant_id)
+        if out["standing"] and out["standing"]["level"] == "suspended":
+            out["status"] = "suspended"
         out["read_only"] = out["status"] in BLOCKING
+        out["quiet"] = out["read_only"] or bool(out["standing"] and out["standing"]["level"] == "limited")
     _CACHE[tenant_id] = (time.monotonic(), out)
     return out
 
@@ -379,6 +399,10 @@ def gate(path: str, ctx):
     if not configured() or path.startswith(ALLOWED):
         return
     s = status(ctx.conn, ctx.tenant_id)
+    if s.get("status") == "suspended":
+        raise ApiError(402, "license_required", "Your LARIS account is suspended: you can read and download everything, but not change it. The owner can see why, and appeal, under Licence.")
+    if s.get("quiet") and not s["read_only"] and SENDS.fullmatch(path):
+        raise ApiError(403, "account_limited", LIMITED)
     if s["read_only"]:
         raise ApiError(402, "license_required", f"Licence {s['status'].replace('_', ' ')}: changes are paused and the app is read-only. "
                        "The owner can activate or request a licence under Licence.")

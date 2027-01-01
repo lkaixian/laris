@@ -1499,6 +1499,7 @@ def cmd_restore(a) -> None:
 
 # ---------------------------------------------------------------- versions: update over the internet or from a file, and roll back
 SITE = "https://larisniaga.com"
+OLD_SITE = "https://laris.larmkx.com"  # until 2026-12-26
 
 
 def site(path: str, have: int = 0):
@@ -2114,6 +2115,8 @@ def main(argv=None) -> int:
     else:
         a = p.parse_args(argv)
     try:
+        if settings().get("LARIS_CLOUD_URL", "").rstrip("/") == OLD_SITE:  # set up before we moved: the same service, at its new address
+            save({"LARIS_CLOUD_URL": SITE})
         return a.run(a) or 0
     except KeyboardInterrupt:
         say("Stopped.")

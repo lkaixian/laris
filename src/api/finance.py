@@ -39,6 +39,38 @@ where o.open > 0
 """
 
 
+# How a customer pays, from fixed rules that the page shows in words (PAYS in web/src/Finance.tsx): change both together. No model, and nothing is blocked by it.
+# Counted: the newest PAYS_LAST invoices with a due date and no end yet other than paid, or unpaid past that date. Late = more than PAYS_GRACE days after the due date.
+PAYS_LAST, PAYS_MIN, PAYS_GRACE, PAYS_LONG = 10, 3, 3, 30
+PAYS = """
+select party_id, count(*) as counted, count(*) filter (where days > %(grace)s) as late, coalesce(round(avg(greatest(days, 0))), 0)::int as avg_days,
+       coalesce(max(days) filter (where settled is null), 0) as open_days
+from (select x.*, coalesce(settled, %(today)s::date) - due_on as days, row_number() over (partition by party_id order by due_on desc, job_id) as n
+      from (select j.id as job_id, coalesce(q.party_id, j.party_id) as party_id, (i.extra->>'due_on')::date as due_on,
+                   (select min(s.paid_on) from (select p.paid_on, sum(p.amount) over (order by p.paid_on, p.created_at, p.id) as so_far from payments p
+                      where p.job_id = j.id and p.tenant_id = %(t)s and p.reverses_payment_id is null
+                        and not exists (select 1 from payments u where u.reverses_payment_id = p.id and not u.is_refund)) s
+                    where s.so_far >= coalesce(j.order_total, j.amount, l.sales)) as settled
+            from jobs j
+            join deal_docs i on i.job_id = j.id and i.kind = 'invoice' and i.status <> 'void' and nullif(i.extra->>'due_on', '') is not null
+            left join documents q on q.id = j.quote_id
+            left join lateral (select sum(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100)) as sales from document_lines where document_id = j.quote_id and not is_header) l on true
+            where j.tenant_id = %(t)s and coalesce(j.order_total, j.amount, l.sales) > 0 and (%(p)s::uuid is null or coalesce(q.party_id, j.party_id) = %(p)s)) x
+      where settled is not null or due_on < %(today)s) y
+where n <= %(last)s and party_id is not null group by party_id
+"""
+
+
+def pays(conn, tenant_id, party_id=None) -> dict:
+    """{party_id: {level: new | good | mixed | late, counted, late, avg_days, open_days}} for one customer, or for all that have an invoice to count."""
+    out = {}
+    for x in conn.execute(PAYS, {"t": tenant_id, "p": party_id, "today": pipeline.today_my(), "grace": PAYS_GRACE, "last": PAYS_LAST}).fetchall():
+        level = ("late" if x["open_days"] > PAYS_LONG else "new" if x["counted"] < PAYS_MIN else "late" if x["late"] * 2 >= x["counted"]
+                 else "good" if x["late"] * 5 <= x["counted"] and x["open_days"] <= PAYS_GRACE else "mixed")
+        out[x["party_id"]] = {"level": level, **{k: x[k] for k in ("counted", "late", "avg_days", "open_days")}}
+    return out
+
+
 def credit_of(conn, tenant_id, party_id) -> dict | None:
     p = conn.execute("select credit_limit, payment_terms_days from parties where id=%s and tenant_id=%s and role='customer'", (party_id, tenant_id)).fetchone()
     if not p:
@@ -74,7 +106,14 @@ def get_credit(contact_id: UUID, ctx: Ctx = Depends(read_ctx)):
     c = credit_of(ctx.conn, ctx.tenant_id, contact_id)
     if not c:
         raise ApiError(404, "not_found", "no such customer")
-    return reply(ctx, c)
+    return reply(ctx, {**c, "pays": pays(ctx.conn, ctx.tenant_id, contact_id).get(contact_id) or {"level": "new", "counted": 0, "late": 0, "avg_days": 0, "open_days": 0}})
+
+
+@r.get("/customer-standing")
+def customer_standing(ctx: Ctx = Depends(read_ctx)):
+    """{customer: level} for the address book; customers with too little to go by are left out."""
+    require_perm(ctx, "record_payments")
+    return reply(ctx, {str(k): v["level"] for k, v in pays(ctx.conn, ctx.tenant_id).items() if v["level"] != "new"})
 
 
 @r.put("/contacts/{contact_id}/credit")

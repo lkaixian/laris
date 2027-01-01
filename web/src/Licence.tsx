@@ -49,8 +49,36 @@ const STATUS = {
   expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期', ta: 'காலாவதியானது' },
   invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效', ta: 'செல்லாதது' },
   check_required: { en: 'Licence service not reached', ms: 'Perkhidmatan lesen tidak dapat dihubungi', zh: '无法连接许可证服务', ta: 'உரிமச் சேவையை அடைய முடியவில்லை' },
+  suspended: { en: 'Suspended', ms: 'Digantung', zh: '已暂停', ta: 'இடைநிறுத்தப்பட்டது' },
   clock_unverified: { en: 'Date could not be confirmed', ms: 'Tarikh tidak dapat disahkan', zh: '无法确认日期', ta: 'தேதியை உறுதிப்படுத்த முடியவில்லை' },
 } satisfies Record<License['status'], Text>
+// A step the LARIS team took with this account (src/license.py standing): what it means, why, and the way to say it is wrong.
+export const STEP: Record<'good' | 'warning' | 'limited' | 'suspended', { name: Text; what: Text }> = {
+  good: { name: { en: 'Good', ms: 'Baik', zh: '良好', ta: 'நல்லது' }, what: { en: 'Everything works.', ms: 'Semuanya berfungsi.', zh: '一切正常。', ta: 'எல்லாம் இயங்குகிறது.' } },
+  warning: { name: { en: 'Warning', ms: 'Amaran', zh: '警告', ta: 'எச்சரிக்கை' }, what: { en: 'Everything keeps working. Please put this right within 7 days.', ms: 'Semuanya masih berfungsi. Sila betulkan perkara ini dalam 7 hari.', zh: '一切照常使用。请在 7 天内纠正。', ta: 'எல்லாம் வழக்கம்போல் இயங்கும். 7 நாட்களுக்குள் இதைச் சரிசெய்யுங்கள்.' } },
+  limited: { name: { en: 'Limited', ms: 'Dihadkan', zh: '受限', ta: 'வரம்பிடப்பட்டது' }, what: { en: 'Nothing can be sent to customers, and the shop, forms and booking pages are closed. Everything else works.', ms: 'Tiada apa boleh dihantar kepada pelanggan, dan halaman kedai, borang serta tempahan ditutup. Yang lain berfungsi.', zh: '无法向顾客发送内容，店面、表单和预约页面已关闭。其他功能照常。', ta: 'வாடிக்கையாளர்களுக்கு எதையும் அனுப்ப முடியாது; கடை, படிவம், முன்பதிவுப் பக்கங்கள் மூடப்பட்டுள்ளன. மற்றவை இயங்கும்.' } },
+  suspended: { name: { en: 'Suspended', ms: 'Digantung', zh: '已暂停', ta: 'இடைநிறுத்தப்பட்டது' }, what: { en: 'You can read and download everything, but not change or send anything. Nothing is deleted.', ms: 'Anda boleh membaca dan memuat turun semuanya, tetapi tidak boleh mengubah atau menghantar apa-apa. Tiada apa dipadam.', zh: '您可以查看和下载所有内容，但不能更改或发送。数据不会删除。', ta: 'எல்லாவற்றையும் படிக்கலாம், பதிவிறக்கலாம்; ஆனால் எதையும் மாற்றவோ அனுப்பவோ முடியாது. எதுவும் நீக்கப்படவில்லை.' } },
+}
+const STOOD: Record<'warning' | 'limited' | 'suspended', Text> = {
+  warning: { en: 'The LARIS team has warned this account.', ms: 'Pasukan LARIS telah memberi amaran kepada akaun ini.', zh: 'LARIS 团队已对此账户发出警告。', ta: 'LARIS குழு இந்தக் கணக்கை எச்சரித்துள்ளது.' },
+  limited: { en: 'The LARIS team has limited this account.', ms: 'Pasukan LARIS telah mengehadkan akaun ini.', zh: 'LARIS 团队已限制此账户。', ta: 'LARIS குழு இந்தக் கணக்கை வரம்பிட்டுள்ளது.' },
+  suspended: { en: 'The LARIS team has suspended this account.', ms: 'Pasukan LARIS telah menggantung akaun ini.', zh: 'LARIS 团队已暂停此账户。', ta: 'LARIS குழு இந்தக் கணக்கை இடைநிறுத்தியுள்ளது.' },
+}
+function StandingCard({ s, owner, org }: { s: NonNullable<License['standing']>; owner: boolean; org: string }) {
+  useLang()
+  return (
+    <section aria-labelledby="standing" className="card mb-4 border-warn" data-guide="lic-standing">
+      <h2 id="standing" className="text-lg font-semibold">{t(STOOD[s.level])}</h2>
+      <p className="mt-1">{t(STEP[s.level].what)}</p>
+      {s.reason && <p className="mt-3 break-words"><b>{t({ en: 'Reason', ms: 'Sebab', zh: '原因', ta: 'காரணம்' })}:</b> {s.reason}</p>}
+      <p className="mt-1 text-sm text-muted">{t({ en: 'Since', ms: 'Sejak', zh: '自', ta: 'தொடக்கம்' })} {fmtDate(s.since)}</p>
+      {owner ? <>
+        <p className="mt-3 text-sm">{t({ en: 'Put it right already, or think it is wrong? Tell us. A person reads every appeal and answers you.', ms: 'Sudah membetulkannya, atau rasa ini silap? Beritahu kami. Seorang manusia membaca setiap rayuan dan menjawab anda.', zh: '已纠正，或认为有误？请告诉我们。每份申诉都由真人阅读并回复。', ta: 'ஏற்கனவே சரிசெய்துவிட்டீர்களா, அல்லது இது தவறு என நினைக்கிறீர்களா? எங்களிடம் சொல்லுங்கள். ஒவ்வொரு மேல்முறையீட்டையும் ஒரு நபர் படித்துப் பதிலளிப்பார்.' })}</p>
+        <a className="btn btn-primary mt-2 min-h-11" href={`#/report?app=web&kind=question&ref=appeal&title=${encodeURIComponent(`${t({ en: 'Appeal', ms: 'Rayuan', zh: '申诉', ta: 'மேல்முறையீடு' })}: ${org}`.slice(0, 140))}`}>{t({ en: 'Appeal', ms: 'Rayu', zh: '申诉', ta: 'மேல்முறையீடு' })}</a>
+      </> : <p className="mt-3 text-sm">{t({ en: 'The owner can read the reason and appeal.', ms: 'Pemilik boleh membaca sebabnya dan merayu.', zh: '负责人可查看原因并申诉。', ta: 'உரிமையாளர் காரணத்தைப் படித்து மேல்முறையீடு செய்யலாம்.' })}</p>}
+    </section>
+  )
+}
 const days = (n: number) => t({ en: `${n} ${n === 1 ? 'day' : 'days'}`, ms: `${n} hari`, zh: `${n} 天`, ta: `${n} நாட்கள்` })
 const unset = () => t({ en: 'Not set', ms: 'Belum ditetapkan', zh: '未设置', ta: 'அமைக்கப்படவில்லை' })
 const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : unset()
@@ -156,6 +184,13 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
   useEffect(() => { if (owner && lic.status === 'missing' && !OWN && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
+  if (lic.status === 'suspended' && lic.standing) return (
+    <Frame org={org} dark={dark} setDark={setDark}>
+      <h1 tabIndex={-1} className="mb-4 text-2xl font-bold tracking-tight">{org}</h1>
+      <StandingCard s={lic.standing} owner={owner} org={org} />
+      <button type="button" className="btn min-h-11" onClick={onReadOnly}>{t({ en: 'Open LARIS to read and download', ms: 'Buka LARIS untuk membaca dan memuat turun', zh: '打开 LARIS 查看和下载', ta: 'படிக்கவும் பதிவிறக்கவும் LARIS ஐத் திற' })}</button>
+    </Frame>
+  )
   return (
     <Frame org={org} dark={dark} setDark={setDark} wide={owner}>
       <div className={owner ? 'mx-auto grid max-w-5xl items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}>
@@ -206,6 +241,12 @@ function LinkCheck({ reload }: { reload: () => void }) {
 export function LicenceBanner({ lic, owner }: { lic?: License; owner: boolean }) {
   useLang()
   if (!lic?.enforced) return null
+  if (lic.standing) return (
+    <div role="region" aria-label={t({ en: 'Account notice', ms: 'Notis akaun', zh: '账户通知', ta: 'கணக்கு அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
+      <span>{t(STOOD[lic.standing.level])} {t(STEP[lic.standing.level].what)}</span>
+      <a className="font-semibold underline underline-offset-2" href="#/licence">{owner ? t({ en: 'Read why, or appeal', ms: 'Baca sebabnya, atau rayu', zh: '查看原因或申诉', ta: 'காரணத்தைப் படி, அல்லது மேல்முறையீடு' }) : t({ en: 'Read more', ms: 'Baca lagi', zh: '了解更多', ta: 'மேலும் படி' })}</a>
+    </div>
+  )
   const ro = lic.read_only
   const link = lic.link && lic.link.days_left <= 7 && !ro ? lic.link.days_left : null  // Enterprise: the licence service has not answered for a week or more
   if (!ro && lic.status !== 'expiring' && lic.status !== 'overdue' && link === null) return null
@@ -224,6 +265,7 @@ export function LicenceBanner({ lic, owner }: { lic?: License; owner: boolean })
 export function LicenceView({ owner }: { owner: boolean }) {
   const { lic, reload } = useLicense()
   useLang()
+  const org = useContext(OrgCtx)
   const bill = useBilling(owner)
   const title = t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })
   if (!lic) return <><PageHeader title={title} /><Skeleton rows={3} shape="text" /></>
@@ -235,6 +277,7 @@ export function LicenceView({ owner }: { owner: boolean }) {
   return (
     <>
       <PageHeader title={title} description={bill.data?.available ? t({ en: 'Your plan, seats and bills.', ms: 'Pelan, tempat dan bil anda.', zh: '您的套餐、席位和账单。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் பில்கள்.' }) : owner ? t({ en: 'Your plan, seats and expiry. Activate a new key here to renew.', ms: 'Pelan, tempat dan tarikh tamat anda. Aktifkan kunci baharu di sini untuk memperbaharui.', zh: '您的套餐、席位和到期日。在此激活新密钥即可续期。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் காலாவதி. புதுப்பிக்க இங்கே புதிய விசையைச் செயல்படுத்துங்கள்.' }) : t({ en: 'The licence status of your organisation. Only the owner can change it.', ms: 'Status lesen organisasi anda. Hanya pemilik boleh mengubahnya.', zh: '您所在组织的许可证状态。只有所有者可以更改。', ta: 'உங்கள் நிறுவனத்தின் உரிம நிலை. உரிமையாளர் மட்டுமே மாற்ற முடியும்.' })} />
+      {lic.standing && <StandingCard s={lic.standing} owner={owner} org={org} />}
       {lic.clock?.rollback && <p role="alert" className="card mb-4 border-warn bg-warn-bg text-warn">{t({ en: 'The computer clock appears to have been set back. Licence checks may be wrong until the date is corrected.', ms: 'Jam komputer nampaknya telah diundurkan. Semakan lesen mungkin tidak tepat sehingga tarikh dibetulkan.', zh: '电脑时钟似乎被调回过。在日期更正之前，许可证检查可能不准确。', ta: 'கணினி கடிகாரம் பின்னோக்கி அமைக்கப்பட்டதாகத் தெரிகிறது. தேதி சரிசெய்யப்படும் வரை உரிமச் சோதனைகள் தவறாக இருக்கலாம்.' })}</p>}
       {owner && lic.offer && <div data-guide="lic-offer"><OfferCard offer={lic.offer} onDone={reload} /></div>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">

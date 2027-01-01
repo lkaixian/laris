@@ -7,6 +7,7 @@ import { Icon } from './icons'
 import type { IconName } from './icons'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
+import { SALES, useDesk } from './ContactUs'
 
 // Header and footer shared by the public pages (homepage, pricing, service status).
 const C = {
@@ -21,6 +22,8 @@ const C = {
   products: { en: 'Our products', ms: 'Produk kami', zh: '我们的产品', ta: 'எங்கள் தயாரிப்புகள்' },
   langL: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
   foot: { en: 'LARIS by Solventure Technologies', ms: 'LARIS oleh Solventure Technologies', zh: 'LARIS · Solventure Technologies' },
+  footL: { en: 'Footer', ms: 'Pengaki', zh: '页脚', ta: 'அடிக்குறிப்பு' },
+  what: { en: 'Quotes, orders, deliveries and payments for small businesses, in one place.', ms: 'Sebut harga, pesanan, penghantaran dan bayaran untuk perniagaan kecil, di satu tempat.', zh: '小企业的报价、订单、送货和收款，集中在一处。', ta: 'சிறு வணிகங்களுக்கான மேற்கோள், ஆர்டர், விநியோகம், கட்டணம், அனைத்தும் ஒரே இடத்தில்.' },
   status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
 }
 
@@ -137,31 +140,58 @@ export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?:
   )
 }
 
-const FOOT = ([
-  ['#/pricing', C.pricing],
-  ['#/enterprise', { en: 'Enterprise', ms: 'Enterprise' }],
-  ['/status', C.status],
-  ['/download', { en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
-  ['#/support', { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }],
-  ['#/developers', { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }],
-  ['https://github.com/larisniaga', { en: 'GitHub', ms: 'GitHub' }],
-  ['#/report', { en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' }],
-  ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
-  ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],
-  ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }],
-] as [string, Text][]).filter(([h]) => kept(h))
+// Three columns beside the products. The server pages have the same ones, in English, in src/sitepage.py: change both together.
+const FOOT: [Text, [string, Text][]][] = [
+  [{ en: 'Resources', ms: 'Sumber', zh: '资源', ta: 'வளங்கள்' }, [
+    ['#/pricing', C.pricing],
+    ['/download', { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
+    ['#/developers', { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }],
+    ['https://github.com/larisniaga', { en: 'GitHub', ms: 'GitHub' }],
+    ['#/login', C.signIn],
+  ]],
+  [{ en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' }, [
+    ['#/support', { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }],
+    ['#/report', { en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' }],
+    ['/status', C.status],
+  ]],
+  [{ en: 'Legal', ms: 'Undang-undang', zh: '法律', ta: 'சட்டம்' }, [
+    ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
+    ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],
+    ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }],
+  ]],
+]
+
+// How to reach us, in small links; the hours are on the Support page. Not on a business's own server: its people ask their own team first.
+function FootContact() {
+  useLang()
+  const d = useDesk()
+  return (
+    <ul className="sc-foot-contact">
+      {d?.telegram && <li><a href={`https://t.me/${d.telegram}?start=support`} target="_blank" rel="noreferrer">Telegram @{d.telegram}</a></li>}
+      {d?.whatsapp && <li><a href={`https://wa.me/${d.whatsapp}`} target="_blank" rel="noreferrer">WhatsApp</a></li>}
+      <li><a href={`mailto:${SALES}`}>{SALES}</a></li>
+    </ul>
+  )
+}
 
 export function SiteFooter(_: { dark?: boolean }) {
   useLang()
+  const cols: [Text, [string, Text][]][] = [...(OWN ? [] : [[C.products, PRODUCTS.map(p => [p.to, p.name])] as [Text, [string, Text][]]]),
+    ...FOOT.map(([h, l]) => [h, l.filter(([x]) => kept(x) && !(x === '#/login' && getToken()))] as [Text, [string, Text][]])]
   return (
     <footer className="sc-foot">
       <div className="sc-foot-in">
-        <a href="#/welcome" aria-label={t(C.homeL)} className="sc-logo" onClick={() => scrollTo(0, 0)}><img src="/brand/laris-logo-dark.png" alt="LARIS" width={131} height={28} className="h-7 w-auto" /></a>
-        <nav aria-label="Footer" className="sc-foot-links">
-          {FOOT.map(([h, l]) => <a key={h} href={h}>{t(l)}</a>)}
-          {!getToken() && <a href="#/login">{t(C.signIn)}</a>}
-        </nav>
-        <p className="sc-small">{t(C.foot)} · Johor, Malaysia</p>
+        <div className="sc-foot-top">
+          <div className="sc-foot-brand">
+            <a href="#/welcome" aria-label={t(C.homeL)} onClick={() => scrollTo(0, 0)}><img src="/brand/laris-logo-dark.png" alt="LARIS" width={131} height={28} className="h-7 w-auto" /></a>
+            <p>{t(C.what)}</p>
+            {!OWN && <FootContact />}
+          </div>
+          <nav aria-label={t(C.footL)} className="sc-foot-cols">
+            {cols.map(([h, l]) => <div key={h.en}><h2>{t(h)}</h2><ul>{l.map(([x, n]) => <li key={x}><a href={x} onClick={() => goTo(x)}>{t(n)}</a></li>)}</ul></div>)}
+          </nav>
+        </div>
+        <div className="sc-foot-end"><p>{t(C.foot)} · Johor, Malaysia</p><LangSelect /></div>
       </div>
     </footer>
   )

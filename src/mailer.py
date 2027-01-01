@@ -321,6 +321,14 @@ def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[s
                  "You got this email because you joined the opportunity board in LARIS and chose this category.")
 
 
+def standing_mail(level: str, business: str, reason: str, lang: str | None = None) -> tuple[str, str, str]:
+    """To the owner: the LARIS team changed the standing of their account. The reason is what a person of the team wrote."""
+    lang, say = words("standing", lang, biz=business)
+    b = base_url()
+    more = [] if level == "good" else [("button", say("go"), f"{b}/#/licence")] if b else []
+    return _mail(say(level), say(level), say(f"{level}_a"), [("p", say(f"{level}_a")), ("p", f"{say('why')} {reason}"), *more, *([] if level == "good" else [("note", say("n"))])], say("f"), lang=lang)
+
+
 def license_mail(plan: str, seats: int | None, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b, n = base_url(), f"{seats} seats" if seats else "no limit on people"

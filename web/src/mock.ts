@@ -321,6 +321,8 @@ function mockLicense(method: string, p: string, owner: boolean, body: any): unkn
   if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: [{ key: 'free', name: 'Free', seats: 1, price: 'RM 0', slots: { left: 9, of: 16 } }, ...PLANS.map((x, i) => ({ ...x, slots: { left: [5, 1, 0][i], of: [16, 4, 4][i] } })), { key: 'enterprise', name: 'Enterprise', seats: null, price: 'Contact us' }] }
   if (method === 'GET' && p === '/license') {
+    const step = new URLSearchParams(location.search).get('standing') as 'warning' | 'limited' | 'suspended' | null  // ?standing=warning, limited or suspended
+    if (step) return { ...lic, seats_used: 2, enforced: true, status: step === 'suspended' ? 'suspended' : 'active', read_only: step === 'suspended', clock: null, standing: { level: step, reason: owner ? 'People who never asked for it got messages from your bot. Please write only to your own customers.' : null, since: ago(3) } }
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }
   }
   if (method === 'POST' && p === '/license') {

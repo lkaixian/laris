@@ -138,7 +138,7 @@ def test_a_plain_form_full_storage_limits_and_delete(env, monkeypatch):
     assert 'data-part="contact"' not in page and "Red mug (S, L)" in page and "12.34" not in page and "Hantar" in page
     one = {"q_only": "ya", "q_prod": "Red mug (S, L)"}
     assert send(e, f, one).status_code == 422 and send(e, f, {**one, "q_prod": "Gold mug"}, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))]).status_code == 422
-    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}, limits=lic.limits, PLANS=lic.PLANS))
+    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: {}, shut=lambda *a: False, limits=lic.limits, PLANS=lic.PLANS))
     monkeypatch.setattr(forms.storage, "limit", lambda s: 10)
     forms.storage._SEEN.clear()
     r = send(e, f, one, [("q_pics", ("a.jpg", jpeg(), "image/jpeg"))])
@@ -205,7 +205,7 @@ def test_one_home_counts_once():
 
 def test_the_owner_sets_the_day_and_how_long_answers_stay_and_the_plan_is_the_most(env, monkeypatch):
     e, told, plan = env, [], {"plan": "free"}
-    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: plan, limits=lic.limits, PLANS=lic.PLANS))
+    monkeypatch.setattr(forms, "lic", SimpleNamespace(configured=lambda: True, status=lambda *a: plan, shut=lambda *a: False, limits=lic.limits, PLANS=lic.PLANS))
     monkeypatch.setattr(forms.push, "notify", lambda tid, event, **k: told.append(event))
     assert [lic.PLANS[p]["forms_day"] for p in ("free", "starter", "standard", "pro", "enterprise")] == [100, 300, 1000, 3000, None]
     f, other = (make(e, to_enquiry=False, questions=[q("only", "short")]) for _ in range(2))

@@ -128,7 +128,7 @@ def remind_jobs(c, tid) -> int:
 
 def remind_payments(c, tid, svc=None) -> int:
     """Overdue-payment reminders to customers, only for a business whose owner turned automatic reminders on (off by default). Returns the number sent."""
-    if lic.status(c, tid)["read_only"] or not c.execute("select 1 from tenants where id=%s and auto_payment_reminders", (tid,)).fetchone():
+    if lic.status(c, tid)["quiet"] or not c.execute("select 1 from tenants where id=%s and auto_payment_reminders", (tid,)).fetchone():
         return 0
     from .api import receivables
     from .api.deps import Services
@@ -239,7 +239,7 @@ def auto_followups(c, tid, svc=None) -> int:
     """Send pending quote follow-ups itself, only when the owner switched it on: business hours, quotes still open and unanswered, up to the
     owner's value limit and number a day. The wording is pipeline.followup_text (fixed). A failed send is tried again the next day."""
     now = datetime.now(db.tz())
-    if lic.status(c, tid)["read_only"] or not followup_hours_ok(now):
+    if lic.status(c, tid)["quiet"] or not followup_hours_ok(now):
         return 0
     t = c.execute("select auto_followups as on_, auto_followup_daily_max as cap, auto_followup_max_value as top from tenants where id=%s", (tid,)).fetchone()
     if not t or not t["on_"]:  # no row: an unverified signup the purge removed during this pass

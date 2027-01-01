@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, numbering, ocr, pipeline, quote_doc, quote_pdf, shop_design
+from .. import auth, db, duitnow, license as lic, mailer, numbering, ocr, pipeline, quote_doc, quote_pdf, shop_design
 from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -371,6 +371,8 @@ def _by_slug(request: Request, col: str, token: str, write: bool = False):
         if not t:
             raise ApiError(404, "not_found", "This page is not available.")
         db.enter(c, t["id"])
+        if lic.shut(c, t["id"]):
+            raise ApiError(404, "not_found", "This page is not available.")
         yield c, t
 
 
@@ -452,11 +454,10 @@ def ask_reviews(c, tid, svc=None) -> int:
     """Scheduler step. Orders that are done, with a delivery signed since the switch went on and no problem reported on any: Telegram, else email.
     A customer is asked once, not after every order. A failed send is not repeated (better no request than two). Returns the number sent."""
     from .. import scheduler, tgbots
-    from .. import license as lic
     from .deposits import _target
     from .deps import Services
     t = c.execute("select coalesce(display_name, name) as b, review_url, review_since, doc_language from tenants where id=%s", (tid,)).fetchone()
-    if not t or not t["review_since"] or not t["review_url"] or lic.status(c, tid)["read_only"]:
+    if not t or not t["review_since"] or not t["review_url"] or lic.status(c, tid)["quiet"]:
         return 0
     if not scheduler.followup_hours_ok(datetime.now(db.tz())):
         return 0

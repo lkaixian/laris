@@ -5,8 +5,8 @@ from html import escape
 
 from .sitepage import shell
 
-UPDATED = "31 December 2026"
-UPDATED_MS = "31 Disember 2026"
+UPDATED = "1 January 2027"
+UPDATED_MS = "1 Januari 2027"
 
 
 def _who() -> str:
@@ -92,6 +92,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Problem reports you send us, with their files, and your e-mail address or Telegram chat number if you wrote from there or follow the report there</td><td>12 months after the report is closed. You can delete a report yourself, at any time, from its link.</td></tr>
 <tr><td>A Telegram bot that the LARIS bot made for your own server (LARIS Enterprise): your Telegram chat number, the bot's name, the business name and the licence number. Customers' messages go straight to that server, not to us</td><td>Until that server tells us it no longer uses the bot. Then only the numbers of the bot and the licence stay</td></tr>
 <tr><td>Quotes, orders, jobs, deliveries, invoices and payments</td><td>As long as the business needs them for its accounts, warranties and tax duties. Malaysian tax law generally requires business records to be kept for seven years.</td></tr>
+<tr><td>The standing of a business's LARIS account: a warning or limit from our team, its reason and its date</td><td>While the account exists. Set by a person, never worked out by a computer.</td></tr>
 <tr><td>Account data</td><td>While the account is active, then removed or anonymised after closure unless a law requires it to be kept.</td></tr>
 <tr><td>Server logs</td><td>Overwritten automatically as they reach a fixed size. The activity log inside a business stays while its account exists.</td></tr>
 <tr><td>Backups</td><td>Made daily and deleted after 90 days. Erased data leaves backups as they expire and is not restored into live use.</td></tr></table>
@@ -195,6 +196,7 @@ def terms(host: str, lang: str = "en") -> str:
         ("Privacy", """<p>How we handle personal data is in the <a href="/privacy">privacy policy</a>. To have data deleted, see <a href="/data-deletion">how to delete your data</a>.</p>"""),
         ("Leaving LARIS", """<p>You may stop at any time. An owner can delete the business in LARIS under Account, or ask us by email. It needs the password and a second code and happens 7 days later; until then you can undo it. It removes the data, apart from backup copies until they expire and what the law requires us to keep. Saved and bought photo reads end with the account, so ask for any refund first.</p>"""),
         ("When we suspend or end access", """<p>We may suspend or end your access if you seriously break these terms, if your use puts the Service or other people at risk, or if the law requires it. Unless there is danger or the law forbids it, we first tell you why, give you at least 7 days to put it right, and give you time to download your data.</p>
+<p>A person decides each step and writes the reason: a warning, then a limited account (nothing can be sent to customers and your public pages are closed), then a suspended one (read-only). You see the step and the reason under Licence and by email, and you can appeal there. We do not use a hidden score, and we do not read your Content to decide.</p>
 <p>If we decide to close LARIS, we tell you at least 30 days before, so you can take your data with you, and pay back what section 7 says.</p>
 <p>Sections that must continue to make sense, such as those on refunds, ownership, liability and law, stay in force after the end.</p>"""),
         ("What we do not promise", """<p>We provide the Service with reasonable care and skill. Beyond that, and as far as the law allows, it is provided "as is" and "as available": we do not promise that it is never interrupted or free of errors, that it fits a particular purpose, or that AI output is correct.</p>"""),
@@ -268,6 +270,7 @@ def _privacy_ms(host: str) -> str:
 <li>Laporan masalah yang anda hantar kepada kami, bersama fail, dan alamat e-mel atau nombor sembang Telegram jika anda menulis dari situ atau mengikuti laporan di situ: 12 bulan selepas laporan ditutup. Anda boleh memadamnya sendiri pada bila-bila masa melalui pautannya.</li>
 <li>Bot Telegram yang dicipta oleh bot LARIS untuk pelayan anda sendiri (LARIS Enterprise): nombor sembang Telegram anda, nama bot, nama perniagaan dan nombor lesen, sehingga pelayan itu memberitahu kami bahawa bot tidak lagi digunakan. Selepas itu hanya nombor bot dan lesen yang kekal. Mesej pelanggan pergi terus ke pelayan itu, bukan kepada kami.</li>
 <li>Rekod perniagaan (sebut harga, invois, bayaran): selagi diperlukan untuk akaun dan cukai, lazimnya tujuh tahun.</li>
+<li>Kedudukan akaun LARIS sesebuah perniagaan (amaran atau had daripada pasukan kami, sebabnya dan tarikhnya): selagi akaun itu wujud. Ditetapkan oleh manusia, tidak pernah dikira oleh komputer.</li>
 <li>Data akaun: selagi akaun aktif. Sandaran harian dipadam selepas 90 hari.</li></ul>"""),
         ("Hak anda", f"""<p>Anda boleh <b>mengakses</b> dan <b>membetulkan</b> data anda, <b>menarik balik persetujuan</b>, menghalang pemprosesan yang mungkin menyebabkan kerosakan atau kesusahan, <b>menolak pemasaran langsung</b>, meminta data dipindahkan (jika boleh dari segi teknikal), dan meminta data dipadam.</p>
 <p>Buat permintaan kepada perniagaan yang anda berurusan, atau kepada {_mail()}. Permintaan akses dan pembetulan dijawab dalam 21 hari (boleh dilanjutkan 14 hari dengan sebab). Lihat <a href="/data-deletion?lang=ms">cara memadam data anda</a>. Anda juga boleh mengadu kepada Pesuruhjaya Perlindungan Data Peribadi di <a href="https://www.pdp.gov.my">www.pdp.gov.my</a>.</p>"""),
@@ -336,6 +339,7 @@ def _terms_ms(host: str) -> str:
         ("Privasi", """<p>Cara kami mengendalikan data peribadi ada dalam <a href="/privacy?lang=ms">notis privasi</a>. Untuk memadam data, lihat <a href="/data-deletion?lang=ms">cara memadam data anda</a>.</p>"""),
         ("Berhenti menggunakan LARIS", """<p>Anda boleh berhenti pada bila-bila masa. Pemilik boleh memadam perniagaan dalam LARIS di bawah Akaun, atau meminta melalui e-mel. Ia memerlukan kata laluan dan kod kedua dan berlaku 7 hari kemudian; sebelum itu anda boleh membatalkannya. Ia membuang data, kecuali salinan sandaran sehingga luput dan apa yang dikehendaki undang-undang untuk disimpan. Bacaan foto yang disimpan dan dibeli tamat bersama akaun, jadi mohon apa-apa bayaran balik dahulu.</p>"""),
         ("Apabila kami menggantung atau menamatkan akses", """<p>Kami boleh menggantung atau menamatkan akses anda jika anda melanggar terma ini dengan serius, jika penggunaan anda membahayakan Perkhidmatan atau orang lain, atau jika undang-undang menghendakinya. Melainkan ada bahaya atau undang-undang melarangnya, kami memberitahu sebabnya dahulu, memberi anda sekurang-kurangnya 7 hari untuk membetulkannya, dan memberi masa untuk memuat turun data anda.</p>
+<p>Seorang manusia membuat keputusan bagi setiap langkah dan menulis sebabnya: amaran, kemudian akaun yang dihadkan (tiada apa boleh dihantar kepada pelanggan dan halaman awam anda ditutup), kemudian akaun yang digantung (baca sahaja). Anda melihat langkah itu dan sebabnya di Lesen dan melalui e-mel, dan anda boleh merayu di situ. Kami tidak menggunakan skor tersembunyi, dan kami tidak membaca kandungan anda untuk membuat keputusan.</p>
 <p>Jika kami memutuskan untuk menutup LARIS, kami memaklumkan anda sekurang-kurangnya 30 hari lebih awal supaya anda boleh membawa data anda, dan membayar balik seperti dalam seksyen 7.</p>
 <p>Seksyen yang perlu diteruskan, seperti tentang bayaran balik, pemilikan, liabiliti dan undang-undang, kekal berkuat kuasa selepas penamatan.</p>"""),
         ("Apa yang tidak kami janjikan", """<p>Kami memberikan Perkhidmatan dengan jagaan dan kemahiran yang munasabah. Selain itu, dan setakat yang dibenarkan undang-undang, ia disediakan "seadanya" dan "apabila tersedia": kami tidak menjanjikan bahawa ia tidak pernah terganggu atau bebas ralat, bahawa ia sesuai untuk tujuan tertentu, atau bahawa hasil AI adalah betul.</p>"""),

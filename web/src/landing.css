@@ -355,12 +355,22 @@ a.sup-row.flex { display: flex; }
 .sc-sheet-foot .relative > div { right: 0; left: auto; }
 @keyframes sc-drop { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
 @media (min-width: 1180px) { .sc-nav, .sc-right { display: flex; } .sc-menu { display: none; } }
-.sc-foot { margin-top: 48px; color: rgb(255 255 255 / .85); }
-.sc-foot-in { max-width: 72rem; margin: 0 auto; padding: 32px 16px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; border-top: 1px solid rgb(255 255 255 / .15); }
-.sc-foot-links { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: .9rem; font-weight: 500; }
-.sc-foot-links a { display: inline-flex; min-height: 44px; align-items: center; }
-.sc-foot-links a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-.sc-small { width: 100%; font-size: .8rem; color: rgb(255 255 255 / .6); }
+.sc-foot { padding: 64px 16px 16px; color: #d6e4ec; }
+.sc-foot-in { max-width: 72rem; margin: 0 auto; padding: 40px 24px 20px; border-radius: 28px; background: #06202f; box-shadow: 0 34px 68px -34px rgb(0 10 20 / .6); }
+.sc-foot-top { display: grid; gap: 32px; }
+.sc-foot-brand p { max-width: 34ch; margin: 12px 0; font-size: .95rem; line-height: 1.5; }
+.sc-foot-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+.sc-foot h2 { margin: 0 0 4px; font-size: .95rem; font-weight: 700; color: #fff; }
+.sc-foot ul { margin: 0; padding: 0; list-style: none; }
+.sc-foot a { display: inline-flex; min-height: 44px; align-items: center; color: inherit; font-size: .92rem; text-decoration: none; overflow-wrap: anywhere; }
+.sc-foot a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.sc-foot-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 28px; padding-top: 16px; border-top: 1px solid rgb(255 255 255 / .16); font-size: .85rem; }
+.sc-foot-end p { margin: 0; }
+.sc-foot .sc-lang select { background: #0d3144; border-color: rgb(255 255 255 / .28); color: #fff; }
+.sc-foot .sc-lang select:focus-visible { outline: 3px solid #7fd8ff; outline-offset: 2px; }
+@media (min-width: 640px) { .sc-foot-cols { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); } .sc-foot-in { padding: 48px 40px 20px; } }
+@media (min-width: 1024px) { .sc-foot-top { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 56px; } }
+@media (min-width: 640px) and (pointer: fine) { .sc-foot li a { min-height: 34px; } }
 .sc-link:focus-visible, .sc-row:focus-visible, .sc-cta:focus-visible, .sc-menu summary:focus-visible, .sc-foot a:focus-visible { outline: 3px solid #7fd8ff; outline-offset: 2px; }
 
 /* ---- Menu button motion (header nav + mobile sheet); mirrored in src/sitepage.py ---- */

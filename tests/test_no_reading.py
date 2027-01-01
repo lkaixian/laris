@@ -5,7 +5,7 @@ from support.fixtures import env, pg_url  # noqa: F401
 from test_license import fresh, on, verified_owner  # noqa: F401
 from test_license_admin import admin  # noqa: F401
 
-ACCOUNT = {"users", "license_requests", "license_revocations"}  # who the owner is and what they bought: what the licence desk is for
+ACCOUNT = {"users", "license_requests", "license_revocations", "account_standing"}  # who the owner is and what they bought: what the licence desk is for
 
 
 def _routes(app, prefix=""):

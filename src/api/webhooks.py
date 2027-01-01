@@ -366,7 +366,7 @@ def _handle(conn, s, m):
     elif _limited(f"chk:{tid}:{digits}", CHECK_LIMIT) if m.channel == "telegram" and chat_check.wants(tid, m) else _limited(digits):
         log.warning("inbound from %s rate-limited", _h(digits))
         return None
-    if lic.configured() and lic.status(conn, tid)["read_only"]:
+    if lic.configured() and lic.status(conn, tid)["quiet"]:
         log.warning("licence blocks inbound processing (sender %s)", _h(digits))
         _hold(conn, tid, p or {"id": None}, m)
         return None

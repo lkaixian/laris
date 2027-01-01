@@ -6,11 +6,18 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 pub const DEFAULT_SERVER: &str = "https://larisniaga.com";
+/// Our address until 2026-12-26. Saved settings and sign-ins that still have it move to the new one by themselves: it is the same server.
+const OLD_SERVER: &str = "https://laris.larmkx.com";
 /// A response bigger than this is refused (exports are far smaller).
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Normalise what the person typed. https is required except for this computer.
 pub fn base_url(input: &str) -> Result<String, &'static str> {
+    let url = checked(input)?;
+    Ok(if url.eq_ignore_ascii_case(OLD_SERVER) { DEFAULT_SERVER.into() } else { url })
+}
+
+fn checked(input: &str) -> Result<String, &'static str> {
     let s = input.trim();
     let (scheme, host) = match s.split_once("://") {
         Some(x) => x,
@@ -504,6 +511,8 @@ mod tests {
     #[test]
     fn server_url() {
         assert_eq!(base_url(" https://larisniaga.com/ ").unwrap(), "https://larisniaga.com");
+        assert_eq!(base_url("https://LARIS.larmkx.com/").unwrap(), DEFAULT_SERVER);
+        assert_eq!(base_url("laris.larmkx.com").unwrap(), DEFAULT_SERVER);
         assert_eq!(base_url("laris.example.my:8443").unwrap(), "https://laris.example.my:8443");
         for ok in ["http://localhost:8000", "http://127.0.0.1", "http://[::1]:5000"] {
             assert_eq!(base_url(ok).unwrap(), ok);

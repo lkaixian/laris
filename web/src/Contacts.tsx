@@ -12,7 +12,8 @@ import { PersonData } from './Privacy'
 import { BuyerEinvoice } from './Einvoice'
 import { SamePerson } from './SamePerson'
 import { CustomerProfile } from './CustomerProfile'
-import { CreditTerms } from './Finance'
+import { CreditTerms, PAYS } from './Finance'
+import type { Pays } from './Finance'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -56,10 +57,11 @@ const day = (s: string | null) => (s ? s.slice(0, 10) : t({ en: 'No activity yet
 const chatLabel = (c: Contact): string | null => c.tg_username || c.phone || /^\s*(tg|telegram):/i.test(c.contact ?? '')
   ? [c.tg_username && '@' + c.tg_username, c.phone].filter(Boolean).join(' · ') || 'Telegram'
   : c.contact
-const cols = (owner: boolean): Col<Contact>[] => [
+const cols = (owner: boolean, pays?: Record<string, Pays>): Col<Contact>[] => [
   { key: 'name', head: t({ en: 'Name', ms: 'Nama', zh: '姓名', ta: 'பெயர்' }), cell: c => <a href={`#/contact/${c.id}`}>{c.name}</a>, mobile: 'title' },
   { key: 'role', head: t({ en: 'Role', ms: 'Peranan', zh: '角色', ta: 'பங்கு' }), cell: c => <span className="badge">{t(KIND_ONE[c.role])}</span>, mobile: 'badge' },
   { key: 'phone', head: t({ en: 'Phone', ms: 'Telefon', zh: '电话', ta: 'தொலைபேசி' }), cell: c => chatLabel(c) ?? <span className="text-muted">{t(S.none)}</span>, mobile: 'sub', className: 'whitespace-nowrap tabular-nums' },
+  ...(pays && Object.keys(pays).length ? [{ key: 'pays', head: t({ en: 'Payment', ms: 'Bayaran', zh: '付款', ta: 'கட்டணம்' }), cell: (c: Contact) => pays[c.id] ? <span className={pays[c.id] === 'good' ? '' : 'font-semibold text-warn'}>{t(PAYS[pays[c.id]])}</span> : '', mobile: 'meta' as const }] : []),
   { key: 'docs', head: t(S.documents), cell: c => c.documents, num: true },
   ...(owner ? [{ key: 'value', head: t({ en: 'Value', ms: 'Nilai', zh: '金额', ta: 'மதிப்பு' }), cell: (c: Contact) => c.value && Number(c.value) > 0 ? rm(c.value) : '', num: true }] : []),
   { key: 'last', head: t({ en: 'Last activity', ms: 'Aktiviti terakhir', zh: '最近活动', ta: 'கடைசி செயல்பாடு' }), cell: c => day(c.last_activity), mobile: 'meta' as const, className: 'whitespace-nowrap tabular-nums' },
@@ -114,6 +116,7 @@ export function ContactsView({ owner, arg, initialQuery = '' }: { owner: boolean
   const [applied, setApplied] = useState(initialQuery || saved.q)
   useEffect(() => { const t = setTimeout(() => setApplied(q), 250); return () => clearTimeout(t) }, [q])
   const s = useFetch<Contact[]>(`/contacts?q=${encodeURIComponent(applied)}${kind ? `&role=${kind}` : ''}`)
+  const pays = useFetch<Record<string, Pays>>(!MOCK && can('record_payments') ? '/customer-standing' : null)
   const [adding, setAdding] = useState(arg === 'new' && can('manage_contacts'))
   const [f, setF] = useState<Form>(empty)
   const [err, setErr] = useState('')
@@ -155,7 +158,7 @@ export function ContactsView({ owner, arg, initialQuery = '' }: { owner: boolean
       <Async s={s} rows={8} shape="table" empty={!n} emptyText={filtered ? t({ en: 'No contact matches.', ms: 'Tiada kenalan sepadan.', zh: '没有匹配的联系人。', ta: 'பொருந்தும் தொடர்பு இல்லை.' }) : t({ en: 'No contacts yet.', ms: 'Belum ada kenalan.', zh: '还没有联系人。', ta: 'இன்னும் தொடர்புகள் இல்லை.' })}
         emptyHint={filtered ? t({ en: 'Try fewer words or another type.', ms: 'Cuba kurangkan perkataan atau jenis lain.', zh: '试试更少的字词或其他类型。', ta: 'குறைவான சொற்கள் அல்லது வேறு வகையை முயற்சிக்கவும்.' }) : t({ en: 'Add your first supplier or customer. Saved chat numbers let LARIS recognise who is writing.', ms: 'Tambah pembekal atau pelanggan pertama anda. Nombor sembang yang disimpan membolehkan LARIS mengenali siapa yang menulis.', zh: '添加您的第一位供应商或客户。保存的聊天号码让 LARIS 认出是谁在发消息。', ta: 'உங்கள் முதல் சப்ளையர் அல்லது வாடிக்கையாளரைச் சேர்க்கவும். சேமித்த அரட்டை எண்கள் மூலம் யார் எழுதுகிறார்கள் என்பதை LARIS அறிகிறது.' })}
         emptyAction={filtered ? { label: t({ en: 'Clear search', ms: 'Kosongkan carian', zh: '清除搜索', ta: 'தேடலை அழி' }), onClick: () => { setQ(''); setApplied(''); setKind('') } } : can('manage_contacts') ? { label: t({ en: 'Add the first contact', ms: 'Tambah kenalan pertama', zh: '添加第一位联系人', ta: 'முதல் தொடர்பைச் சேர்' }), onClick: () => setAdding(true) } : undefined}>
-        <div data-guide="ct-list"><DataTable label={t(S.contacts)} caption={t(S.contacts)} rows={s.data ?? []} rowKey={c => c.id} cols={cols(owner)} /></div>
+        <div data-guide="ct-list"><DataTable label={t(S.contacts)} caption={t(S.contacts)} rows={s.data ?? []} rowKey={c => c.id} cols={cols(owner, kind === 'supplier' || kind === 'contractor' ? undefined : pays.data)} /></div>
       </Async>
     </>
   )

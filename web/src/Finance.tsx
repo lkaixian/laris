@@ -19,9 +19,41 @@ const S = {
 }
 export const fill = (x: Text, ...a: string[]) => a.reduce((s, v, i) => s.replace(`{${i}}`, v), t(x))
 
+// How a customer pays: the rules of src/api/finance.py PAYS in words. Change both together.
+export type Pays = 'new' | 'good' | 'mixed' | 'late'
+export const PAYS: Record<Pays, Text> = {
+  new: T('Too few invoices to say', 'Terlalu sedikit invois untuk dinilai', '发票太少，无法判断', 'சொல்ல இன்வாய்ஸ்கள் போதாது'),
+  good: T('Pays on time', 'Bayar tepat masa', '按时付款', 'நேரத்திற்குச் செலுத்துகிறார்'),
+  mixed: T('Sometimes late', 'Kadang-kadang lewat', '有时迟付', 'சில நேரம் தாமதம்'),
+  late: T('Often late', 'Kerap lewat', '经常迟付', 'அடிக்கடி தாமதம்'),
+}
+const HOW = {
+  h: T('How this customer pays', 'Cara pelanggan ini membayar', '此客户的付款情况', 'இந்த வாடிக்கையாளர் செலுத்தும் விதம்'),
+  of: T('{0} of the last {1} invoices were paid late, on average {2} days after the due date.', '{0} daripada {1} invois terakhir dibayar lewat, purata {2} hari selepas tarikh akhir.', '最近 {1} 张发票中有 {0} 张迟付，平均逾期 {2} 天。', 'கடைசி {1} இன்வாய்ஸ்களில் {0} தாமதமாகச் செலுத்தப்பட்டன; சராசரியாக {2} நாட்கள் தாமதம்.'),
+  none: T('None of the last {0} invoices was paid late.', 'Tiada satu pun daripada {0} invois terakhir dibayar lewat.', '最近 {0} 张发票均未迟付。', 'கடைசி {0} இன்வாய்ஸ்களில் எதுவும் தாமதமாகச் செலுத்தப்படவில்லை.'),
+  open: T('One is unpaid now, {0} days after its due date.', 'Satu masih belum dibayar, {0} hari selepas tarikh akhir.', '目前有一张逾期 {0} 天未付。', 'ஒன்று இன்னும் செலுத்தப்படவில்லை, கெடு முடிந்து {0} நாட்கள்.'),
+  how: T('How is this worked out?', 'Bagaimana ini dikira?', '这是如何得出的？', 'இது எப்படிக் கணக்கிடப்படுகிறது?'),
+}
+const RULES = [
+  T('It looks at the last 10 invoices that have a due date. An invoice that is not due yet is left out.', 'Ia melihat 10 invois terakhir yang mempunyai tarikh akhir. Invois yang belum sampai tarikhnya tidak dikira.', '只看最近 10 张有到期日的发票，尚未到期的不计。', 'கெடு தேதி உள்ள கடைசி 10 இன்வாய்ஸ்களை மட்டும் பார்க்கிறது. இன்னும் கெடு வராதவை சேர்க்கப்படாது.'),
+  T('Late means more than 3 days after the due date.', 'Lewat bermaksud lebih 3 hari selepas tarikh akhir.', '超过到期日 3 天以上算迟付。', 'கெடுவுக்குப் பின் 3 நாட்களுக்கு மேல் என்றால் தாமதம்.'),
+  T('Pays on time: at most 1 in 5 was late, and none is late now. Often late: half or more were late, or one is unpaid for more than 30 days. Sometimes late: anything between.', 'Bayar tepat masa: paling banyak 1 dalam 5 lewat, dan tiada yang lewat sekarang. Kerap lewat: separuh atau lebih lewat, atau satu belum dibayar lebih 30 hari. Kadang-kadang lewat: yang di antaranya.', '按时付款：最多五分之一迟付，且目前没有逾期。经常迟付：一半或以上迟付，或有一张逾期超过 30 天。有时迟付：介于两者之间。', 'நேரத்திற்கு: 5 இல் 1 க்கு மேல் தாமதமில்லை, இப்போது எதுவும் தாமதமில்லை. அடிக்கடி தாமதம்: பாதி அல்லது அதற்கு மேல் தாமதம், அல்லது ஒன்று 30 நாட்களுக்கு மேல் செலுத்தப்படவில்லை. சில நேரம் தாமதம்: இவற்றுக்கு இடையில்.'),
+  T('With fewer than 3 such invoices it says nothing yet.', 'Dengan kurang daripada 3 invois sebegini, ia belum menilai apa-apa.', '此类发票少于 3 张时暂不判断。', 'இத்தகைய இன்வாய்ஸ்கள் 3 க்குக் குறைவாக இருந்தால் எதுவும் சொல்லாது.'),
+  T('It never stops an order by itself, and the customer does not see it. To hold orders, set a credit limit below.', 'Ia tidak pernah menahan pesanan dengan sendirinya, dan pelanggan tidak melihatnya. Untuk menahan pesanan, tetapkan had kredit di bawah.', '它本身不会拦下任何订单，客户也看不到。如需冻结订单，请在下方设置信用额度。', 'இது தானாக எந்த ஆர்டரையும் நிறுத்தாது; வாடிக்கையாளர் இதைப் பார்க்க மாட்டார். ஆர்டர்களை நிறுத்தி வைக்க, கீழே கடன் வரம்பை அமைக்கவும்.'),
+]
+function PaysCard({ p }: { p: { level: Pays; counted: number; late: number; avg_days: number; open_days: number } }) {
+  return (
+    <section className="card mt-3" aria-labelledby="pays-h">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="pays-h" className="text-md font-semibold">{t(HOW.h)}</h2><span className={`badge ${p.level === 'late' || p.level === 'mixed' ? 'badge-warn' : ''}`}>{t(PAYS[p.level])}</span></div>
+      {p.counted > 0 && <p className="mt-1 text-sm">{p.late ? fill(HOW.of, String(p.late), String(p.counted), String(p.avg_days)) : fill(HOW.none, String(p.counted))} {p.open_days > 0 && fill(HOW.open, String(p.open_days))}</p>}
+      <details className="mt-1 text-sm"><summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4">{t(HOW.how)}</summary><ul className="list-disc space-y-1 pl-5">{RULES.map(x => <li key={x.en}>{t(x)}</li>)}</ul></details>
+    </section>
+  )
+}
+
 export function CreditTerms({ pid }: { pid: string }) {
   useLang()
-  const s = useFetch<{ credit_limit: string | null; payment_terms_days: number | null; owed: string; overdue: string }>(!MOCK && can('record_payments') ? `/contacts/${pid}/credit` : null)
+  const s = useFetch<{ credit_limit: string | null; payment_terms_days: number | null; owed: string; overdue: string; pays?: Parameters<typeof PaysCard>[0]['p'] }>(!MOCK && can('record_payments') ? `/contacts/${pid}/credit` : null)
   const toast = useToast()
   const a = useAction()
   const d = s.data
@@ -31,7 +63,8 @@ export function CreditTerms({ pid }: { pid: string }) {
     const f = new FormData(e.currentTarget)
     void a.run(async () => { await api('PUT', `/contacts/${pid}/credit`, { credit_limit: f.get('limit') || null, payment_terms_days: f.get('days') ? Number(f.get('days')) : null }); toast(t(S.saved)); s.reload() })
   }
-  return (
+  return (<>
+    {d.pays && <PaysCard p={d.pays} />}
     <section className="card mt-3" aria-label={t(S.credit)}>
       <h2 className="mb-1 text-md font-semibold">{t(S.credit)}</h2>
       <p className="text-muted mb-2 text-sm">{fill(S.owes, rm(d.owed), rm(d.overdue))}</p>
@@ -42,7 +75,7 @@ export function CreditTerms({ pid }: { pid: string }) {
       </form>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
     </section>
-  )
+  </>)
 }
 
 export function CreditHold({ jobId, stamp }: { jobId: string; stamp?: string }) {

@@ -153,6 +153,8 @@ def page(key: str, path: str, request: Request):
         if not t:
             return RedirectResponse(f"/#/shop/{key}")  # the LARIS shop page, or its words for a shop that is not there
         db.enter(c, t["id"])
+        if lic.shut(c, t["id"]):
+            return RedirectResponse(f"/#/shop/{key}")
         request.state.shop_site = True
         base, keep = f"/shop/{key}/", {"Cache-Control": "no-store" if t["preview"] else "no-cache"}
         if path == "laris/shop.json":

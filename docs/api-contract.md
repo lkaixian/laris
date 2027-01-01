@@ -157,6 +157,7 @@ Web issuer page (docs/licensing.md "Issuing from the web page"). `/api/license/a
 | `GET /api/license/admin/config` (`GET /api/me` says `desk: true` to this account only; the website asks for these routes only then) | `{public_key: string\|null, source: "environment"\|"dashboard"\|null, enforced, features: [key], badges: {plan: {color, name}}}` |
 | `PUT /api/license/admin/badges` | `{plan: {color, name?}}` for `free, starter, standard, pro, enterprise`: the badge beside the account name, for everyone on this server. Colours: `COLORS` in `src/license.py`; `none` = no badge. 200 `{ok}`; 422 for an unknown plan or colour |
 | `POST /api/license/admin/public-key` | `{public_key (base64 raw Ed25519), confirm?: false}`. 200 = config. 409 `key_from_environment`; 422 `bad_key`; 409 `would_invalidate` with `error.licences: n` when stored licences would stop verifying and `confirm` is false. Audited with a 12-hex fingerprint |
+| `PUT /api/license/admin/licences/{tenant}/standing` | `{level: good\|warning\|limited\|suspended, reason (3 to 500), urgent?}` -> `{ok, emailed}`. 409 `own_account`, `already_good`, `warn_first` (limited and suspended need a warning that stood 7 days, or `urgent`). `GET /api/license` then has `standing: {level, reason (owner only), since}` and `quiet`; limited: sending routes answer 403 `account_limited` and the public pages 404; suspended: status `suspended`, read-only (402) |
 | `GET /api/license/admin/requests` | newest first: `[{id, org, email, plan, seats, note?, requested_at, status: "pending"\|"issued", offer_expires_at: iso\|null}]` |
 | `POST /api/license/admin/issue` | `{request_id, token}`. Token verified as at activation, email == the request's, seats and plan not above the request: else 422 `invalid_license` / `token_mismatch`; 404 `request_not_found`. 200 `{ok, emailed}` |
 | `POST /api/license/accept-offer` | owner. Activates the issued token through the same checks as `POST /api/license`; 404 `no_offer` |
@@ -478,7 +479,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 
 ## Customer credit
 
-`GET|PUT /api/contacts/{id}/credit {credit_limit, payment_terms_days}` (record_payments / owner); `GET /api/jobs/{id}/credit`; `POST /api/jobs/{id}/credit-release` (owner). 409 `credit_hold`.
+`GET|PUT /api/contacts/{id}/credit {credit_limit, payment_terms_days}` (record_payments / owner); GET adds `pays: {level: new\|good\|mixed\|late, counted, late, avg_days, open_days}`, fixed rules (finance.py `PAYS`), blocks nothing; `GET /api/customer-standing` (record_payments) `{customer: level}` without the `new` ones; `GET /api/jobs/{id}/credit`; `POST /api/jobs/{id}/credit-release` (owner). 409 `credit_hold`.
 
 ## Recurring invoices
 

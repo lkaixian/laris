@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, pipeline, push, tgbots, worktime
+from .. import auth, db, duitnow, license as lic, mailer, pipeline, push, tgbots, worktime
 from ..channels import whatsapp
 from ..quote_send import chat_to
 from ..tabular import sniff
@@ -99,7 +99,7 @@ def _shop(c, token: str):
     t = c.execute("select id, coalesce(display_name, name) as name from tenants where web_form_token=%s", (token,)).fetchone()
     if t:
         db.enter(c, t["id"])
-    return t
+    return None if t and lic.shut(c, t["id"]) else t
 
 
 def _form(lang: str, shop: str, about: str, error: str = "", status: int = 200, **v) -> HTMLResponse:

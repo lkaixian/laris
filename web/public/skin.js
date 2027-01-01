@@ -20,7 +20,7 @@ addEventListener('DOMContentLoaded', () => {
   const show = () => {
     const who = (sessionStorage.getItem('acct') || 'A')[0].toUpperCase()
     for (const a of document.querySelectorAll('a[href="/#/login"]')) {
-      if (a.closest('footer')) { a.remove(); continue }
+      if (a.closest('footer')) { a.closest('li').remove(); continue }
       const dot = document.createElement('span')
       dot.className = 'who'; dot.textContent = who; dot.ariaHidden = 'true'
       a.href = '/#/home'; a.replaceChildren(dot, 'Open LARIS')

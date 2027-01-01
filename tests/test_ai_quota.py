@@ -12,7 +12,7 @@ from test_api import WA_SECRET, wa_msg, wa_post
 
 def licensed(monkeypatch, plan):
     monkeypatch.setattr(lic, "configured", lambda: True)
-    monkeypatch.setattr(lic, "status", lambda conn, tid: {"enforced": True, "plan": plan, "read_only": False})
+    monkeypatch.setattr(lic, "status", lambda conn, tid: {"enforced": True, "plan": plan, "read_only": False, "quiet": False})
 
 
 def tid(e):

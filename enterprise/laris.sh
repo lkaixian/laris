@@ -1149,6 +1149,7 @@ main() {
   if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
   if [ "${1:-}" = mcp ] && [ ! -r "$ENVF" ]; then die "AI control has to be started as root: $ME aitools says how."; fi
   if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
+  if [ "$(env_get LARIS_CLOUD_URL)" = https://laris.larmkx.com ]; then env_set LARIS_CLOUD_URL "$SITE"; fi  # set up before we moved: the same service, at its new address
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in

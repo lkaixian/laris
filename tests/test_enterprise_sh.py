@@ -27,6 +27,11 @@ def sh(box, script, check=True):
     return p
 
 
+def test_a_server_set_up_before_we_moved_uses_the_new_address(box):
+    sh(box, "env_set LARIS_CLOUD_URL https://laris.larmkx.com; main version")
+    assert sh(box, "env_get LARIS_CLOUD_URL").stdout.strip() == "https://larisniaga.com"
+
+
 def test_settings_roundtrip_with_awkward_values(box):
     web = json.dumps({"apiKey": "AIza-x", "authDomain": "a.firebaseapp.com", "projectId": "a"})
     sh(box, f"env_set FIREBASE_WEB_CONFIG '{web}'; env_set SECRET_KEY 'a b=c$d'; env_set SCHEDULER 1")

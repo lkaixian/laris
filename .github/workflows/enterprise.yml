@@ -160,6 +160,7 @@ jobs:
           $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
           sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
           sudo cat "$U"/*.sql.gz.enc | head -c 8 | grep -q Salted__
+          for i in rclone/rclone versity/versitygw:v1.9.0; do for n in 1 2 3 4; do docker pull -q $i && break; sleep 20; done; done  # Docker Hub answers 502 now and then
           docker run -d --name s3 --network laris_edge rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
           docker exec s3 mkdir -p /data/shop; sleep 2
           OFFSITE_ENDPOINT=http://s3:9000 OFFSITE_BUCKET=shop OFFSITE_KEY_ID=ciid OFFSITE_SECRET=cisecretcisecret $L places add s3 "My bucket" --what records

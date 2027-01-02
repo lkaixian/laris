@@ -1,4 +1,4 @@
-// LARIS Builder (web/builder.html): its own full screen at /builder, without the staff app. docs/FORMS.md.
+// LARIS Builder (web/builder.html): forms and the website, its own full screen at /builder, without the staff app. docs/FORMS.md, docs/WEBSITES.md.
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import '../theme.css'
@@ -17,7 +17,11 @@ import IdleGuard from '../Idle'
 import { OfflineBanner, Skeleton, focusTop, msg } from '../ui'
 import { langChosen, showLang, t, useLang } from '../i18n'
 import { Forms } from './Forms'
-import { Editor, forgetUnsaved, sendUnsaved } from './Editor'
+import { Editor } from './Editor'
+import { Start } from './Start'
+import { Website } from './Site'
+import { forgetUnsaved, sendUnsaved } from './unsaved'
+import { OWN } from '../own'
 import { Answers } from './Answers'
 import { Top, Who } from './Top'
 import { S } from './words'
@@ -31,7 +35,7 @@ function SignIn() {
   return (
     <dialog ref={ref} className="b-signin" aria-labelledby="si-h" onCancel={e => e.preventDefault()} onClose={() => ref.current?.showModal()}>
       <div>
-        <p className="font-semibold">{t(S.product)}</p>
+        <p className="b-brand"><img src="/brand/laris-mark.png" alt="" width={36} height={36} /><span><b>LARIS</b> Builder</span></p>
         <h1 id="si-h" className="text-2xl font-semibold">{t(S.signInH)}</h1>
         <p className="text-muted">{t(S.signInP)}</p>
         {/* #/login and not #/: a server with its own home page sends a signed-out visitor at #/ to that page */}
@@ -55,9 +59,11 @@ function Pages({ me }: { me: Me }) {
   const owner = me.role === 'owner'
   const [, id, what] = /^#\/form\/([^/?]+)(?:\/(answers|settings))?/.exec(hash) ?? []
   if (!owner && !can('manage_contacts')) return <><Top /><main id="main" className="b-page"><h1 className="text-xl font-semibold">{t(S.product)}</h1><p>{t(S.ownerOnly)} {t(S.noAccess)}</p><p><a className="link" href="/#/home">{t(S.backLaris)}</a></p></main></>
-  if (id && what === 'answers') return <Answers key={id} id={id} />
+  if (id && what === 'answers') return <Answers key={id} id={id} owner={owner} />
   if (id && owner) return <Editor key={id} id={id} settings={what === 'settings'} />
-  return <Forms owner={owner} />
+  if (hash.startsWith('#/website') && owner) return <Website />
+  if (hash.startsWith('#/form')) return <Forms owner={owner} fresh={hash.startsWith('#/forms/new')} />
+  return <Start owner={owner} />
 }
 
 function Builder() {
@@ -78,7 +84,11 @@ function Builder() {
   }
   useEffect(() => {
     if (signedOutInMock) setOut(true)
-    else authConfig().then(c => { if (c.login_required && !getToken()) setOut(true); else enter() }, enter)
+    else authConfig().then(c => {
+      if (!c.login_required || getToken()) enter()
+      else if (location.hash || OWN) setOut(true)
+      else location.replace('/#/product/builder')  // somebody who only heard of it: what it is, and where to sign in
+    }, enter)
     const gone = () => setOut(true)
     addEventListener('laris:signedout', gone); addEventListener('laris:signedin', enter)
     return () => { removeEventListener('laris:signedout', gone); removeEventListener('laris:signedin', enter) }

@@ -21,6 +21,8 @@ const S = {
   dev: { en: 'For developers', ms: 'Untuk pembangun', zh: '开发者', ta: 'உருவாக்குநர்களுக்கு' },
   legal: { en: 'Privacy and terms', ms: 'Privasi dan terma', zh: '隐私与条款', ta: 'தனியுரிமையும் விதிமுறைகளும்' },
   legalP: { en: 'What we keep, what you agree to, and how to have your data deleted.', ms: 'Apa yang kami simpan, apa yang anda persetujui, dan cara meminta data anda dipadam.', zh: '我们保存什么、您同意什么，以及如何删除您的数据。', ta: 'நாங்கள் எதை வைத்திருக்கிறோம், நீங்கள் எதை ஏற்கிறீர்கள், உங்கள் தரவை நீக்கக் கேட்பது எப்படி.' },
+  fixGo: { en: 'Look up a message in Problems and fixes', ms: 'Cari mesej dalam Masalah dan penyelesaian', zh: '在"问题与解决方法"中查找提示', ta: 'சிக்கல்களும் தீர்வுகளும் பக்கத்தில் செய்தியைத் தேடுங்கள்' },
+  fixP: { en: 'LARIS showed you a message? See why it comes and what to do.', ms: 'LARIS memaparkan mesej? Lihat sebabnya dan apa yang perlu dibuat.', zh: 'LARIS 显示了提示？查看原因和处理方法。', ta: 'LARIS ஒரு செய்தியைக் காட்டியதா? காரணத்தையும் செய்ய வேண்டியதையும் பாருங்கள்.' },
   devGo: { en: 'See the developer page', ms: 'Lihat halaman pembangun', zh: '查看开发者页面', ta: 'உருவாக்குநர் பக்கத்தைப் பார்க்கவும்' },
   devP: { en: 'Connect your own program or an AI tool, with code to copy.', ms: 'Sambungkan program anda sendiri atau alat AI, dengan kod untuk disalin.', zh: '连接您自己的程序或 AI 工具，附可复制的代码。', ta: 'உங்கள் நிரலை அல்லது AI கருவியை இணைக்கவும்; நகலெடுக்கக் குறியீட்டுடன்.' },
   title: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
@@ -209,11 +211,12 @@ function Index({ lang }: { lang: Lang }) {
           {DEV_WORDS.test(q) && <a className="sup-row border-b border-hairline" href="#/developers"><span className="text-md font-semibold">{t(S.devGo, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.devP, lang)}</span></a>}
           {LEGAL_WORDS.test(q) && <a className="sup-row border-b border-hairline" href="#/support?at=legal"><span className="text-md font-semibold">{t(S.legal, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.legalP, lang)}</span></a>}
           <Rows list={hits} lang={lang} level="h2" topic />
+          <a className="sup-row border-b border-hairline" href={`#/problems?s=${encodeURIComponent(q.trim())}`}><span className="text-md font-semibold">{t(S.fixGo, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.fixP, lang)}</span></a>
           <button type="button" className="btn mt-5 min-h-11" onClick={() => { type(''); document.getElementById('sup-q')?.focus() }}>{t(S.clear, lang)}</button>
         </div>
       ) : (
         <>
-          <Part id="now" h={S.now} p={S.nowP} lang={lang}>
+          <Part id="now" h={S.now} p={S.nowP} lang={lang} more={<p className="mt-4"><a className="btn min-h-11" href="#/problems">{t(S.fixGo, lang)}</a></p>}>
             <div className="grid content-start gap-x-8 sm:grid-cols-2"><Rows list={problems.slice(0, 3)} lang={lang} /><div className="border-t border-hairline sm:border-0"><Rows list={problems.slice(3)} lang={lang} /></div></div>
           </Part>
           <section aria-labelledby="first" className="mt-14 md:mt-16">

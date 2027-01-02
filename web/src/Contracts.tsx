@@ -224,8 +224,8 @@ export function ContractsView({ owner }: { owner: boolean }) {
 
 function Seg({ value, onChange, opts }: { value: string; onChange: (v: string) => void; opts: [string, Text][] }) {
   return (
-    <div role="group" className="inline-flex overflow-hidden rounded-ui border border-line">
-      {opts.map(([k, l], i) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`min-h-(--control-h-sm) px-3 text-sm ${value === k ? 'bg-tint font-bold' : 'bg-surface'} ${i ? 'border-l border-line' : ''}`}>{t(l)}</button>)}
+    <div role="group" className="seg">
+      {opts.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`seg-btn ${value === k ? 'on' : ''}`}>{t(l)}</button>)}
     </div>
   )
 }

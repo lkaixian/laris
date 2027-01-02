@@ -5,8 +5,8 @@ from html import escape
 
 from .sitepage import shell
 
-UPDATED = "1 January 2027"
-UPDATED_MS = "1 Januari 2027"
+UPDATED = "3 January 2027"
+UPDATED_MS = "3 Januari 2027"
 
 
 def _who() -> str:
@@ -49,6 +49,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Messages and files</td><td>Text, voice notes, photos, documents and locations you send in a chat or form; transcripts and text read from them</td><td>You</td></tr>
 <tr><td>Transaction records</td><td>Quotes, orders, jobs, delivery sign-offs and proof photos, invoices, payments, reviews and feedback</td><td>The business, and you when you approve, sign or pay</td></tr>
 <tr><td>Account data</td><td>Name, email, username, role, a picture if you add one, a salted password hash, two-step sign-in settings, sign-in history</td><td>The person who signs in to LARIS</td></tr>
+<tr><td>What you write in the Forum</td><td>The name you choose for it, your topics, answers and reports. Everybody can read topics and answers, without an account; your account and your business are not shown</td><td>You</td></tr>
 <tr><td>Technical data</td><td>IP address, browser and device type, time of each request, error records, security logs</td><td>Automatically, when you use LARIS</td></tr>
 <tr><td>Payment data</td><td>Whether a payment succeeded, its amount, and the name, email and phone number put on the bill. Bank sign-ins and card numbers are entered with Billplz or your bank and never reach us. If an owner asks for a refund of a LARIS bill: the bank account to pay it to, deleted once it is paid.</td><td>Billplz, for LARIS plans and where a business takes deposits online</td></tr></table>
 <p>We do not ask for, and ask businesses not to record, sensitive personal data (health, political opinions, religious beliefs, criminal records) unless the law allows it and you have given explicit consent. We do not knowingly collect data from children under 18 without a parent or guardian.</p>"""),
@@ -90,6 +91,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>An email address left on the download page to hear about the Mac version</td><td>Until we send that one email or you remove it; 7 days if you never confirm it. Used for nothing else.</td></tr>
 <tr><td>An email address left on the status page to hear about outages</td><td>Until you remove it, on the status page or with the link in every such email; 7 days if you never confirm it. Used for nothing else.</td></tr>
 <tr><td>Problem reports you send us, with their files, and your e-mail address or Telegram chat number if you wrote from there or follow the report there</td><td>12 months after the report is closed. You can delete a report yourself, at any time, from its link.</td></tr>
+<tr><td>What you write in the Forum</td><td>Until you delete it there. When your account is deleted, the name you chose and your reports go; your topics and answers stay without a name, so delete them first if you do not want that.</td></tr>
 <tr><td>A Telegram bot that the LARIS bot made for your own server (LARIS Enterprise): your Telegram chat number, the bot's name, the business name and the licence number. Customers' messages go straight to that server, not to us</td><td>Until that server tells us it no longer uses the bot. Then only the numbers of the bot and the licence stay</td></tr>
 <tr><td>Quotes, orders, jobs, deliveries, invoices and payments</td><td>As long as the business needs them for its accounts, warranties and tax duties. Malaysian tax law generally requires business records to be kept for seven years.</td></tr>
 <tr><td>The standing of a business's LARIS account: a warning or limit from our team, its reason and its date</td><td>While the account exists. Set by a person, never worked out by a computer.</td></tr>
@@ -184,6 +186,7 @@ def terms(host: str, lang: str = "en") -> str:
 <li>tell you without delay, and in any case within 48 hours of confirming it, about a personal data breach that affects your data, with what we know;</li>
 <li>help you answer requests from the people concerned;</li><li>delete or return the data when your account is closed, except what the law requires us to keep and backup copies until they expire.</li></ul>"""),
         ("Acceptable use", """<p>Do not:</p><ul><li>use the Service for anything unlawful, deceptive, defamatory or abusive;</li><li>send spam, or message people who have not agreed to be contacted;</li>
+<li>write in the Forum what is rude, false, advertising, or private to somebody else. Everybody can read the Forum; our team may hide or delete posts and stop an account from writing there;</li>
 <li>upload malware, or content that infringes the rights of others;</li><li>try to reach another business's data, overload the Service, get around its limits, or test its security without our written permission;</li>
 <li>resell, sublicense or scrape the Service, or copy it to build a competing product;</li><li>use it for data that the law forbids you to process.</li></ul>
 <p>We may block content or access that breaks these rules, as section 17 describes.</p>"""),
@@ -271,6 +274,7 @@ def _privacy_ms(host: str) -> str:
 <li>Bot Telegram yang dicipta oleh bot LARIS untuk pelayan anda sendiri (LARIS Enterprise): nombor sembang Telegram anda, nama bot, nama perniagaan dan nombor lesen, sehingga pelayan itu memberitahu kami bahawa bot tidak lagi digunakan. Selepas itu hanya nombor bot dan lesen yang kekal. Mesej pelanggan pergi terus ke pelayan itu, bukan kepada kami.</li>
 <li>Rekod perniagaan (sebut harga, invois, bayaran): selagi diperlukan untuk akaun dan cukai, lazimnya tujuh tahun.</li>
 <li>Kedudukan akaun LARIS sesebuah perniagaan (amaran atau had daripada pasukan kami, sebabnya dan tarikhnya): selagi akaun itu wujud. Ditetapkan oleh manusia, tidak pernah dikira oleh komputer.</li>
+<li>Apa yang anda tulis dalam Forum (boleh dibaca semua orang, di bawah nama yang anda pilih): sehingga anda memadamnya di situ. Apabila akaun anda dipadam, nama pilihan dan laporan anda turut dipadam; topik dan jawapan anda kekal tanpa nama.</li>
 <li>Data akaun: selagi akaun aktif. Sandaran harian dipadam selepas 90 hari.</li></ul>"""),
         ("Hak anda", f"""<p>Anda boleh <b>mengakses</b> dan <b>membetulkan</b> data anda, <b>menarik balik persetujuan</b>, menghalang pemprosesan yang mungkin menyebabkan kerosakan atau kesusahan, <b>menolak pemasaran langsung</b>, meminta data dipindahkan (jika boleh dari segi teknikal), dan meminta data dipadam.</p>
 <p>Buat permintaan kepada perniagaan yang anda berurusan, atau kepada {_mail()}. Permintaan akses dan pembetulan dijawab dalam 21 hari (boleh dilanjutkan 14 hari dengan sebab). Lihat <a href="/data-deletion?lang=ms">cara memadam data anda</a>. Anda juga boleh mengadu kepada Pesuruhjaya Perlindungan Data Peribadi di <a href="https://www.pdp.gov.my">www.pdp.gov.my</a>.</p>"""),

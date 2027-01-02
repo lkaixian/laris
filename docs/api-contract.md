@@ -389,6 +389,8 @@ Places (`PLAN_SLOTS`, docs/deploy.md): `GET /api/license/plans` adds `slots {lef
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests and API / MCP key requests from elsewhere get 403 `ip_blocked`.
 - `GET/POST /api/public/enquire/{token}` (public HTML form, may be framed; fields name, phone, email, message). `GET/PUT /api/settings/web-form {enabled}` (owner). `GET /api/inbox` (manage_contacts).
 - `GET /api/inbox` also returns waiting_minutes, late, people, average_response_minutes_30d; `POST /api/inbox/{id} {assigned_to?, action?: replied|close}`, `POST /api/inbox/{id}/draft` (manage_contacts; 409 `already_quoted`). `late`: not answered after 4 hours, counted in the shop's opening hours when it has set them.
+- `POST /api/inbox/{id}/draft` of an enquiry that came from a form with amounts (`many`) uses those amounts and the shop's prices; no model reads the text.
+- An enquiry that came from a form has `form` (its title), `form_items: [{label, value}]` and `form_photos: [{id, label}]` (`GET /api/forms/files/{id}`) in `GET /api/inbox`, and so has its quote in `GET /api/documents/{id}` for a role with manage_contacts.
 - Talking to a person: a customer who sends `/person` (or asks for a person in words, in four languages) gets no more automatic answers; the row has `with_person: true` and `thread` (the later messages, at most 20). `POST /api/inbox/{id}/reply {text}` (manage_contacts, 1 to 2000 characters, only when `can_reply`) answers in the same WhatsApp or Telegram chat: 409 `window_closed` when WhatsApp's 24 hours are over, 422 `no_chat`, 502 `not_sent`. It ends when the enquiry is closed or marked `replied`, when the customer sends `/start`, or a day after the last message.
 - LARIS team's help desk: `GET /api/ticket-desk` (public) also gives `whatsapp`, `telegram` (the LARIS bot's username), `hours`, `reply_days`, `priority_hours`; `POST /api/tickets/{id}/helped {helped}` (the report's own link; false opens it again; 409 `not_answered`). `https://t.me/<LARIS bot>?start=t_<report id without dashes>` makes a Telegram chat follow a report (the first chat that opens it). The team: `PUT /api/admin/tickets/{no}/tags {tags}` (the whole list, at most 10 of 30 characters, kept in small letters, never shown to the sender); `GET /api/admin/tickets?tag=a&tag=b` = reports that carry all of them, and `tags` = every tag in use with its count. `GET/POST /status/notify`: the outage email list, confirmed and left through the same links as the download list.
 - `GET/PUT /api/settings/price-rules {minimum_charge, rush_pct, peak_pct, peak_from, peak_to (MM-DD), area:[{key?, name, unit: sqft|m2, rate, cost?, min_area}]}`, `POST /api/price-preview {items:[{key, qty, width?, height?, size_unit?}], rush}` (owner).
@@ -558,11 +560,30 @@ No API change.
 `PUT /api/settings/shop-page {slug|null, show_logo, colors|null: {background, text, accent}, blocks: [{type: heading|text, text} | {type: banner} | {type: products, title, category|null}], banner?}` (owner; `banner` a PNG/JPEG/WebP data URL up to 500 KB, left out = keep, null = remove). Unknown fields or block types, colours not `#rrggbb`, text or button colour under 4.5:1 on the background, or a banner block without a picture are refused. `GET /api/shop` adds `slug`, `banner`, `page`, `categories`. `GET /api/public/shop/{token or slug}` adds `colors`, `blocks`, `logo_url`, `banner`; the slug works only while the storefront is on. Same rate limits as before; no price or cost.
 
 Shop page, second edition (2026-12-23). `shop-page` also takes `look {font: modern|classic, corners: square|soft|round, products: grid|list|large, header: left|centre|cover}`, `tagline` (160), `notice` (200) and `search`; each one left out keeps what is saved, so an older app does not wipe it. New blocks: `{type: image, picture, title, text, side: left|right|full}`, `{type: gallery, title, pictures[1..12]}`, `{type: faq, title, items[{q, a}]}`, `{type: button, text, action: enquire|whatsapp|products}` (WhatsApp needs a contact block with a phone), and `products` takes hand-picked `items[]`. `POST /api/shop/pictures` (owner, multipart `file`, PNG/JPEG/WebP up to 6 MB) -> `{id}`: made smaller and written again as WebP, so no location data stays; `GET /api/shop/pictures/{id}` for the editor (`?plain=1`: a smaller PNG or JPEG, for the desktop app); `GET /api/public/shop/{slug}/picture/{id}` only for a picture on the saved page while the shop is open. Pictures no page uses go a day later, at the next save. `GET /api/shop` adds `designs`, `templates`, `contact`, `products`, `business`, `logo_url` and `qr` (SVG).
+## LARIS Websites
+
+`src/api/websites.py`, migration 0099, docs/WEBSITES.md. Owner only. `Site` is `{show_logo, colors|null, look, tagline, notice, search, cover|null, description, footer, blocks, pages: [{id, name, address, place: menu|foot|none, description, blocks}]}`.
+
+| Route | |
+|---|---|
+| `GET /api/website` | `state` + what the editor chooses from: `business, products, categories, forms [{id, title, ready}], designs, templates, websites, contact` |
+| `PUT /api/website {draft: Site}` | `state`. Customers see nothing of it |
+| `POST /api/website/publish` | `state`; 422 `unfinished` with `problems: [{page, section, code}]` (section -1 = the page itself); 422 `plan_pages` on the Free plan with more than one page |
+| `POST /api/website/preview {on}` | `state`; off ends the address of the draft for ever |
+| `PUT /api/website/address {slug\|null}` | `state`; 409 `slug_taken`. Counts at once |
+| `GET/POST /api/website/versions`, `GET/DELETE /api/website/versions/{number}` | save points, answered like those of a form; the name "" is the front page |
+
+`state` = `{draft, changed, published, updated_at, open, address|null, preview|null, qr|null, most_pages|null, own_site}`.
+
+Public: `GET /shop/{name}/{page}?item=` is the page (404 with the page for a wrong address, the way to `/#/shop/{name}` for a shop that is not there); `GET /api/public/shop/{name}?page=` its data; `/api/public/shop/{name}/picture/{id}` and `/image/{id}` the pictures it uses. `{name}` may be the address of the draft.
+
+AI tools (`/api/mcp`, ticks `website` and `website_publish`): docs/WEBSITES.md. `PUT or POST /api/public/website-upload/{token}` with the file as the body: 201 `{saved, files, look_at_it, please_check}` or `{picture_id}`; 404 when used up, too old, or the connection was ended.
+
 ## Own shop website
 
 `src/api/shop_site.py`, migration 0084. Owner only: `GET /api/shop/site` -> `{site: null | {live, shop_open, preview, address, files, bytes, uploaded_at, notes}, pages}` (`pages`: most web pages in one upload on this plan, 1 on Free, null = no limit); `PUT` (multipart `file`, a zip of at most 10 MB; 422 `bad_site`, 422 `plan_pages`, 413 `too_large`, 413 `storage_full`) replaces all files; `POST /api/shop/site/live {live}`; `DELETE`; `GET /api/shop/site/starter` (zip). `notes`: `left_out[]`, `unknown[]`, `outside[]`, `rooted[]`, `not_utf8[]`, `no_enquiry`.
 
-Public: `GET /shop/{name}/{path}` while the website is live and the shop is open, else a redirect to the LARIS page `/#/shop/{name}`; `/shop/{preview}/` always. `laris/shop.json` -> `{shop, products[]}`, no prices. `GET /api/public/shop/{name}` answers `{site}` while it is live, and the page goes there. Every answer carries a sandbox without `allow-same-origin`, `default-src 'none'` and `form-action 'none'`: other businesses' pages share this address.
+Public: `GET /shop/{name}/{path}` while the website is live and the shop is open, else the website made in LARIS (above); `/shop/{preview}/` always. `laris/shop.json` -> `{shop, products[]}`, no prices. `GET /api/public/shop/{name}` answers `{site}` while it is live, and the page goes there. Every answer carries a sandbox without `allow-same-origin`, `default-src 'none'` and `form-action 'none'`: other businesses' pages share this address.
 
 ## Loyalty rules
 
@@ -609,7 +630,9 @@ Switches: `GET /api/jssez/flags` (public) returns `{chatcheck, verify, cohort, o
 ## Builder forms (`docs/FORMS.md`, `src/api/forms.py`)
 
 - Owner: `POST /api/forms`, `PUT /api/forms/{id}`, `POST /api/forms/{id}/publish`, `POST /api/forms/{id}/open`, `DELETE /api/forms/{id}`, `POST /api/forms/preview`, `GET|POST /api/forms/{id}/versions`, `GET|DELETE /api/forms/{id}/versions/{number}`.
-- `manage_contacts`: `GET /api/forms`, `GET /api/forms/{id}`, `GET /api/forms/{id}/answers`, `.../export?format=csv|xlsx|pdf`, `DELETE /api/forms/answers/{id}`, `GET /api/forms/files/{id}`.
+- `manage_contacts`: `GET /api/forms`, `GET /api/forms/{id}`, `GET /api/forms/{id}/answers`, `.../export?format=csv|xlsx|pdf|json`, `DELETE /api/forms/answers/{id}`, `GET /api/forms/files/{id}`.
 - Public: `GET /f/{slug}` and `POST /api/public/form/{slug}` (multipart; fields `name`, `phone`, `email`, `q_<question id>`, and `q_<id>_w`, `_h`, `_u` for a size). Both may be framed. Refused answers: 422 with the page again; too many: 429.
+- Files: `GET /api/forms/{id}/file?format=json|yaml|xlsx` and `POST /api/forms/import` (owner; 413, 422 `bad_form_file`), `GET /api/public/form-sample?format=` (public).
+- Keys: `GET /api/v1/form-answers?form_id&since&limit&cursor` (tick `form_answers`).
 - Errors: 422 `asks_secret` / `unfinished` / `too_many`, 409 `not_published` / `live_version`. With `to_enquiry`, the phone and email typed come first in `items`, labelled in the form's language.
 - Erasing a customer (`/api/parties/{id}/erase`) deletes their form answers and pictures; the export lists them under `form_answers`.

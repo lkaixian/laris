@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, page_words, pipeline, scheduler, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
+from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, page_words, pipeline, scheduler, version, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -42,9 +42,12 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import shop_site
+from .api import ai_site as ai_site_routes
+from .api import websites as website_routes
 from .api import forms as form_routes
 from .api import same_person
 from .api import tickets as ticket_routes
+from .api import forum as forum_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
@@ -135,6 +138,7 @@ app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
 app.include_router(storage_routes.r)
 app.include_router(ticket_routes.r)
+app.include_router(forum_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(bukku_routes.r)
@@ -307,6 +311,8 @@ def _moved(request):
     p = request.url.path
     if request.method not in ("GET", "HEAD") or "text/html" not in request.headers.get("accept", "") or (p.startswith(("/api/", "/webhooks/")) and not p.startswith("/api/public/")):
         return None
+    if p == "/" and host.startswith("builder."):  # the short address of LARIS Builder: one sign-in, so it leads to the page on the main address
+        return RedirectResponse(home + "/builder", 302, headers={"Cache-Control": "no-store"})
     return RedirectResponse(_there(home, request.url), 302, headers={"Cache-Control": "no-store"})  # not for good: a move must be possible to undo
 
 
@@ -364,6 +370,7 @@ async def _request_id(request, call_next):
         statuspage.count(request.url.path, 500)
         raise
     statuspage.count(request.url.path, resp.status_code)
+    resp.headers["X-Laris-Build"] = version.tag()  # an open page sees that LARIS was updated (web/src/api.ts)
     resp.headers["X-Request-Id"] = rid
     return resp
 
@@ -661,6 +668,12 @@ def public_data_deletion(lang: str = "en"):
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/problems.tsv", include_in_schema=False)
+def problems_list():
+    """Every message LARIS can show, in four languages: what the page Problems and fixes sorts and searches (web/src/Problems.tsx). The words are ours; no record of anybody is in them."""
+    return FileResponse(Path(__file__).with_name("error_words.tsv"), media_type="text/tab-separated-values", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     """A server of a customer's own is not for search engines."""
@@ -673,10 +686,12 @@ def security_txt():
     to = os.environ.get("PRIVACY_EMAIL", "").strip()
     if own.own() or not to:
         raise StarletteHTTPException(404, "Not Found")
-    return f"Contact: mailto:{to}\nExpires: {datetime.now(timezone.utc) + timedelta(days=180):%Y-%m-%dT00:00:00Z}\nPreferred-Languages: en, ms\n"
+    return f"Contact: mailto:{to}\nExpires: {datetime.now(timezone.utc) + timedelta(days=180):%Y-%m-%dT00:00:00Z}\nPreferred-Languages: en, ms\n" + (f"Policy: {home}/#/security\n" if (home := mailer.base_url()) else "")
 
 
 app.include_router(homepage.r)
+app.include_router(website_routes.r)
+app.include_router(ai_site_routes.r)
 app.include_router(shop_site.r)
 app.include_router(form_routes.r)
 app.include_router(same_person.r)

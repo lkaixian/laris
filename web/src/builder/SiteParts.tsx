@@ -1,29 +1,25 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { api, imageUrl } from './api'
-import { Icon } from './icons'
-import { pick, t, useLang } from './i18n'
-import type { Text } from './i18n'
-import { blockItems, canReach, cleanSlug, contrast, DEFAULT_COLORS, inLanguage, LEAST, missing, moved, readable, slugOk, spliced, stopsSave } from './shopLogic'
-import type { Missing, ShopBlock, ShopColors, ShopItem, ShopLook } from './shopLogic'
-import { ShopView } from './ShopView'
-import type { ShopImg, ShopPageData } from './ShopView'
-import { useToast } from './Toast'
-import { ShopSite } from './ShopSite'
-import { Async, msg, PageHeader, useFetch } from './ui'
+// What the website editor (Site.tsx) asks for: the look of the whole website, and the boxes of each kind of section. Only data is sent; the server checks it again (src/site_doc.py).
+import { useEffect, useId, useRef, useState } from 'react'
+import { api, imageUrl } from '../api'
+import { Icon } from '../icons'
+import { pick, t } from '../i18n'
+import type { Text } from '../i18n'
+import { blockItems, contrast, DEFAULT_COLORS, LEAST, LINK_NAMES, linkName, readable, spliced } from '../shopLogic'
+import type { Missing, ShopBlock, ShopColors, ShopItem, ShopLook, SiteDraft } from '../shopLogic'
+import { useToast } from '../Toast'
+import { msg } from '../ui'
 
-// The owner's storefront editor: choose a look, put sections in order, see the real page beside it. Only data is sent; the server checks it again.
-type Contact = { phone: string; email: string; address: string; hours: string }
+export type Contact = { phone: string; email: string; address: string; hours: string }
 type Words = { en: string; ms: string; zh?: string; ta?: string }
-export interface ShopData {
-  enabled: boolean; path: string | null; items: number; web_form: boolean; slug: string | null; banner: string | null; categories: string[]
-  business: string; logo_url: string | null; qr: string | null; contact: Contact
-  page: { show_logo: boolean; colors: ShopColors | null; blocks: ShopBlock[]; tagline: string; notice: string; search: boolean; look: ShopLook }
-  designs: { id: string; name: Words; colors: ShopColors; look: ShopLook }[]; templates: { id: string; name: Words; blocks: unknown[] }[]
-  products: (Omit<ShopItem, 'picture'> & { image: string | null })[]
+/** What saving, publishing and sharing answer with. */
+export interface SiteState { draft: SiteDraft; changed: boolean; published: boolean; updated_at: string | null; open: boolean; address: string | null; preview: string | null; qr: string | null; most_pages: number | null; own_site: boolean }
+export interface SiteData extends SiteState {
+  business: string; logo_url: string | null; banner: string | null; web_form: boolean; slug: string | null; categories: string[]; contact: Contact
+  designs: { id: string; name: Words; colors: ShopColors; look: ShopLook }[]; templates: { id: string; name: Words; blocks: unknown[] }[]; websites: { id: string; name: Words; blocks: unknown[]; pages: unknown[] }[]
+  products: (Omit<ShopItem, 'picture'> & { image: string | null })[]; forms: { id: string; title: string | null; ready: boolean }[]
 }
-interface Draft { slug: string; show_logo: boolean; colors: ShopColors; look: ShopLook; tagline: string; notice: string; search: boolean; blocks: ShopBlock[]; banner: string | null }
 
-const S = {
+export const S = {
   title: { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'இணைய அங்காடி' },
   lead: { en: 'Design the page your customers see. The preview is the real page.', ms: 'Reka halaman yang dilihat pelanggan. Pratonton ialah halaman sebenar.', zh: '设计客户看到的页面。预览就是真实页面。', ta: 'வாடிக்கையாளர்கள் காணும் பக்கத்தை வடிவமையுங்கள். முன்னோட்டம் உண்மையான பக்கமே.' },
   look: { en: 'Look', ms: 'Rupa', zh: '外观', ta: 'தோற்றம்' }, content: { en: 'Sections', ms: 'Bahagian', zh: '版块', ta: 'பகுதிகள்' }, share: { en: 'Address', ms: 'Alamat', zh: '网址', ta: 'முகவரி' }, preview: { en: 'Preview', ms: 'Pratonton', zh: '预览', ta: 'முன்னோட்டம்' },
@@ -63,18 +59,40 @@ const S = {
   link: { en: 'Your shop address', ms: 'Alamat kedai anda', zh: '您的店面网址', ta: 'உங்கள் அங்காடி முகவரி' }, copyLink: { en: 'Copy address', ms: 'Salin alamat', zh: '复制网址', ta: 'முகவரியை நகலெடு' }, copied: { en: 'Address copied.', ms: 'Alamat disalin.', zh: '网址已复制。', ta: 'முகவரி நகலெடுக்கப்பட்டது.' }, qr: { en: 'QR code for your counter, van or name card', ms: 'Kod QR untuk kaunter, van atau kad nama', zh: '可印在柜台、货车或名片上的二维码', ta: 'கவுண்டர், வேன் அல்லது பெயர் அட்டைக்கான QR குறியீடு' }, saveQr: { en: 'Save QR code', ms: 'Simpan kod QR', zh: '保存二维码', ta: 'QR குறியீட்டைச் சேமி' },
   isPhone: { en: 'Phone', ms: 'Telefon', zh: '手机', ta: 'தொலைபேசி' }, isWide: { en: 'Computer', ms: 'Komputer', zh: '电脑', ta: 'கணினி' }, tap: { en: 'Click any part of the page to change it.', ms: 'Klik mana-mana bahagian halaman untuk mengubahnya.', zh: '点击页面任何部分即可修改。', ta: 'மாற்ற பக்கத்தின் எந்தப் பகுதியையும் கிளிக் செய்யவும்.' },
   unfinished: { en: 'One section is not finished. It is open for you.', ms: 'Satu bahagian belum siap. Ia sudah dibuka untuk anda.', zh: '有一个版块未完成，已为您打开。', ta: 'ஒரு பகுதி முடியவில்லை. அது உங்களுக்காகத் திறக்கப்பட்டுள்ளது.' }, slugBad: { en: 'The name in your address needs 3 to 40 letters or numbers.', ms: 'Nama dalam alamat perlu 3 hingga 40 huruf atau nombor.', zh: '网址名称需要 3 至 40 个字母或数字。', ta: 'முகவரிப் பெயருக்கு 3 முதல் 40 எழுத்துகள் தேவை.' },
+  days: { en: 'Days', ms: 'Hari', zh: '日期', ta: 'நாட்கள்' },
+  time: { en: 'Time', ms: 'Masa', zh: '时间', ta: 'நேரம்' },
+  note: { en: 'Note below', ms: 'Nota di bawah', zh: '下方说明', ta: 'கீழே குறிப்பு' },
+  daysEg: { en: 'Monday to Friday', ms: 'Isnin hingga Jumaat', zh: '星期一至五', ta: 'திங்கள் முதல் வெள்ளி வரை' },
+  timeEg: { en: '9 am to 6 pm', ms: '9 pagi hingga 6 petang', zh: '上午 9 时至下午 6 时', ta: 'காலை 9 முதல் மாலை 6 வரை' },
+  addRow: { en: 'Add a row', ms: 'Tambah baris', zh: '添加一行', ta: 'வரி சேர்' },
+  who: { en: 'Name of the customer', ms: 'Nama pelanggan', zh: '顾客姓名', ta: 'வாடிக்கையாளரின் பெயர்' },
+  saidNote: { en: 'Only what customers really said, and with their permission.', ms: 'Hanya kata-kata sebenar pelanggan, dengan izin mereka.', zh: '只写顾客真实说过的话，并取得他们同意。', ta: 'வாடிக்கையாளர்கள் உண்மையில் சொன்னதை மட்டும், அவர்கள் அனுமதியுடன்.' },
+  whichForm: { en: 'Form', ms: 'Borang', zh: '表单', ta: 'படிவம்' },
+  noForm: { en: 'You have no form yet. Make one in LARIS Forms.', ms: 'Anda belum ada borang. Buat satu di LARIS Forms.', zh: '您还没有表单，请在 LARIS Forms 中制作。', ta: 'உங்களிடம் படிவம் இல்லை. LARIS Forms இல் உருவாக்கவும்.' },
+  toForms: { en: 'Open LARIS Forms', ms: 'Buka LARIS Forms', zh: '打开 LARIS Forms', ta: 'LARIS Forms ஐத் திற' },
+  notReady: { en: 'not open yet', ms: 'belum dibuka', zh: '尚未开放', ta: 'இன்னும் திறக்கப்படவில்லை' },
+  linkEg: { en: 'https://www.instagram.com/yourshop', ms: 'https://www.instagram.com/kedaianda', zh: 'https://www.instagram.com/yourshop', ta: 'https://www.instagram.com/yourshop' },
+  linkNote: { en: 'These sites only:', ms: 'Laman ini sahaja:', zh: '仅限这些网站：', ta: 'இந்தத் தளங்கள் மட்டும்:' },
+  page: { en: 'Open a page', ms: 'Buka halaman', zh: '打开页面', ta: 'ஒரு பக்கத்தைத் திற' },
+  whichPage: { en: 'Which page', ms: 'Halaman mana', zh: '哪个页面', ta: 'எந்தப் பக்கம்' },
+  front: { en: 'Front page', ms: 'Halaman utama', zh: '首页', ta: 'முதல் பக்கம்' },
+  column: { en: 'Text {0}', ms: 'Teks {0}', zh: '文字 {0}', ta: 'உரை {0}' },
 } satisfies Record<string, Text>
 
-const NAME: Record<ShopBlock['type'], Text> = {
+export const NAME: Record<ShopBlock['type'], Text> = {
   products: { en: 'Products', ms: 'Produk', zh: '产品', ta: 'பொருட்கள்' }, image: { en: 'Picture and text', ms: 'Gambar dan teks', zh: '图片与文字', ta: 'படமும் உரையும்' }, gallery: { en: 'Gallery', ms: 'Galeri', zh: '图库', ta: 'படத்தொகுப்பு' }, heading: { en: 'Heading', ms: 'Tajuk', zh: '标题', ta: 'தலைப்பு' }, text: { en: 'Text', ms: 'Teks', zh: '文字', ta: 'உரை' },
+  columns: { en: 'Texts side by side', ms: 'Teks sebelah-menyebelah', zh: '并排文字', ta: 'அருகருகே உரைகள்' }, hours: { en: 'Opening hours', ms: 'Waktu operasi', zh: '营业时间', ta: 'திறக்கும் நேரம்' }, reviews: { en: 'What customers say', ms: 'Kata pelanggan', zh: '顾客评价', ta: 'வாடிக்கையாளர் கருத்துகள்' }, form: { en: 'A form of yours', ms: 'Borang anda', zh: '您的表单', ta: 'உங்கள் படிவம்' }, links: { en: 'Your other pages', ms: 'Halaman anda yang lain', zh: '您的其他主页', ta: 'உங்கள் மற்ற பக்கங்கள்' },
   faq: { en: 'Questions and answers', ms: 'Soal jawab', zh: '问答', ta: 'கேள்வி பதில்' }, button: { en: 'Button', ms: 'Butang', zh: '按钮', ta: 'பொத்தான்' }, contact: { en: 'Contact details', ms: 'Butiran hubungan', zh: '联系方式', ta: 'தொடர்பு விவரங்கள்' }, banner: { en: 'Cover picture, here', ms: 'Gambar utama, di sini', zh: '封面图片（放在此处）', ta: 'முகப்புப் படம், இங்கே' },
 }
-const GAP: Record<Exclude<Missing, null>, Text> = {
+export const GAP: Record<Exclude<Missing, null> | 'contrast' | 'name' | 'address' | 'twice', Text> = {
   text: { en: 'Write the text', ms: 'Tulis teksnya', zh: '请填写文字', ta: 'உரையை எழுதவும்' }, picture: { en: 'Choose a picture', ms: 'Pilih gambar', zh: '请选择图片', ta: 'படத்தைத் தேர்வு செய்யவும்' }, pictures: { en: 'Add at least one picture', ms: 'Tambah sekurang-kurangnya satu gambar', zh: '请至少添加一张图片', ta: 'குறைந்தது ஒரு படம் சேர்க்கவும்' },
   answers: { en: 'Write every question and answer', ms: 'Tulis setiap soalan dan jawapan', zh: '请填写所有问题和回答', ta: 'எல்லாக் கேள்வி பதில்களையும் எழுதவும்' }, phone: { en: 'Add contact details with a phone number', ms: 'Tambah butiran hubungan dengan nombor telefon', zh: '请添加含电话的联系方式', ta: 'தொலைபேசி எண்ணுடன் தொடர்பு விவரங்களைச் சேர்க்கவும்' },
+  page: { en: 'Choose the page it opens', ms: 'Pilih halaman yang dibuka', zh: '请选择要打开的页面', ta: 'திறக்க வேண்டிய பக்கத்தைத் தேர்வு செய்யவும்' }, ownForm: { en: 'Choose a form that is published and open', ms: 'Pilih borang yang diterbitkan dan dibuka', zh: '请选择已发布并开放的表单', ta: 'வெளியிடப்பட்டு திறந்துள்ள படிவத்தைத் தேர்வு செய்யவும்' }, rows: { en: 'Fill in or remove the empty rows', ms: 'Isi atau buang baris yang kosong', zh: '请填写或删除空行', ta: 'வெற்று வரிகளை நிரப்பவும் அல்லது நீக்கவும்' },
+  links: { en: 'Paste a full https address of one of the sites below', ms: 'Tampal alamat https penuh bagi salah satu laman di bawah', zh: '请粘贴以下网站之一的完整 https 地址', ta: 'கீழுள்ள தளங்களில் ஒன்றின் முழு https முகவரியை ஒட்டவும்' }, contrast: { en: 'Some words would be hard to read in these colours', ms: 'Sesetengah tulisan sukar dibaca dengan warna ini', zh: '这些颜色会使部分文字难以阅读', ta: 'இந்த நிறங்களில் சில சொற்களைப் படிப்பது கடினம்' },
+  name: { en: 'Give this page a name', ms: 'Beri nama pada halaman ini', zh: '请为此页面命名', ta: 'இந்தப் பக்கத்திற்குப் பெயரிடவும்' }, address: { en: 'This page needs an address of small letters, numbers and dashes', ms: 'Halaman ini perlukan alamat dengan huruf kecil, nombor dan sengkang', zh: '此页面需要由小写字母、数字和连字符组成的网址', ta: 'இந்தப் பக்கத்திற்குச் சிறிய எழுத்துகள், எண்கள், கோடுகள் கொண்ட முகவரி தேவை' }, twice: { en: 'The cover picture can be on a page only once', ms: 'Gambar utama hanya boleh ada sekali pada satu halaman', zh: '每个页面只能放一次封面图片', ta: 'முகப்புப் படம் ஒரு பக்கத்தில் ஒரு முறை மட்டுமே இருக்கலாம்' },
   form: { en: 'Hidden until you turn on the web enquiry form (Settings, Channels)', ms: 'Tersembunyi sehingga borang pertanyaan web dihidupkan (Tetapan, Saluran)', zh: '开启网页询价表单（设置 > 渠道）后才显示', ta: 'இணைய விசாரணைப் படிவத்தை இயக்கும் வரை மறைந்திருக்கும்' },
 }
-const fresh = (type: ShopBlock['type'], c: Contact): ShopBlock => {
+export const fresh = (type: ShopBlock['type'], c: Contact): ShopBlock => {
   switch (type) {
     case 'products': return { type, title: '', category: null, items: [] }
     case 'image': return { type, picture: '', title: '', text: '', side: 'left' }
@@ -82,18 +100,22 @@ const fresh = (type: ShopBlock['type'], c: Contact): ShopBlock => {
     case 'faq': return { type, title: '', items: [{ q: '', a: '' }] }
     case 'button': return { type, text: '', action: 'whatsapp' }
     case 'contact': return { type, ...c }
+    case 'columns': return { type, title: '', items: [0, 1, 2].map(() => ({ picture: '', title: '', text: '' })) }
+    case 'hours': return { type, title: '', items: [{ days: '', time: '' }], note: '' }
+    case 'reviews': return { type, title: '', items: [{ text: '', name: '' }] }
+    case 'form': return { type, title: '', form: '' }
+    case 'links': return { type, title: '', links: [''] }
     case 'banner': return { type }
     default: return { type, text: '' }
   }
 }
 
-const draftOf = (d: ShopData): Draft => ({ slug: d.slug ?? '', show_logo: d.page.show_logo, colors: d.page.colors ?? DEFAULT_COLORS, look: d.page.look, tagline: d.page.tagline, notice: d.page.notice, search: d.page.search, blocks: d.page.blocks, banner: d.banner })
 
 // Pictures behind the sign-in are fetched once and kept while the site is open.
 const pics = new Map<string, Promise<string>>()
 const fetched = (path: string) => { let p = pics.get(path); if (!p) { p = imageUrl(path); p.catch(() => pics.delete(path)); pics.set(path, p) } return p }
-const picPath = (id: string) => `/api/shop/pictures/${id}`
-function Fetched({ path, alt }: { path: string; alt: string }) {
+export const picPath = (id: string) => `/api/shop/pictures/${id}`
+export function Fetched({ path, alt }: { path: string; alt: string }) {
   const [src, setSrc] = useState('')
   useEffect(() => { let live = true; setSrc(''); fetched(path).then(u => live && setSrc(u), () => {}); return () => { live = false } }, [path])
   return src ? <img src={src} alt={alt} /> : <span className="skeleton" role="img" aria-label={alt} />
@@ -113,7 +135,6 @@ async function shrink(file: File, side: number, max: number): Promise<Blob> {
   }
   throw new Error('too big')
 }
-const asUrl = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(b) })
 async function upload(file: File): Promise<string> {
   const small = file.type === 'image/png' && file.size < 1_500_000 ? file : await shrink(file, 1600, 5_000_000)  // a small PNG keeps its transparent parts
   const body = new FormData(); body.append('file', small, 'picture')
@@ -122,139 +143,14 @@ async function upload(file: File): Promise<string> {
   return id
 }
 
-let kept: { business: string; draft: Draft } | null = null  // unsaved work survives a visit to another page of the app
-
-export default function ShopStudio() {
-  useLang()
-  const s = useFetch<ShopData>('/shop')
-  return <><PageHeader title={t(S.title)} description={t(S.lead)} /><Async s={s} rows={6}>{s.data && <Studio key={s.data.business} first={s.data} />}</Async><ShopSite /></>
-}
-
-type Pane = 'look' | 'content' | 'share' | 'preview'
-function Studio({ first }: { first: ShopData }) {
-  const toast = useToast()
-  const [data, setData] = useState(first)
-  const held = kept?.business === first.business ? kept.draft : null
-  const [d, setD] = useState<Draft>(() => held ?? draftOf(first))
-  const [past, setPast] = useState<Draft[]>([])
-  const last = useRef({ key: '', at: 0 })
-  const [pane, setPane] = useState<Pane>('look')
-  const [sel, setSel] = useState<number | null>(null)
-  const [wide, setWide] = useState(() => matchMedia('(min-width: 64rem)').matches)
-  const [busy, setBusy] = useState(false)
-  const saved = useMemo(() => JSON.stringify(draftOf(data)), [data])
-  const dirty = JSON.stringify(d) !== saved
-  const poor = Math.min(contrast(d.colors.text, d.colors.background), contrast(d.colors.accent, d.colors.background)) < LEAST
-
-  useEffect(() => { if (held) toast.info(t(S.back)) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    kept = dirty ? { business: first.business, draft: d } : null
-    if (!dirty) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
-    addEventListener('beforeunload', ask)
-    return () => removeEventListener('beforeunload', ask)
-  }, [d, dirty, first.business])
-
-  /** Typing in one box is one undo step, not one for each letter. */
-  const change = (part: Partial<Draft>, key = '') => {
-    const now = Date.now()
-    if (!key || last.current.key !== key || now - last.current.at > 1500) setPast(p => [...p.slice(-49), d])
-    last.current = { key, at: now }
-    setD(x => ({ ...x, ...part }))
-  }
-  const undo = () => { const p = past.at(-1); if (!p) return; last.current = { key: '', at: 0 }; setPast(past.slice(0, -1)); setD(p); setSel(null) }
-  const has = { banner: !!d.banner, form: data.web_form }
-  const save = async () => {
-    const bad = d.blocks.findIndex(b => stopsSave(missing(b, d.blocks, has)))
-    if (bad >= 0) { setPane('content'); setSel(bad); return toast.error(t(S.unfinished)) }
-    if (!slugOk(d.slug)) { setPane('share'); return toast.error(t(S.slugBad)) }
-    if (poor) { setPane('look'); return toast.error(t(S.faint)) }
-    setBusy(true)
-    const { banner, slug, ...page } = d
-    try {
-      const out = await api<ShopData>('PUT', '/settings/shop-page', { ...page, slug: slug || null, ...(banner === data.banner ? {} : { banner }) })
-      setData(out); setD(draftOf(out)); toast(t(S.saved))
-    } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
-  }
-  const turn = async () => {
-    try { const out = await api<ShopData>('PUT', '/settings/shop', { enabled: !data.enabled }); setData(x => ({ ...x, enabled: out.enabled, path: out.path, qr: out.qr })) } catch (e) { toast.error(msg(e)) }
-  }
-
-  const formOn = async () => {
-    try { await api('PUT', '/settings/web-form', { enabled: true }); setData(x => ({ ...x, web_form: true })) } catch (e) { toast.error(msg(e)) }
-  }
-  const addContact = () => {  // into the draft, and shown: the owner sees what becomes public before saving
-    const at = d.blocks.findIndex(b => b.type === 'contact')
-    if (at >= 0) return select(at)
-    const blocks = [...(d.blocks.length ? d.blocks : [fresh('products', data.contact)]), fresh('contact', data.contact)]
-    change({ blocks }); select(blocks.length - 1)
-  }
-
-  const page: ShopPageData = {
-    business: data.business, logo_url: d.show_logo ? data.logo_url : null, banner: d.banner, enquiry_url: data.web_form ? '#' : null, colors: poor ? { ...d.colors, text: readable(d.colors.text, d.colors.background), accent: readable(d.colors.accent, d.colors.background) } : d.colors,
-    look: d.look, tagline: d.tagline, notice: d.notice, search: d.search, items: data.products.map(x => ({ ...x, picture: !!x.image })),
-    blocks: d.blocks.map(b => b.type === 'heading' || b.type === 'text' ? { ...b, text: b.text || `[${t(GAP.text)}]` } : b.type === 'faq' ? { ...b, items: b.items.map(x => ({ q: x.q || `[${t(S.q)}]`, a: x.a })) } : b.type === 'gallery' && !b.pictures.length ? { ...b, pictures: [''] } : b),
-  }
-  const Img: ShopImg = ({ kind, id, alt }) => {
-    const path = kind === 'picture' ? id && picPath(id) : data.products.find(x => x.id === id)?.image
-    return path ? <Fetched path={path} alt={alt} /> : <span className="shop-empty">{t(GAP.picture)}</span>
-  }
-  const select = (i: number | null) => { setSel(i); setPane(i === null ? 'look' : 'content') }  // the top of the page is part of its look
-  return (
-    <div className="studio">
-      <div className="studio-bar">
-        <p role="status">{dirty ? t(S.dirty) : t(S.clean)}</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" disabled={!past.length} onClick={undo}>{t(S.undo)}</button>
-          {data.enabled && data.path && <a className="btn studio-wide" href={data.path} target="_blank" rel="noreferrer">{t(S.open)}</a>}
-          <button type="button" className="btn btn-primary" aria-disabled={busy || !dirty || undefined} onClick={() => { if (!busy && dirty) void save() }}>{t(busy ? S.saving : S.save)}</button>
-        </div>
-      </div>
-      <div className="studio-side" data-pane={pane}>
-        <div className="studio-tabs" role="tablist" aria-label={t(S.title)}>{(['look', 'content', 'share', 'preview'] as const).map(p =>
-          <button key={p} id={`st-${p}`} type="button" role="tab" aria-selected={pane === p} aria-controls="studio-panel" tabIndex={pane === p ? 0 : -1} className={p === 'preview' ? 'studio-narrow' : undefined} onClick={() => setPane(p)}
-            onKeyDown={e => { const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!step) return; const all = [...e.currentTarget.parentElement!.children].filter(x => (x as HTMLElement).offsetParent) as HTMLElement[]; const n = all[(all.indexOf(e.currentTarget) + step + all.length) % all.length]; n.focus(); n.click() }}>{t(S[p])}</button>)}</div>
-        {pane !== 'preview' && <div id="studio-panel" role="tabpanel" aria-labelledby={`st-${pane}`} className="studio-panel">
-          {pane === 'look' && <LookPane data={data} d={d} change={change} poor={poor} />}
-          {pane === 'content' && <ContentPane data={data} d={d} change={change} sel={sel} setSel={setSel} has={has} />}
-          {pane === 'share' && <SharePane data={data} d={d} change={change} turn={turn} formOn={formOn} addContact={addContact} />}
-        </div>}
-      </div>
-      <Preview wide={wide} setWide={setWide} shown={pane === 'preview'} at={pane === 'content' ? sel : null}><ShopView d={page} Img={Img} edit={{ selected: pane === 'content' ? sel : null, select }} /></Preview>
-    </div>
-  )
-}
-
-/** The page at a phone's or a computer's real width, made smaller to fit. */
-function Preview({ wide, setWide, shown, at, children }: { at: number | null; wide: boolean; setWide: (v: boolean) => void; shown: boolean; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [room, setRoom] = useState(800)
-  useEffect(() => { const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setRoom(e.contentRect.width) }); if (box.current) o.observe(box.current); return () => o.disconnect() }, [])
-  // the part being edited comes into view inside the frame; the rest of the screen stays where it is
-  useEffect(() => {
-    const frame = box.current, part = at === null ? null : frame?.querySelector(`[data-block="${at}"]`)
-    if (!frame || !part) return
-    const [f, p] = [frame.getBoundingClientRect(), part.getBoundingClientRect()]
-    if (p.top < f.top || p.top > f.bottom - 80) frame.scrollTop += p.top - f.top - 60
-  }, [at, wide])
-  const width = wide ? 1120 : 390
-  return (
-    <section className="studio-view" data-shown={shown || undefined} aria-label={t(S.preview)}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-sm">{t(S.tap)}</p>
-        <div className="seg" role="group" aria-label={t(S.preview)}>{([[false, S.isPhone], [true, S.isWide]] as const).map(([v, name]) => <button key={String(v)} type="button" className={`seg-btn ${wide === v ? 'on' : ''}`} aria-pressed={wide === v} onClick={() => setWide(v)}>{t(name)}</button>)}</div></div>
-      <div ref={box} className="studio-frame" style={{ maxWidth: width + 20 }}><div style={{ width, zoom: Math.min(1, room / width) }}>{children}</div></div>
-    </section>
-  )
-}
-
-type Change = (part: Partial<Draft>, key?: string) => void
-const Field = ({ label, note, optional, children }: { label: string; note?: string; optional?: boolean; children: React.ReactNode }) =>
+export type Change = (part: Partial<SiteDraft>, key?: string) => void
+export const Field = ({ label, note, optional, children }: { label: string; note?: string; optional?: boolean; children: React.ReactNode }) =>
   <label className="grid gap-1 text-sm"><span className="font-semibold">{label}{optional && <span className="font-normal text-muted"> ({t(S.optional)})</span>}</span>{children}{note && <span className="text-muted">{note}</span>}</label>
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
+export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
   const id = useId()
   return <div className="studio-choice" role="radiogroup" aria-labelledby={id}><p id={id}>{label}</p><div>{options.map(o => <label key={o}><input type="radio" name={id} checked={value === o} onChange={() => onChange(o)} /><span>{t(S[o as 'grid'])}</span></label>)}</div></div>
 }
-const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: React.ReactNode }) => <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-(--accent)" checked={on} onChange={e => set(e.target.checked)} />{children}</label>
+export const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: React.ReactNode }) => <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-(--accent)" checked={on} onChange={e => set(e.target.checked)} />{children}</label>
 
 function PicButton({ children, many, onFiles }: { children: string; many?: boolean; onFiles: (f: File[]) => Promise<void> }) {
   const toast = useToast()
@@ -269,23 +165,26 @@ function PicButton({ children, many, onFiles }: { children: string; many?: boole
     <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => { if (!busy) ref.current?.click() }}>{busy ? t(S.uploading) : children}</button></>
 }
 
-function LookPane({ data, d, change, poor }: { data: ShopData; d: Draft; change: Change; poor: boolean }) {
+const has = (d: SiteDraft, type: ShopBlock['type']) => [d, ...d.pages].some(p => p.blocks.some(b => b.type === type))
+
+export function LookPane({ data, d, change }: { data: SiteData; d: SiteDraft; change: Change }) {
+  const c = d.colors ?? DEFAULT_COLORS, poor = Math.min(contrast(c.text, c.background), contrast(c.accent, c.background)) < LEAST
   const look = (part: Partial<ShopLook>) => change({ look: { ...d.look, ...part } })
-  const same = (x: ShopData['designs'][number]) => JSON.stringify([x.colors, x.look]) === JSON.stringify([d.colors, d.look])
+  const same = (x: SiteData['designs'][number]) => JSON.stringify([x.colors, x.look]) === JSON.stringify([c, d.look])
   return <>
     <section className="grid gap-2"><h2 className="font-semibold">{t(S.designs)}</h2>
       <div className="studio-designs">{data.designs.map(x => <button key={x.id} type="button" aria-pressed={same(x)} onClick={() => change({ colors: x.colors, look: x.look })}
         style={{ background: x.colors.background, color: x.colors.text, fontFamily: x.look.font === 'classic' ? 'Georgia, serif' : undefined }}>
         <span>{pick(x.name)}</span><i aria-hidden="true" style={{ background: x.colors.accent, borderRadius: { square: 0, soft: 4, round: 9 }[x.look.corners] }} /></button>)}</div></section>
     <section className="grid gap-2"><h2 className="font-semibold">{t(S.own)}</h2>
-      <div className="grid grid-cols-3 gap-2">{(['background', 'text', 'accent'] as const).map(k => <label key={k} className="grid gap-1 text-sm">{t(S[k])}<input type="color" className="input h-11 w-full p-1" value={d.colors[k]} onChange={e => change({ colors: { ...d.colors, [k]: e.target.value } }, k)} /></label>)}</div>
-      {poor && <div role="alert" className="grid justify-items-start gap-2 text-sm"><p className="text-warn">{t(S.faint)}</p><button type="button" className="btn" onClick={() => change({ colors: { ...d.colors, text: readable(d.colors.text, d.colors.background), accent: readable(d.colors.accent, d.colors.background) } })}>{t(S.fix)}</button></div>}</section>
+      <div className="grid grid-cols-3 gap-2">{(['background', 'text', 'accent'] as const).map(k => <label key={k} className="grid gap-1 text-sm">{t(S[k])}<input type="color" className="input h-11 w-full p-1" value={c[k]} onChange={e => change({ colors: { ...c, [k]: e.target.value } }, k)} /></label>)}</div>
+      {poor && <div role="alert" className="grid justify-items-start gap-2 text-sm"><p className="text-warn">{t(S.faint)}</p><button type="button" className="btn" onClick={() => change({ colors: { ...c, text: readable(c.text, c.background), accent: readable(c.accent, c.background) } })}>{t(S.fix)}</button></div>}</section>
     <Choice label={t(S.header)} value={d.look.header} options={['left', 'centre', 'cover']} onChange={header => look({ header })} />
-    {d.look.header === 'cover' && !d.banner && <p className="text-sm text-muted">{t(S.needCover)}</p>}
+    {d.look.header === 'cover' && !d.cover && !data.banner && <p className="text-sm text-muted">{t(S.needCover)}</p>}
     <section className="grid justify-items-start gap-2"><h3 className="text-sm font-semibold">{t(S.coverPic)}</h3>
-      {d.banner && <img src={d.banner} alt={t(S.coverPic)} className="max-h-28 w-full rounded-ui object-cover" />}
-      <div className="flex flex-wrap gap-2"><PicButton onFiles={async ([f]) => { const banner = await asUrl(await shrink(f, 1800, 480_000)); change({ banner, ...(d.blocks.some(b => b.type === 'banner') ? {} : { look: { ...d.look, header: 'cover' } }) }) }}>{t(d.banner ? S.changePic : S.choosePic)}</PicButton>
-        {d.banner && <button type="button" className="btn" onClick={() => change({ banner: null, blocks: d.blocks.filter(b => b.type !== 'banner'), look: { ...d.look, header: d.look.header === 'cover' ? 'left' : d.look.header } })}>{t(S.remove)}</button>}</div>
+      {d.cover ? <div className="studio-thumb w-full"><Fetched path={picPath(d.cover)} alt={t(S.coverPic)} /></div> : data.banner && <img src={data.banner} alt={t(S.coverPic)} className="max-h-28 w-full rounded-ui object-cover" />}
+      <div className="flex flex-wrap gap-2"><PicButton onFiles={async ([f]) => { const cover = await upload(f); change({ cover, ...(has(d, 'banner') ? {} : { look: { ...d.look, header: 'cover' } }) }) }}>{t(d.cover || data.banner ? S.changePic : S.choosePic)}</PicButton>
+        {d.cover && <button type="button" className="btn" onClick={() => change({ cover: null, ...(data.banner ? {} : { look: { ...d.look, header: d.look.header === 'cover' ? 'left' : d.look.header } }) })}>{t(S.remove)}</button>}</div>
       <p className="text-sm text-muted">{t(S.picNote)}</p></section>
     <Field label={t(S.tagline)} optional><input className="input" maxLength={160} value={d.tagline} onChange={e => change({ tagline: e.target.value }, 'tagline')} /></Field>
     <Field label={t(S.notice)} optional note={t(S.noticeEg)}><input className="input" maxLength={200} value={d.notice} onChange={e => change({ notice: e.target.value }, 'notice')} /></Field>
@@ -297,44 +196,11 @@ function LookPane({ data, d, change, poor }: { data: ShopData; d: Draft; change:
   </>
 }
 
-function ContentPane({ data, d, change, sel, setSel, has }: { data: ShopData; d: Draft; change: Change; sel: number | null; setSel: (i: number | null) => void; has: { banner: boolean; form: boolean } }) {
-  const list = useRef<HTMLOListElement>(null)
-  const [drag, setDrag] = useState<number | null>(null)
-  useEffect(() => { if (sel !== null) list.current?.children[sel]?.scrollIntoView({ block: 'nearest' }) }, [sel])
-  const { blocks } = d
-  const set = (i: number, b: ShopBlock, key = '') => change({ blocks: blocks.map((x, j) => (j === i ? b : x)) }, key && `${i}${key}`)
-  const move = (from: number, to: number) => { change({ blocks: moved(blocks, from, to) }); setSel(sel === from ? to : null) }
-  const summary = (b: ShopBlock) => 'text' in b && b.text ? b.text : 'title' in b && b.title ? b.title : b.type === 'contact' ? b.phone || b.email : ''
-  const starters = <div className="grid gap-2"><h2 className="font-semibold">{t(S.start)}</h2>
-    {data.templates.map(x => <button key={x.id} type="button" className="btn justify-start text-left" onClick={() => { change({ blocks: inLanguage(x.blocks, w => t(w)) as ShopBlock[] }); setSel(null) }}>{pick(x.name)}</button>)}
-    {blocks.length > 0 && <p className="text-sm text-muted">{t(S.startNote)}</p>}</div>
-  return <>
-    {!data.products.length && <div className="grid justify-items-start gap-2 text-sm"><p>{t(S.noProducts)}</p><a className="btn" href="#/catalog">{t(S.toProducts)}</a></div>}
-    {!blocks.length && <>{starters}<p className="text-sm text-muted">{t(S.empty)}</p></>}
-    {blocks.length > 0 && <ol ref={list} className="studio-list">{blocks.map((b, i) => {
-      const gap = missing(b, blocks, has)
-      return <li key={i} data-on={sel === i || undefined} data-drag={drag === i || undefined} onDragOver={e => { if (drag !== null) e.preventDefault() }} onDrop={() => { if (drag !== null && drag !== i) move(drag, i); setDrag(null) }}>
-        <button type="button" className="studio-row" aria-expanded={sel === i} draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(null)} onClick={() => setSel(sel === i ? null : i)}>
-          <b>{t(NAME[b.type])}</b>{gap ? <span className="text-warn">{t(GAP[gap])}</span> : <span className="text-muted">{summary(b)}</span>}</button>
-        {sel === i && <div className="studio-edit">
-          <BlockForm b={b} data={data} set={(x, key) => set(i, x, key)} />
-          <div className="flex flex-wrap gap-2 border-t border-hairline pt-3">
-            <button type="button" className="btn btn-sm" disabled={i === 0} onClick={() => move(i, i - 1)}>{t(S.up)}</button>
-            <button type="button" className="btn btn-sm" disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)}>{t(S.down)}</button>
-            {b.type !== 'banner' && b.type !== 'contact' && <button type="button" className="btn btn-sm" disabled={blocks.length >= 20} onClick={() => { change({ blocks: spliced(blocks, i + 1, 0, b) }); setSel(i + 1) }}>{t(S.copy)}</button>}
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => { change({ blocks: spliced(blocks, i, 1) }); setSel(null) }}>{t(S.remove)}</button></div>
-        </div>}
-      </li>
-    })}</ol>}
-    <section className="grid gap-2"><h2 className="font-semibold">{t(S.add)}</h2>
-      <div className="grid grid-cols-2 gap-2">{(Object.keys(NAME) as ShopBlock['type'][]).filter(x => x !== 'banner' || (d.banner && d.look.header !== 'cover')).map(type =>
-        <button key={type} type="button" className="btn justify-start text-left" disabled={blocks.length >= 20 || ((type === 'banner' || type === 'contact') && blocks.some(b => b.type === type))}
-          onClick={() => { change({ blocks: [...blocks, fresh(type, data.contact)] }); setSel(blocks.length) }}><Icon name="plus" className="size-4 shrink-0" />{t(NAME[type])}</button>)}</div></section>
-    {blocks.length > 0 && <details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{t(S.start)}</summary>{starters}</details>}
-  </>
-}
+const Row = ({ name, remove, children }: { name: string; remove?: () => void; children: React.ReactNode }) => <fieldset className="grid gap-2 rounded-ui border border-hairline p-3"><legend className="px-1 text-sm">{name}</legend>{children}
+  {remove && <button type="button" className="btn btn-sm justify-self-start" aria-label={`${t(S.remove)}: ${name}`} onClick={remove}>{t(S.remove)}</button>}</fieldset>
+const More = ({ onClick }: { onClick: () => void }) => <button type="button" className="btn justify-self-start" onClick={onClick}>{t(S.addRow)}</button>
 
-function BlockForm({ b, data, set }: { b: ShopBlock; data: ShopData; set: (b: ShopBlock, key?: string) => void }) {
+export function BlockForm({ b, data, pages, set }: { b: ShopBlock; data: SiteData; pages: { id: string; name: string }[]; set: (b: ShopBlock, key?: string) => void }) {
   const title = (x: ShopBlock & { title: string }) => <Field label={t(S.headline)} optional><input className="input" maxLength={120} value={x.title} onChange={e => set({ ...x, title: e.target.value } as ShopBlock, 'title')} /></Field>
   switch (b.type) {
     case 'heading': return <Field label={t(S.headline)}><input className="input" maxLength={120} value={b.text} onChange={e => set({ ...b, text: e.target.value }, 'text')} /></Field>
@@ -354,11 +220,32 @@ function BlockForm({ b, data, set }: { b: ShopBlock; data: ShopData; set: (b: Sh
       {b.items.length > 1 && <button type="button" className="btn btn-sm justify-self-start" onClick={() => set({ ...b, items: spliced(b.items, n, 1) })}>{t(S.remove)}</button>}</fieldset>)}
       {b.items.length < 12 && <button type="button" className="btn justify-self-start" onClick={() => set({ ...b, items: [...b.items, { q: '', a: '' }] })}>{t(S.addQ)}</button>}</>
     case 'button': return <><Field label={t(S.label)}><input className="input" maxLength={60} value={b.text} onChange={e => set({ ...b, text: e.target.value }, 'text')} /></Field>
-      <Field label={t(S.goes)}><select className="input" value={b.action} onChange={e => set({ ...b, action: e.target.value as 'enquire' })}>{(['whatsapp', 'enquire', 'products'] as const).map(a => <option key={a} value={a}>{t(S[a])}</option>)}</select></Field></>
+      <Field label={t(S.goes)}><select className="input" value={b.action} onChange={e => set({ ...b, action: e.target.value as 'enquire', page: null })}>{(['whatsapp', 'enquire', 'products', 'page'] as const).map(a => <option key={a} value={a}>{t(S[a])}</option>)}</select></Field>
+      {b.action === 'page' && <Field label={t(S.whichPage)}><select className="input" value={b.page ?? ''} onChange={e => set({ ...b, page: e.target.value || null })}><option value="" /><option value="home">{t(S.front)}</option>{pages.map(p => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}</select></Field>}</>
     case 'contact': return <>{(['phone', 'email', 'address', 'hours'] as const).map(k => <Field key={k} label={t(S[k])} optional>{k === 'address'
       ? <textarea className="input py-2" rows={3} maxLength={300} value={b[k]} onChange={e => set({ ...b, [k]: e.target.value }, k)} />
       : <input className="input" type={k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'} maxLength={k === 'phone' ? 30 : 120} value={b[k]} onChange={e => set({ ...b, [k]: e.target.value }, k)} />}</Field>)}
       {Object.values(data.contact).some(Boolean) && <button type="button" className="btn justify-self-start" onClick={() => set({ ...b, ...data.contact, hours: b.hours })}>{t(S.mine)}</button>}</>
+    case 'columns': return <>{title(b)}{b.items.map((x, n) => { const put = (part: Partial<typeof x>, key = '') => set({ ...b, items: spliced(b.items, n, 1, { ...x, ...part }) }, key && key + n); return <Row key={n} name={t(S.column).replace('{0}', String(n + 1))} remove={b.items.length > 1 ? () => set({ ...b, items: spliced(b.items, n, 1) }) : undefined}>
+      {x.picture && <div className="studio-thumb"><Fetched path={picPath(x.picture)} alt={x.title} /></div>}
+      <div className="flex flex-wrap gap-2"><PicButton onFiles={async ([f]) => put({ picture: await upload(f) })}>{t(x.picture ? S.changePic : S.choosePic)}</PicButton>{x.picture && <button type="button" className="btn" onClick={() => put({ picture: '' })}>{t(S.remove)}</button>}</div>
+      <input className="input" aria-label={t(S.headline)} placeholder={t(S.headline)} maxLength={80} value={x.title} onChange={e => put({ title: e.target.value }, 't')} />
+      <textarea className="input py-2" rows={3} aria-label={t(S.body)} placeholder={t(S.body)} maxLength={400} value={x.text} onChange={e => put({ text: e.target.value }, 'x')} /></Row> })}
+      {b.items.length < 4 && <More onClick={() => set({ ...b, items: [...b.items, { picture: '', title: '', text: '' }] })} />}</>
+    case 'hours': return <>{title(b)}{b.items.map((x, n) => <Row key={n} name={String(n + 1)} remove={b.items.length > 1 ? () => set({ ...b, items: spliced(b.items, n, 1) }) : undefined}>
+      <input className="input" aria-label={t(S.days)} placeholder={t(S.daysEg)} maxLength={60} value={x.days} onChange={e => set({ ...b, items: spliced(b.items, n, 1, { ...x, days: e.target.value }) }, `d${n}`)} />
+      <input className="input" aria-label={t(S.time)} placeholder={t(S.timeEg)} maxLength={60} value={x.time} onChange={e => set({ ...b, items: spliced(b.items, n, 1, { ...x, time: e.target.value }) }, `t${n}`)} /></Row>)}
+      {b.items.length < 10 && <More onClick={() => set({ ...b, items: [...b.items, { days: '', time: '' }] })} />}
+      <Field label={t(S.note)} optional><input className="input" maxLength={300} value={b.note} onChange={e => set({ ...b, note: e.target.value }, 'note')} /></Field></>
+    case 'reviews': return <><p className="text-sm text-muted">{t(S.saidNote)}</p>{title(b)}{b.items.map((x, n) => <Row key={n} name={String(n + 1)} remove={b.items.length > 1 ? () => set({ ...b, items: spliced(b.items, n, 1) }) : undefined}>
+      <textarea className="input py-2" rows={3} aria-label={t(S.body)} placeholder={t(S.body)} maxLength={500} value={x.text} onChange={e => set({ ...b, items: spliced(b.items, n, 1, { ...x, text: e.target.value }) }, `t${n}`)} />
+      <input className="input" aria-label={t(S.who)} placeholder={t(S.who)} maxLength={80} value={x.name} onChange={e => set({ ...b, items: spliced(b.items, n, 1, { ...x, name: e.target.value }) }, `n${n}`)} /></Row>)}
+      {b.items.length < 9 && <More onClick={() => set({ ...b, items: [...b.items, { text: '', name: '' }] })} />}</>
+    case 'form': return <>{title(b)}{data.forms.length > 0 ? <Field label={t(S.whichForm)}><select className="input" value={b.form} onChange={e => set({ ...b, form: e.target.value })}><option value="" />{data.forms.map(f => <option key={f.id} value={f.id}>{f.title || f.id}{f.ready ? '' : ` (${t(S.notReady)})`}</option>)}</select></Field> : <p className="text-sm">{t(S.noForm)}</p>}
+      <a className="btn justify-self-start" href="#/forms">{t(S.toForms)}</a></>
+    case 'links': return <>{title(b)}{b.links.map((x, n) => <Row key={n} name={linkName(x) ?? String(n + 1)} remove={b.links.length > 1 ? () => set({ ...b, links: spliced(b.links, n, 1) }) : undefined}>
+      <input className="input" type="url" inputMode="url" aria-label={`${t(S.address)} ${n + 1}`} placeholder={t(S.linkEg)} maxLength={300} value={x} onChange={e => set({ ...b, links: spliced(b.links, n, 1, e.target.value.trim()) }, `l${n}`)} /></Row>)}
+      {b.links.length < 8 && <More onClick={() => set({ ...b, links: [...b.links, ''] })} />}<p className="text-sm text-muted">{t(S.linkNote)} {LINK_NAMES.join(', ')}.</p></>
     case 'products': {
       const mode = b.items?.length ? 'hand' : b.category ?? ''
       const picked = b.items ?? []
@@ -368,20 +255,4 @@ function BlockForm({ b, data, set }: { b: ShopBlock; data: ShopData; set: (b: Sh
         {mode === 'hand' && <fieldset className="studio-pick"><legend className="text-sm text-muted">{picked.length} {t(S.chosen)}</legend>{data.products.map(x => <Tick key={x.id} on={picked.includes(x.id)} set={on => { const items = on ? [...picked, x.id].slice(0, 24) : picked.filter(id => id !== x.id); if (items.length) set({ ...b, items }) }}>{x.description}</Tick>)}</fieldset>}</>
     }
   }
-}
-
-function SharePane({ data, d, change, turn, formOn, addContact }: { data: ShopData; d: Draft; change: Change; turn: () => Promise<void>; formOn: () => Promise<void>; addContact: () => void }) {
-  const toast = useToast()
-  const link = data.path ? location.origin + data.path : ''
-  return <>
-    <section className="grid justify-items-start gap-2"><p className="font-semibold">{t(data.enabled ? S.isOn : S.isOff)}</p><button type="button" className={data.enabled ? 'btn' : 'btn btn-primary'} onClick={() => void turn()}>{t(data.enabled ? S.turnOff : S.turnOn)}</button></section>
-    {!canReach(data.web_form, d.blocks) && <section role="status" className="grid justify-items-start gap-2 text-sm"><p className="text-warn">{t(S.unreach)}</p>
-      <div className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={addContact}>{t(S.addContact)}</button><button type="button" className="btn" onClick={() => void formOn()}>{t(S.formOn)}</button></div></section>}
-    <Field label={t(S.slug)} note={t(S.slugNote)}><input className="input" value={d.slug} aria-invalid={!slugOk(d.slug) || undefined} autoCapitalize="none" spellCheck={false} onChange={e => change({ slug: cleanSlug(e.target.value) }, 'slug')} /></Field>
-    {data.slug && d.slug !== data.slug && <p role="status" className="text-sm text-warn">{t(S.slugChange)}</p>}
-    {link && <section className="grid justify-items-start gap-2"><Field label={t(S.link)}><input className="input" readOnly value={link} onFocus={e => e.target.select()} /></Field>
-      <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(link).then(() => toast(t(S.copied)), () => {})}>{t(S.copyLink)}</button><a className="btn" href={link} target="_blank" rel="noreferrer">{t(S.open)}</a></section>}
-    {data.qr && <section className="grid justify-items-start gap-2"><h2 className="text-sm font-semibold">{t(S.qr)}</h2><img className="size-44 bg-white p-2" alt={t(S.qr)} src={`data:image/svg+xml,${encodeURIComponent(data.qr)}`} />
-      <a className="btn" download="shop-qr.svg" href={`data:image/svg+xml,${encodeURIComponent(data.qr)}`}>{t(S.saveQr)}</a></section>}
-  </>
 }

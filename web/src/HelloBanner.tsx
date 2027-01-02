@@ -11,7 +11,7 @@ const S: Record<string, Text> = {
   hi: { en: 'Hi {name}! I am Laris. I am here to help you.', ms: 'Hai {name}! Saya Laris. Saya di sini untuk membantu anda.', zh: '您好，{name}！我是 Laris，我来帮您。', ta: 'வணக்கம் {name}! நான் Laris. உங்களுக்கு உதவ இங்கே இருக்கிறேன்.' },
   sub: { en: 'Ask me anything, or let me show you around.', ms: 'Tanya saya apa-apa, atau biar saya tunjukkan.', zh: '有问题尽管问我，或让我带您逛逛。', ta: 'எதையும் கேளுங்கள், அல்லது சுற்றிக் காட்டுகிறேன்.' },
   tour: { en: 'Show me around', ms: 'Tunjukkan saya', zh: '带我逛逛', ta: 'சுற்றிக் காட்டு' }, ask: { en: 'Ask a question', ms: 'Tanya soalan', zh: '提问', ta: 'கேள்வி கேள்' },
-  no: { en: 'Not now', ms: 'Bukan sekarang', zh: '以后再说', ta: 'இப்போது வேண்டாம்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
+  close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
 }
 // The first-visit question is a greeting too: once it has been on screen this one stays away.
 let quiet = false
@@ -35,7 +35,6 @@ export function HelloBanner() {
       <div className="hello-acts">
         <button type="button" className="btn btn-primary" onClick={() => { done(); if (hasGuide(page())) startGuide(page()); else dispatchEvent(new Event(OPEN_ASK_EVENT)) }}>{t(S.tour)}</button>
         <button type="button" className="btn" onClick={() => { done(); dispatchEvent(new Event(OPEN_ASK_EVENT)) }}>{t(S.ask)}</button>
-        <button type="button" className="btn" onClick={done}>{t(S.no)}</button>
       </div>
       <button type="button" className="hello-x" aria-label={t(S.close)} onClick={done}><span aria-hidden="true">×</span></button>
     </div>

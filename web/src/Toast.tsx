@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
+import { Why } from './ui'
 
 // Light toast system.
 //   const toast = useToast(); toast('Settings saved.')          confirmation: polite, gone after 5 s
@@ -15,8 +16,9 @@ import { t, useLang } from './i18n'
 // Hover or keyboard focus on a toast pauses its 5 s timer.
 type Link = { href: string; label: string }
 type Action = { label: string; onClick: () => void }
+type Extra = Link | { action: Action } | { why: true }  // why: a message of the server, with a link to what to do about it (Problems.tsx)
 type Kind = 'success' | 'info' | 'warning' | 'error'
-type Say = (text: string, link?: Link | { action: Action }) => void
+type Say = (text: string, link?: Extra) => void
 type Toaster = Say & { info: Say; warn: Say; error: Say }
 const LOOK = { success: 'check', info: 'info', warning: 'warn', error: 'close' } as const
 const stays = (k: Kind) => k === 'warning' || k === 'error'
@@ -31,7 +33,7 @@ const generic = () => t({ en: 'Something went wrong. Reload the page if it keeps
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   useLang()
-  const [list, setList] = useState<{ id: number; text: string; link?: Link; action?: Action; kind: Kind }[]>([])
+  const [list, setList] = useState<{ id: number; text: string; link?: Link; action?: Action; why?: boolean; kind: Kind }[]>([])
   const n = useRef(0)
   const recent = useRef(new Map<string, number>())
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
@@ -39,7 +41,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const arm = useCallback((id: number) => { clearTimeout(timers.current.get(id)); timers.current.set(id, setTimeout(() => dismiss(id), LIFE_MS)) }, [dismiss])
   const hold = (id: number) => { clearTimeout(timers.current.get(id)) }
   const push = useMemo<Toaster>(() => {
-    const add = (kind: Kind, text: string, extra?: Link | { action: Action }) => {
+    const add = (kind: Kind, text: string, extra?: Extra) => {
       if (stays(kind)) {  // the same failure reported twice is shown once
         const now = Date.now(), seen = recent.current
         for (const [k, t] of seen) if (now - t > DEDUPE_MS) seen.delete(k)
@@ -48,18 +50,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }
       const id = ++n.current
       const link = extra && 'href' in extra ? extra : undefined, action = extra && 'action' in extra ? extra.action : undefined
-      setList(l => [...l.slice(1 - MAX), { id, text, link, action, kind }])
+      setList(l => [...l.slice(1 - MAX), { id, text, link, action, why: !!extra && 'why' in extra, kind }])
       if (!stays(kind)) arm(id)
     }
     const say = (kind: Kind): Say => (text, extra) => add(kind, text, extra)
     return Object.assign(say('success'), { info: say('info'), warn: say('warning'), error: say('error') })
   }, [arm])
   useEffect(() => {
-    const ev = (e: Event) => push.error(String((e as CustomEvent).detail || generic()))  // api.ts: unhandled 5xx
+    const ev = (e: Event) => push.error(String((e as CustomEvent).detail || generic()), { why: true })  // api.ts: unhandled 5xx
     const rej = (e: PromiseRejectionEvent) => {
       const r = e.reason
       if (r?.name === 'AbortError' || r?.toasted) return
-      push.error(typeof r?.status === 'number' && r.message ? String(r.message) : generic())
+      push.error(typeof r?.status === 'number' && r.message ? String(r.message) : generic(), { why: true })
     }
     const err = (e: ErrorEvent) => { if (!/ResizeObserver loop|^Script error/.test(e.message ?? '') && !/AbortError/.test(String(e.error?.name))) push.error(generic()) }
     addEventListener('laris:error', ev); addEventListener('unhandledrejection', rej); addEventListener('error', err)
@@ -68,7 +70,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const row = (x: (typeof list)[number]) => (
     <div key={x.id} className={`toast toast-${x.kind} pointer-events-auto`} onMouseEnter={() => hold(x.id)} onMouseLeave={() => !stays(x.kind) && arm(x.id)} onFocus={() => hold(x.id)} onBlur={() => !stays(x.kind) && arm(x.id)}>
       <span aria-hidden="true" className="toast-badge"><Icon name={LOOK[x.kind]} className="size-3.5" /></span>
-      <span className="min-w-0 flex-1 break-words">{x.text}{x.link && <> <a className="link" href={x.link.href}>{x.link.label}</a></>}{x.action && <> <button type="button" className="link font-semibold" onClick={() => { x.action!.onClick(); dismiss(x.id) }}>{x.action.label}</button></>}</span>
+      <span className="min-w-0 flex-1 break-words">{x.text}{x.why && <> <Why text={x.text} /></>}{x.link && <> <a className="link" href={x.link.href}>{x.link.label}</a></>}{x.action && <> <button type="button" className="link font-semibold" onClick={() => { x.action!.onClick(); dismiss(x.id) }}>{x.action.label}</button></>}</span>
       <button type="button" className="toast-x" aria-label={`${t({ en: 'Dismiss', ms: 'Tutup', zh: '关闭', ta: 'மூடு' })}: ${x.text}`} onClick={() => dismiss(x.id)}><Icon name="close" className="size-4" /></button>
     </div>
   )

@@ -1,7 +1,7 @@
 // The editor: question types and order on the left, the real page in the middle, settings on the right. Under 1024px: one at a time.
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, api } from '../api'
+import { ApiError, api, download } from '../api'
 import { Async, msg, useFetch } from '../ui'
 import { Icon } from '../icons'
 import { ConfirmDialog } from '../kit'
@@ -12,21 +12,16 @@ import { CHECKS, MOST, NEEDS, TYPES, autosave, change, crossed, hasOptions, move
 import type { Autosave, Check, Design, Draft, Form, History, QType, Question } from './logic'
 import { Canvas } from './Canvas'
 import type { Live } from './Canvas'
-import { Gone, Top, Who, isGone } from './Top'
+import { Adder, Gone, Steps, Top, Who, isGone } from './Top'
 import { Versions } from './Versions'
+import { drop, kept } from './unsaved'
 import type { IconName } from '../icons'
 import { S } from './words'
 
-// The draft, its undo steps and what is not sent yet live here, not in the screen: going to the list and back loses nothing.
+// The draft, its undo steps and what is not sent yet (unsaved.ts)
 interface Entry { meta: Form; h: History<Draft>; save: Autosave<Draft> }
-const kept = new Map<string, Entry>()
-addEventListener('beforeunload', e => { if ([...kept.values()].some(k => k.save.dirty())) e.preventDefault() })
-export const drop = (id: string) => { kept.get(id)?.save.stop(); kept.delete(id) }
-export const forgetUnsaved = () => [...kept.keys()].forEach(drop)
-export const sendUnsaved = () => kept.forEach(k => { if (k.save.dirty()) void k.save.flush() })
-addEventListener('laris:online', sendUnsaved)
 function entryFor(f: Form): Entry {
-  const old = kept.get(f.id)
+  const old = kept.get(f.id) as Entry | undefined
   if (old?.save.dirty()) return old
   const entry: Entry = { meta: f, h: start(f.draft), save: autosave<Draft>(async draft => { entry.meta = await api<Form>('PUT', `/forms/${f.id}`, { draft }) }) }
   kept.set(f.id, entry)
@@ -44,11 +39,11 @@ export function Editor({ id, settings }: { id: string; settings: boolean }) {
   useLang()
   const s = useFetch<Form>(`/forms/${id}`)
   if (s.data) return <Work first={s.data} settings={settings} />
-  return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page">{isGone(s.err) ? <Gone /> : <Async s={s}>{null}</Async>}</main></>
+  return <><Top start={<a className="btn" href="#/forms">{t(S.forms)}</a>} /><main id="main" className="b-page">{isGone(s.err) ? <Gone /> : <Async s={s}>{null}</Async>}</main></>
 }
 
 type Panel = 'part' | 'form' | 'versions'
-const PANELS: [Panel, Text][] = [['part', S.edit], ['form', S.formSettings], ['versions', S.versions]]
+const PANELS: [Panel, Text][] = [['part', S.edit], ['form', S.settings], ['versions', S.versions]]
 
 function Work({ first, settings }: { first: Form; settings: boolean }) {
   const org = useContext(Who)?.org.name ?? 'LARIS'
@@ -98,7 +93,7 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
   const publish = async () => {
     if (busy) return
     const bad = unfinished(entry.h.now)
-    if (bad) { pick(bad.id); return toast.error(t(!bad.label.trim() ? S.needWords : crossed(bad) ? S.crossed : S.needOptions)) }
+    if (bad) { pick(bad.id); return toast.error(t(!bad.label.trim() ? S.needWords : crossed(bad) ? S.crossed : bad.many ? S.oneMany : S.needOptions)) }
     setBusy(true)
     try {
       if (!await entry.save.flush()) throw entry.save.error
@@ -111,21 +106,21 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
       if (at) pick(at)
     } finally { setBusy(false) }
   }
-  if (gone) return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page"><Gone /></main></>
+  if (gone) return <><Top start={<a className="btn" href="#/forms">{t(S.forms)}</a>} /><main id="main" className="b-page"><Gone /></main></>
   const status = state === 'failed' ? t(S.failed).replace('{0}', msg(entry.save.error))
     : [...(meta.published && (meta.changed || state !== 'saved') ? [t(S.changed)] : meta.published ? [t(S.published)] : [t(S.notPublished)]), state === 'saved' ? t(S.savedIn).replace('{0}', org) : t(S[state])].join(' · ')
 
   return (
     <div className="b-editor">
-      <Top start={<><a className="btn gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
+      <Top start={<><a className="btn gap-1" href="#/forms" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
         <div className="b-name">
           <h1 tabIndex={-1} className="truncate text-md font-semibold">{d.title || t(S.untitled)}</h1>
           <p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{status}</p>
         </div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(S.retry)}</button>}
         <div className="b-actions">
-          <button type="button" className="btn" disabled={!entry.h.past.length} onClick={() => put(undo(entry.h))}>{t(S.undo)}</button>
-          <button type="button" className="btn" disabled={!entry.h.future.length} onClick={() => put(redo(entry.h))}>{t(S.redo)}</button>
+          <Steps back={entry.h.past.length ? () => put(undo(entry.h)) : undefined} on={entry.h.future.length ? () => put(redo(entry.h)) : undefined} />
+          {(meta.published || meta.answers > 0) && <a className="btn gap-2" href={`#/form/${first.id}/answers`} aria-label={t(S.answersN).replace('{0}', String(meta.answers))}><Icon name="inbox" className="size-4" /><span className="b-wide">{t(S.answers)}</span><span className="tabular-nums">{meta.answers}</span></a>}
           <button type="button" className="btn" disabled={!meta.published} onClick={() => setSharing(true)}>{t(S.share)}</button>
           <button type="button" className="tool-quote b-publish" aria-disabled={busy || undefined} onClick={() => void publish()}>{t(busy ? S.publishing : S.publish)}</button>
         </div>
@@ -133,10 +128,9 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
       <div className="b-tabs" role="group" aria-label={t(S.settings)}>{PANES.map(([p, name]) => <button key={p} type="button" aria-pressed={tab === p} onClick={() => setTab(p)}>{t(name)}</button>)}</div>
       <main id="main" className="b-cols">
         <section className="card b-pane" data-shown={tab === 'list'} aria-label={t(S.questions)}>
-          <h2 className="b-h">{t(S.add)}</h2>
-          <div className="b-add">{TYPES.map(k => <button key={k} type="button" className="btn" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" /><span>{t(NAME[k])}</span></button>)}</div>
+          <h2 className="b-h">{t(S.questions)}</h2>
+          <Adder label={t(S.add)} open={!d.questions.length}>{TYPES.map(k => <button key={k} type="button" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" />{t(NAME[k])}</button>)}</Adder>
           {d.questions.length >= MOST && <p className="text-sm text-muted">{t(S.full)}</p>}
-          <h2 className="b-h mt-4">{t(S.questions)}</h2>
           <button type="button" className="b-item" aria-current={sel === 'top' || undefined} onClick={() => pick('top')}>{t(S.titleAndIntro)}</button>
           {d.to_enquiry && <button type="button" className="b-item" aria-current={sel === 'contact' || undefined} onClick={() => pick('contact')}>{t(S.contact)}</button>}
           {!d.questions.length && <p className="text-sm text-muted">{t(S.noQuestions)}</p>}
@@ -163,8 +157,8 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
         <Canvas draft={d} sel={sel} onPick={pick} onEdit={editPart} onMove={shift} onLive={setLive} shown={tab === 'view'} />
         <section className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(S.settings)}>
           <div className="seg b-panels" role="group" aria-label={t(S.settings)}>{PANELS.map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
-          {panel === 'versions' ? <Versions id={first.id} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
-            : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
+          {panel === 'versions' ? <Versions<Draft> path={`/forms/${first.id}`} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
+            : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><AsFile f={meta} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
             : q ? <QuestionSettings key={q.id} q={q} edit={editQ} code={<Code d={d} edit={edit} />} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
             : sel === 'contact' && d.to_enquiry ? <ContactSettings d={d} edit={edit} /> : <TopSettings d={d} edit={edit} />}
         </section>
@@ -219,6 +213,17 @@ function FormSettings({ d, edit, designs }: { designs: Design[]; d: Draft; edit:
   </>
 }
 
+/** The saved draft as a file, without any answer. */
+function AsFile({ f }: { f: Form }) {
+  const toast = useToast()
+  return <div className="grid gap-2 border-t border-line pt-4">
+    <h2 className="b-h">{t(S.fileH)}</h2>
+    <p className="text-sm text-muted">{t(S.fileSays)}</p>
+    <div className="flex flex-wrap gap-2">{([['xlsx', 'Excel'], ['json', 'JSON'], ['yaml', 'YAML']] as const).map(([kind, name]) =>
+      <button key={kind} type="button" className="btn" onClick={() => void download(`/forms/${f.id}/file?format=${kind}`, `${f.draft.title || 'form'}.${kind}`).catch(e => toast.error(msg(e)))}>{name}</button>)}</div>
+  </div>
+}
+
 /** How long answers stay and how many a day may come. Not part of the draft: it counts at once, and undo does not touch it. */
 function Rules({ f, saved }: { f: Form; saved: (f: Form) => void }) {
   const toast = useToast()
@@ -250,6 +255,7 @@ function QuestionSettings({ q, edit, code, remove, duplicate }: { q: Question; c
     <Field label={t(S.label)}><textarea id="b-label" className="input py-2" rows={2} maxLength={200} value={q.label} onChange={e => edit({ label: e.target.value.replace(/\n/g, ' ') }, 'label')} /></Field>
     <Field label={t(S.help)}><textarea className="input py-2" rows={2} maxLength={300} value={q.help} onChange={e => edit({ help: e.target.value }, 'help')} /></Field>
     <Tick on={q.required} set={v => edit({ required: v })}>{t(S.required)}</Tick>
+    {q.type === 'product' && <div><Tick on={!!q.many} set={v => edit({ many: v })}>{t(S.many)}</Tick><p className="text-sm text-muted">{t(S.manyNote)}</p></div>}
     {hasOptions(q.type) && <Options label={t(S.options)} note={t(S.optionsNote)} value={q.options ?? []} onChange={options => edit({ options }, 'options')} />}
     {q.type === 'short' && <Field label={t(S.check)}><select className="input" value={q.check ?? ''} onChange={e => edit({ check: e.target.value as Check })}>{CHECKS.map(x => <option key={x} value={x}>{t(CHECK[x])}</option>)}</select></Field>}
     {q.check === 'phone' && code}

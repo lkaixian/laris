@@ -52,13 +52,16 @@ const MISS = {
   shopHow: { en: 'The address may be incomplete or misspelt, or the shop page is switched off. Ask the shop for its link.', ms: 'Alamat mungkin tidak lengkap atau tersilap ejaan, atau halaman kedai telah ditutup. Minta pautan daripada kedai.', zh: '地址可能不完整或拼写有误，或该店页面已关闭。请向店家索取链接。', ta: 'முகவரி முழுமையாக இல்லாமல் அல்லது தவறாக இருக்கலாம், அல்லது கடைப் பக்கம் அணைக்கப்பட்டிருக்கலாம். கடையிடம் இணைப்பைக் கேளுங்கள்.' },
   link: { en: 'This link is not complete', ms: 'Pautan ini tidak lengkap', zh: '此链接不完整', ta: 'இந்த இணைப்பு முழுமையாக இல்லை' },
   linkHow: { en: 'Part of the address is missing. Open the link again from the message you received, or ask the business for a new one.', ms: 'Sebahagian alamat tiada. Buka semula pautan daripada mesej yang anda terima, atau minta yang baharu daripada perniagaan.', zh: '地址缺少一部分。请从您收到的消息中重新打开链接，或向商家索取新链接。', ta: 'முகவரியின் ஒரு பகுதி இல்லை. உங்களுக்கு வந்த செய்தியிலிருந்து இணைப்பை மீண்டும் திறக்கவும், அல்லது வணிகத்திடம் புதியதைக் கேளுங்கள்.' },
+  page: { en: 'This page is not here', ms: 'Halaman ini tiada di sini', zh: '找不到此页面', ta: 'இந்தப் பக்கம் இங்கே இல்லை' },
+  pageHow: { en: 'The address may be misspelt, or the page was taken down.', ms: 'Alamat mungkin tersilap ejaan, atau halaman itu telah dibuang.', zh: '网址可能有误，或该页面已被移除。', ta: 'முகவரியில் பிழை இருக்கலாம், அல்லது பக்கம் அகற்றப்பட்டிருக்கலாம்.' },
+  front: { en: 'Go to the front page of this website', ms: 'Pergi ke halaman utama laman web ini', zh: '前往此网站的首页', ta: 'இந்த இணையதளத்தின் முதல் பக்கத்திற்குச் செல்' },
   home: { en: 'Go to the home page', ms: 'Pergi ke halaman utama', zh: '前往首页', ta: 'முகப்புப் பக்கத்திற்குச் செல்' },
 } satisfies Record<string, Text>
 
 /** A public address without its code, or a shop that does not exist. */
-export function LinkMiss({ shop }: { shop?: boolean }) {
+export function LinkMiss({ shop, front }: { shop?: boolean; front?: string }) {
   useLang()
-  const title = t(shop ? MISS.shop : MISS.link)
+  const title = t(front ? MISS.page : shop ? MISS.shop : MISS.link)
   useEffect(() => { document.title = title }, [title])
-  return <CustomerFrame><div className="cu-box grid justify-items-start gap-3" role="alert"><h1>{title}</h1><p>{t(shop ? MISS.shopHow : MISS.linkHow)}</p><a className="btn" href="/">{t(MISS.home)}</a></div></CustomerFrame>
+  return <CustomerFrame><div className="cu-box grid justify-items-start gap-3" role="alert"><h1>{title}</h1><p>{t(front ? MISS.pageHow : shop ? MISS.shopHow : MISS.linkHow)}</p><a className="btn" href={front ?? '/'}>{t(front ? MISS.front : MISS.home)}</a></div></CustomerFrame>
 }

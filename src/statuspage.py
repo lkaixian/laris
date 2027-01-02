@@ -145,8 +145,8 @@ def safe_tell():
 
 CSS = """.banner{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
 .banner small{font-weight:400;font-size:.85rem}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}.banner.part{background:#8a5a00}
-.card{border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 18px rgb(22 35 29/.06);padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
-.foot{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}.pill.warn{background:#fff1cc;color:#7a5200}.note{display:block;margin-top:.5rem;font-size:.9rem;color:#7a5200}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 18px rgb(22 35 29/.06);padding:.8rem 1rem;margin:.8rem 0}.head,.days{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
+.days{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}.pill.warn{background:#fff1cc;color:#7a5200}.note{display:block;margin-top:.5rem;font-size:.9rem;color:#7a5200}
 .bars{display:flex;gap:1px;height:34px;margin:.6rem 0 .2rem}.bars i,.key i{flex:1;border-radius:2px}
 .key{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.85rem;color:var(--muted)}.key i{display:inline-block;width:.7rem;height:.7rem;margin-right:.35rem}
 .bars .ok,.key .ok{background:#2e9e5b}.part{background:#d99a00}.bars .bad,.key .bad{background:#d64545}.none{background:#8883}"""
@@ -160,12 +160,16 @@ def _what(i) -> str:
     return (ERRORS if i["kind"] == "errors" else DOWN).get(i["service"]) or f"{NAMES.get(i['service'], i['service'])}: problem"
 
 
+def _lasted(mins: int) -> str:
+    return f"{mins} min" if mins < 60 else f"{mins // 60} h {mins % 60} min" if mins < 2880 else f"{mins // 1440} days {mins % 1440 // 60} h"
+
+
 def _incident(i):
     what = _what(i)
     if not i["resolved_at"]:
         return f"<div class='card'><b>{what}</b><br>Since {_when(i['started_at'])}. We are looking into it.</div>"
     mins = max(1, round((i["resolved_at"] - i["started_at"]).total_seconds() / 60))
-    return f"<div class='card'><b>{what}</b><span class='meta'>Resolved</span>{_when(i['started_at'])} to {_when(i['resolved_at'])} ({mins} min)</div>"
+    return f"<div class='card'><b>{what}</b><br><span class='meta'>Resolved. {_when(i['started_at'])} to {_when(i['resolved_at'])} ({_lasted(mins)})</span></div>"
 
 
 def reason(key, up) -> str:
@@ -201,7 +205,7 @@ def render() -> str:
         pct = f"{100 * ok_all / (ok_all + bad_all):.2f}% uptime over {recorded} day{'s' if recorded != 1 else ''}" if recorded else "no history yet"
         cards.append(f"<div class='card'><div class='head'><span><b>{NAMES[key]}</b><span class='meta'>{WHAT[key]}</span></span>"
                      f"<span class='pill{' warn' if up in ('warn', 'errors') else '' if up else ' down'}'>{'&#9888; Attention' if up == 'warn' else '&#9888; Many errors' if up == 'errors' else '&#10003; Working' if up else '&#9888; Problem'}</span></div>{reason(key, up)}"
-                     f"<div class='bars' role='img' aria-label='{NAMES[key]}: {pct}'>{''.join(bars)}</div><div class='foot'><span>90 days ago</span><span>{pct}</span><span>Today</span></div></div>")
+                     f"<div class='bars' role='img' aria-label='{NAMES[key]}: {pct}'>{''.join(bars)}</div><div class='days'><span>90 days ago</span><span>{pct}</span><span>Today</span></div></div>")
     broken = [k for k, up in parts.items() if up is False]
     slow = [ERRORS[k] for k, up in parts.items() if up == "errors"]
     open_now = [_incident(i) for i in incidents if not i["resolved_at"]]

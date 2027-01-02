@@ -178,7 +178,7 @@ function PeriodBar({ per, r, bad, onPick }: { per: { key: PeriodKey; custom: Ran
   return (
     <div className="mb-4 grid gap-2">
       <div role="group" aria-label={t(S.period)} className="rev-periods">
-        {PERIOD_KEYS.map(k => <button key={k} type="button" className="btn btn-sm aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={per.key === k} onClick={() => onPick(k)}>{t(PERIOD_NAME[k])}</button>)}
+        {PERIOD_KEYS.map(k => <button key={k} type="button" className="btn btn-sm" aria-pressed={per.key === k} onClick={() => onPick(k)}>{t(PERIOD_NAME[k])}</button>)}
       </div>
       {per.key === 'custom' && (
         <div className="flex flex-wrap items-end gap-3">

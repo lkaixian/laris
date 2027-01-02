@@ -137,7 +137,8 @@ def test_after_a_move_browsers_go_on_and_apps_are_still_answered(env, monkeypatc
     get = lambda p, h=page, **k: c.get(p, headers=h, follow_redirects=False, **k)  # noqa: E731
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
     assert get("/privacy").status_code == 200  # not listed: nothing moves
-    monkeypatch.setenv("OLD_ADDRESSES", "old.test, www.shop.test")
+    monkeypatch.setenv("OLD_ADDRESSES", "old.test, www.shop.test, builder.shop.test")
+    assert get("/", {**page, "Host": "builder.shop.test"}).headers["location"] == "https://shop.test/builder"
     r = get("/privacy?a=1&b=%20")
     assert (r.status_code, r.headers["location"], r.headers["cache-control"]) == (302, "https://shop.test/privacy?a=1&b=%20", "no-store")
     assert get("/", {**page, "Host": "WWW.shop.test"}).headers["location"] == "https://shop.test/"

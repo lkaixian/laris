@@ -327,7 +327,7 @@ def _link(conn, tenant_id, now) -> dict:
 
 
 # What waits while an account is limited: whatever goes out to people who are not in the business, and its public pages (shut()). Everything else works.
-SENDS = re.compile(r"/api/(documents/[^/]+/(send|whatsapp)|deal-docs/[^/]+/(send|delivery-link)|jobs/[^/]+/deposit-link|receivables/reminders/run|rfq|inbox/[^/]+/reply|followups/[^/]+|chain/[^/]+/shipping-requests)")
+SENDS = re.compile(r"/api/(documents/[^/]+/(send|whatsapp)|deal-docs/[^/]+/(send|delivery-link)|jobs/[^/]+/deposit-link|receivables/reminders/run|rfq|inbox/[^/]+/reply|followups/[^/]+|chain/[^/]+/shipping-requests|website/publish|shop/site/live|forms/[^/]+/publish|forum|forum/[^/]+/posts)")
 LIMITED = "Your LARIS account is limited, so nothing can be sent to customers now. The owner can see why, and appeal, under Licence."
 
 

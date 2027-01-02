@@ -111,7 +111,7 @@ export function FilterSelect({ label, value, onChange, children }: { label: stri
   )
 }
 export function ToggleChip({ pressed, onClick, children, warn }: { pressed: boolean; onClick: () => void; children: ReactNode; warn?: boolean }) {
-  return <button type="button" aria-pressed={pressed} className={`btn gap-1 ${pressed ? 'bg-tint font-bold' : ''} ${warn ? 'border-warn text-warn' : ''}`} onClick={onClick}>{children}</button>
+  return <button type="button" aria-pressed={pressed} className={`btn gap-1 ${warn && !pressed ? 'border-warn text-warn' : ''}`} onClick={onClick}>{children}</button>
 }
 // Tab strip with an underline for the selected tab (and bold text: never colour alone). Counts are optional.
 export function Tabs({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string; count?: number }[]; onChange: (v: string) => void }) {

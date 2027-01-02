@@ -51,13 +51,13 @@ def usage(ctx: Ctx = Depends(read_ctx)):
 
 
 # ---- API keys (owner) ----------------------------------------------------------------------------------------------
-Read = Literal["orders", "papers", "customers"]
+Read = Literal["orders", "papers", "customers", "form_answers"]
 
 
 class KeyIn(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=60)
     mcp_role_id: UUID | None = None  # set: an MCP key for an AI tool, limited to what this staff role may read (src/api/mcp.py)
-    reads: list[Read] = Field([], max_length=3)  # what the business's own program may read besides prices
+    reads: list[Read] = Field([], max_length=4)  # what the business's own program may read besides prices
 
 
 def _sha(k: str) -> str:
@@ -102,7 +102,7 @@ class KeyEdit(BaseModel, extra="forbid"):
     paused: bool | None = None
     days: Literal[0, 30, 90, 365] | None = None  # from today; 0 = no end date
     tools: list[Tool] | None = Field(None, min_length=1, max_length=len(TOOLS))
-    reads: list[Read] | None = Field(None, max_length=3)  # keys of the business's own programs only
+    reads: list[Read] | None = Field(None, max_length=4)  # keys of the business's own programs only
     sources: list[Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]] | None = Field(None, max_length=5)
     note: str | None = Field(None, max_length=500)
 

@@ -1,6 +1,6 @@
-# LARIS Builder: Forms (version 1)
+# LARIS Forms
 
-A workspace of its own at `/builder`, in the same LARIS (same sign-in, database and update). Version 1 makes forms. The website and document builders come later.
+A workspace of its own at `/builder`, in the same LARIS (same sign-in, database and update). It makes forms (this file) and the website (docs/WEBSITES.md).
 
 Three rules, so that Builder can also be opened to people who use nothing else of LARIS:
 
@@ -13,6 +13,7 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 | Address | What |
 |---|---|
 | `/builder` | the editor (`web/builder.html`, its own Vite entry), signed in |
+| `builder.<the site>` | the short address of the builder: put it in `OLD_ADDRESSES` (and in the tunnel) and a browser is sent on to `/builder`. Not a site of its own, or everybody would sign in twice |
 | `/f/<slug>` | the public form: HTML from the server, no script, may be framed by any website |
 | `/f/<slug>/item/<id>` | the picture of a product the form offers; only while the form is open and the product is in the online shop |
 | `POST /api/public/form/<slug>` | where the form is sent; answers with the same HTML page (thank you, or the form again with what is wrong) |
@@ -40,10 +41,26 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 - What an answer must look like: `check` for a short answer; `must` (up to 20, 50 characters each) for short and long ones: one of these words must be in it, capitals make no difference; with `check: "email"` the address must end with one of them (".com", "@company.com"). `min` and `max` for a number. The server decides; the page says the rule under the question before anything is typed.
 - Phone numbers (the contact part and `check: "phone"`): the page shows a fixed "+" and the form's country code (`code`), which the visitor may delete and type another. Kept as `+60123456789` whatever way it was typed ("012-345 6789", "0065 ..."); only the code left in the box counts as empty (`_phone`). A customer who is known under "012-345 6789" is still the same customer.
 - `product`: a choice of what is in the online shop (`SHOP_ITEMS`, names and sizes, never a price). Up to 24 products with at least one picture show as cards with their photo, more as a list. Nothing in the shop: a free text box, so that the form still works.
+  With `many: true` every size of every product is a row with a box for how many (field `q_<id>:<product id>:<size>`; at most 400 rows, one such question in a form). The answer keeps `value` as text
+  and `picks: [{item, name, size, qty}]`. `POST /api/inbox/{id}/draft` makes the quote from the picks with the shop's own price rules (`availability.catalog_quote`): no model is asked, every line waits for
+  a person, and a size without a price, or a product that is gone, has an empty price.
 - `design`: "" (standard), the id of an online shop design (`src/shop_design.py`; `accent` may be changed on top), or `shop`: the colours, letters and corners the online shop has at that moment. A form carries the list as `designs`.
 - `size`: width, height and a unit (mm, cm, m, in, ft). `photo`: 1 to 3 pictures, at most 3 in one answer.
 - `to_enquiry`: the form starts with name, phone and email (the name is always needed; of the rest what `need` says), and every answer also becomes a customer and an enquiry. Off: a plain form that asks for no contact.
 - A question may not ask for a password, PIN, one-time code or card number (checked in the four languages when saving and publishing, in the title and texts too: `asks_secret`). Every form has a link to report it and a privacy notice in Malay and English.
+
+## A form as a file
+
+`src/form_file.py`, for the owner: `GET /api/forms/{id}/file?format=json|yaml|xlsx` gives the draft without any answer; `POST /api/forms/import` (multipart `file`) makes new drafts from a file with one form or a list of up to 20, all of them
+or none (422 `bad_form_file` says which form and which question). `GET /api/public/form-sample?format=` is a sample without a sign-in. The names are those of `Draft` and `Question`; `id` may be left out. In Excel a question is a row,
+a sheet `Form` with `setting` and `value` holds the form's own texts, and a column `form` sorts the rows into several forms. In YAML every value is read as the word that was typed, so a choice called No stays No.
+Refused: over 1 MB (413), JSON or YAML over 400 KB, a zip that unpacks to too much, references in YAML, nesting deeper than a form, unknown names, and questions that ask for a secret. A cell is written as words, never as a formula.
+
+## AI tools and other programs
+
+- MCP (`src/api/mcp.py`, used by the LARIS plugin too): `list_forms`, `get_form`, `save_form` need the tick `forms`; `list_form_answers` needs `form_answers`. Both are off until the owner ticks them. `save_form` only writes a draft, keeps what was there as a
+  save point, and customers see nothing before the owner publishes. Answers come without name and contact, masked like everything an AI tool gets, and pictures are only counted.
+- `GET /api/v1/form-answers` (`src/api/read_api.py`) with a key whose `reads` has `form_answers`: every answer with its name and contact, for the business's own programs. `GET /api/forms/{id}/export?format=json` is the same for a person.
 
 ## API
 

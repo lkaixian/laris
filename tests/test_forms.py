@@ -1,5 +1,6 @@
 """Builder forms (docs/FORMS.md): what customers see, what an answer may be, whose it is, and that nothing of it outlives its owner."""
 import io
+import json
 import re
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ from openpyxl import load_workbook
 from PIL import Image
 
 from src import auth, db, license as lic, scheduler, shop_design
+from src import pipeline
 from src.api import deps, forms
 from support.fixtures import env, pg_url  # noqa: F401
 from test_rfq import other_tenant
@@ -363,3 +365,72 @@ def test_save_points_make_room_but_never_lose_a_named_one(env, monkeypatch):
     r = step(5, "c")
     assert r.status_code == 422 and r.json()["error"]["code"] == "too_many" and held() == [4, 3, 2]
     assert step(6).status_code == 200 and held()[0] == 5, "publishing is never refused for want of room"
+
+
+def shop_item(e, name, sizes=(), price=None, tiers=(), shown=True, stock=None):
+    tid = e.sql("select id from tenants limit 1")[0]["id"] if not hasattr(e, "seed_t") else e.seed_t
+    lid = e.sql("insert into listings(tenant_id, image, image_mime) values (%s, %s, 'image/png') returning id", (tid, b"x"))[0]["id"]
+    return e.sql("""insert into listing_items(listing_id,tenant_id,position,description,price,labels,sku,bbox,crop,crop_mime,status,in_shop,sizes,price_tiers,stock_qty)
+        values (%s,%s,1,%s,%s,'[]','S','[0,0,1,1]',%s,'image/png','confirmed',%s,%s,%s,%s) returning id""",
+                 (lid, tid, name, price, b"PICTURE", shown, json.dumps(list(sizes)), json.dumps(list(tiers)), stock))[0]["id"]
+
+
+def test_answers_leave_as_json_with_the_amounts(env):
+    e = env
+    mug = shop_item(e, "Mug", price=12)
+    f = make(e, questions=[q("prod", "product", "What?", many=True)])
+    assert send(e, f, {"name": "Aina", "phone": "012-345 6789", f"q_prod:{mug}:": "6"}).status_code == 200
+    r = e.c.get(f"/api/forms/{f['id']}/export?format=json", headers=e.S)
+    a = r.json()["answers"][0]
+    assert r.headers["content-type"] == "application/json" and a["name"] == "Aina" and a["answers"][-1]["picks"] == [{"item": str(mug), "name": "Mug", "size": None, "qty": "6"}]
+
+
+def test_how_many_of_each_product_becomes_a_quote_without_a_model(env, monkeypatch):
+    e = env
+    shirt = shop_item(e, "T-shirt", ["S", "L"], tiers=[{"size": "S", "min_qty": 1, "price": 20}, {"size": "S", "min_qty": 50, "price": 15}])
+    mug, flag = shop_item(e, "Mug <red>", price=12, stock=5), shop_item(e, "Flag", price=9)
+    f = make(e, questions=[q("prod", "product", "What do you need?", many=True, required=True), q("note", "long", "Notes")])
+    page = e.c.get(f"/f/{f['slug']}").text
+    assert all(f'name="q_prod:{k}"' in page for k in (f"{shirt}:S", f"{shirt}:L", f"{mug}:")) and "T-shirt (L)" in page and "Mug &lt;red&gt;" in page and "12" not in re.findall(r"Mug[^/]*", page)[0]
+    who = {"name": "Aina", "phone": "012-345 6789"}
+    for bad, why in (({}, "Fill this in"), ({f"q_prod:{mug}:": "0"}, "Fill this in"), ({f"q_prod:{mug}:": "-2"}, "0 or more"), ({f"q_prod:{mug}:": "many"}, "0 or more"),
+                     ({f"q_prod:{mug}:": "9999999"}, "0 or more"), ({f"q_prod:{mug}:XXL": "2"}, "no longer offered"), ({"q_prod:x": "2"}, "no longer offered")):
+        r = send(e, f, {**who, **bad})
+        assert r.status_code == 422 and why in r.text, bad
+    assert count(e, "form_answers") == 0
+    assert send(e, f, {**who, f"q_prod:{shirt}:S": "50", f"q_prod:{shirt}:L": "2", f"q_prod:{mug}:": "6", f"q_prod:{flag}:": "1.50", "q_note": "by Friday"}).status_code == 200
+    a = e.c.get(f"/api/forms/{f['id']}/answers", headers=e.O).json()["answers"][0]
+    got = next(i for i in a["items"] if i["id"] == "prod")
+    assert got["value"].split("\n") == ["50 x T-shirt (S)", "2 x T-shirt (L)", "6 x Mug <red>", "1.5 x Flag"]
+    e.sql("update listing_items set status='discarded' where id=%s returning id", (flag,))  # taken away between the answer and the quote
+    monkeypatch.setattr(pipeline, "handle_enquiry", None)  # a model would be asked through this
+    r = e.c.post(f"/api/inbox/{a['enquiry_id']}/draft", headers=e.S)
+    assert r.status_code == 201, r.text
+    lines = e.sql("select description, qty, unit_price, needs_review, review_reason from document_lines where document_id=%s order by line_no", (r.json()["doc_id"],))
+    assert [(x["description"], float(x["qty"]), x["unit_price"] and float(x["unit_price"])) for x in lines] == [
+        ("T-shirt (S)", 50, 15), ("T-shirt (L)", 2, None), ("Mug <red>", 6, 12), ("Flag", 1.5, None)]
+    assert all(x["needs_review"] for x in lines) and "Notes: by Friday" in lines[0]["review_reason"] and "stock count 5 is below the 6" in lines[2]["review_reason"] and "no longer" in lines[3]["review_reason"]
+    assert e.c.post(f"/api/inbox/{a['enquiry_id']}/draft", headers=e.S).json()["error"]["code"] == "already_quoted"
+    # one such question in a form; the switch means nothing on another kind; an empty shop still takes words
+    two = make(e, publish=False, questions=[q("aaaa", "product", many=True), q("bbbb", "product", many=True), q("cccc", "short", many=True)])
+    assert two["draft"]["questions"][2]["many"] is False
+    assert "Only one question" in e.c.post(f"/api/forms/{two['id']}/publish", headers=e.O).json()["error"]["message"]
+    e.sql("update listing_items set in_shop=false returning id")
+    assert 'name="q_prod"' in e.c.get(f"/f/{f['slug']}").text and send(e, f, {**who, "q_prod": "two flags"}).status_code == 200
+
+
+def test_the_enquiry_and_its_quote_show_the_answer_and_its_pictures(env, monkeypatch):
+    e = env
+    f = make(e, title="Banner", questions=[q("note", "short", "What for?"), q("pics", "photo", "Your idea")])
+    assert send(e, f, {"name": "Aina", "phone": "012-345 6789", "q_note": "opening"}, {"q_pics": ("a.jpg", jpeg(), "image/jpeg")}).status_code == 200
+    plain = e.sql("insert into enquiries(tenant_id, party_id, channel) select tenant_id, party_id, 'web' from enquiries limit 1 returning id")[0]["id"]
+    rows = {x["id"]: x for x in e.c.get("/api/inbox", headers=e.S).json()["enquiries"]}
+    a = e.sql("select enquiry_id, id from form_answers")[0]
+    row = rows[str(a["enquiry_id"])]
+    assert row["form"] == "Banner" and row["form_items"] == [{"label": "What for?", "value": "opening"}] and row["form_photos"][0]["label"] == "Your idea"
+    assert e.c.get(f"/api/forms/files/{row['form_photos'][0]['id']}", headers=e.S).status_code == 200 and "form" not in rows[str(plain)]
+    doc = e.sql("""insert into documents(tenant_id, direction, kind, party_id, doc_no, status, currency, enquiry_id)
+                   select tenant_id, 'out', 'quotation', party_id, 'QT-T-1', 'draft', 'MYR', id from enquiries where id=%s returning id""", (a["enquiry_id"],))[0]["id"]
+    assert e.c.get(f"/api/documents/{doc}", headers=e.S).json()["form_items"] == row["form_items"]
+    nobody = member(e, role(e, "Delivery", ["issue_delivery"]))
+    assert "form" not in e.c.get(f"/api/documents/{doc}", headers=nobody).json()

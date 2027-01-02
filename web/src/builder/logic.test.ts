@@ -76,6 +76,8 @@ test('autosave sends one at a time, ends on the latest, and keeps what failed', 
 })
 
 test('a smallest number above the largest is not ready to publish', () => {
+  const m = { id: 'bbbb', type: 'product' as const, label: 'What', help: '', required: false, many: true }
+  assert.equal(unfinished({ questions: [m, { ...m, id: 'cccc' }] } as Draft)?.id, 'cccc', 'one question about amounts at most')
   const q = { id: 'aaaa', type: 'number' as const, label: 'How many', help: '', required: false }
   assert.equal(crossed({ ...q, min: 5, max: 1 }), true)
   assert.equal(crossed({ ...q, min: 0, max: 0 }), false)

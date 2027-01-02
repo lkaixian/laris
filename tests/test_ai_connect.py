@@ -1,11 +1,14 @@
 """An AI tool connected in the browser: sign in, Allow, tokens; several businesses, each allowed by its own owner; limits that hold."""
 import base64
 import hashlib
+import io
 import json
+import zipfile
 from urllib.parse import parse_qs, urlsplit
 
 from support.fixtures import env, pg_url  # noqa: F401
 from src import auth
+from src.api import ai_site
 
 PW = "correct horse battery"
 VERIFIER = "v" * 50
@@ -171,7 +174,7 @@ def test_one_connection_two_businesses_each_kept_apart(env):
     tok = t["access_token"]
     tools = {x["name"]: x for x in rpc(e, tok, "tools/list").json()["result"]["tools"]}
     off = {n for n, x in tools.items() if x["description"].startswith("NOT SWITCHED ON")}
-    assert off == {"get_document_template", "save_document_template"} and set(tools) - off == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
+    assert off == {"get_document_template", "save_document_template", "list_forms", "get_form", "save_form", "list_form_answers", *ai_site.TICK} and set(tools) - off == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
     assert {b["business"] for b in tool(e, tok, "list_businesses")[0]} == {first, "Second Sdn Bhd"}
     out, bad = tool(e, tok, "search", query="filament OR secondonly OR supplier OR customer")
     assert bad and "Say which business" in out["error"]
@@ -305,8 +308,101 @@ def test_a_suggested_template_waits_for_the_owner(env):
     assert any(a["actor"] == "AI tool: Claude Code" for a in e.sql("select actor from audit_log where event like 'template for invoice suggested%%'"))
 
 
+# ---- forms: each of the two ticks for itself, and customers see nothing before the owner publishes
+def test_a_tool_writes_a_form_as_a_draft_and_reads_answers_without_who_it_was(env):
+    from test_forms import send
+    e, H = env, sign_in(env, env.owner, "boss")
+    none = connected(e, H)[1]["access_token"]
+    for name in ("list_forms", "get_form", "save_form", "list_form_answers"):
+        got, bad = tool(e, none, name, form={"title": "x"})
+        assert bad and got["code"] == "not_switched_on"
+    writes, answers = (connected(e, H, tools=[x])[1]["access_token"] for x in ("forms", "form_answers"))
+    assert tool(e, writes, "list_form_answers")[0]["code"] == tool(e, answers, "save_form", form={"title": "x"})[0]["code"] == "not_switched_on"
+    for form, why in (({"questions": [{"type": "shortt"}]}, "questions.0.type"), (None, "form:"), ({"extra": 1}, "extra"), ({"questions": [{"type": "short", "label": "Your password"}]}, "password")):
+        got, bad = tool(e, writes, "save_form", form=form)
+        assert bad and why in got["error"], got
+    assert not e.sql("select 1 from forms")
+    got, bad = tool(e, writes, "save_form", form={"title": "Order", "questions": [{"type": "short", "label": "What for?"}, {"type": "photo", "label": "Idea"}]})
+    assert not bad and got["saved"] == "as a draft"
+    fid = got["form_id"]
+    f = tool(e, writes, "list_forms")[0][0]
+    assert f["form_id"] == fid and f["customers_can_open_it"] is False and e.c.get(f["path"]).status_code == 404
+    form = tool(e, writes, "get_form", form_id=fid)[0]["form"]
+    live = e.c.post(f"/api/forms/{fid}/publish", headers=H).json()
+    form["questions"][0]["label"] = "What is it for?"
+    assert not tool(e, writes, "save_form", form=form, form_id=fid)[1]
+    assert "What for?" in e.c.get(f"/f/{live['slug']}").text and e.c.get(f"/api/forms/{fid}", headers=H).json()["changed"] is True
+    assert e.c.get(f"/api/forms/{fid}/versions", headers=H).json()["versions"], "what it was before can be taken back"
+    assert send(e, live, {"name": "Aina Binti", "phone": "012-345 6789", "email": "a@b.co", "q_" + form["questions"][0]["id"]: "for Aina Binti, call 012-345 6789"}).status_code == 200
+    got, bad = tool(e, answers, "list_form_answers", form_id=fid)
+    said = str(got)
+    assert not bad and got[0]["form"] == "Order" and "for [NAME_1]" in said and not any(x in said for x in ("Aina", "6789", "a@b.co"))
+    assert tool(e, answers, "list_form_answers", form_id="nope")[1] and tool(e, answers, "list_form_answers", limit=51)[1] and tool(e, writes, "get_form", form_id=str(e.tenant_id) if hasattr(e, "tenant_id") else "00000000-0000-0000-0000-000000000000")[1]
+    assert any(a["actor"] == "AI tool: Claude Code" for a in e.sql("select actor from audit_log where entity='forms'"))
+
+
 def test_the_words_of_the_message_are_the_words_on_the_page():
     from pathlib import Path
     from src.api import ai_connect, mcp
     page = (Path(__file__).parents[1] / "web/src/aiLimits.tsx").read_text(encoding="utf-8")
     assert set(mcp.LABEL) == set(ai_connect.TOOLS) and all(f"['{k}', x('{v}'" in page for k, v in mcp.LABEL.items())
+
+
+# ---- the website: writing it and putting it in front of customers are two ticks
+def test_a_tool_writes_uploads_publishes_and_shares_the_website(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    none = connected(e, H)[1]["access_token"]
+    for name in ai_site.TICK:
+        assert tool(e, none, name)[0]["code"] == "not_switched_on", name
+    writes, both = (connected(e, H, tools=x)[1]["access_token"] for x in (["website"], ["website", "website_publish"]))
+    for name in ai_site.SEES:
+        assert tool(e, writes, name, which="made_in_laris", what="website", on=True)[0]["code"] == "not_switched_on"
+
+    # the one made in LARIS
+    site = tool(e, writes, "get_website")[0]["website"]
+    for bad, why in (({"blocks": [{"type": "html", "text": "x"}]}, "blocks.0"), ({"tagline": 3}, "tagline"), (None, "website:"), ({"scripts": "x"}, "scripts")):
+        got, no = tool(e, writes, "save_website", website=bad)
+        assert no and why in got["error"], got
+    got = tool(e, writes, "save_website", website={**site, "tagline": "Signs that last", "blocks": [{"type": "text", "text": ""}]})[0]
+    assert got["missing_before_publishing"] == [{"page": "front page", "section": 0, "what": "write the text"}]
+    got, no = tool(e, both, "publish_website", which="made_in_laris")
+    assert no and got["code"] == "unfinished" and got["missing"]
+    tool(e, writes, "save_website", website={**site, "tagline": "Signs that last", "blocks": [{"type": "text", "text": "Hello"}]})
+    got, no = tool(e, both, "publish_website", which="made_in_laris")
+    assert not no and got["customers_can_open_it"] is False and "switched off" in got["tell_the_user"]
+    at = urlsplit(tool(e, both, "share_website", what="website", on=True)[0]["address"]).path
+    see = lambda p="": e.c.get(at + p, follow_redirects=False)  # noqa: E731
+    assert "Signs that last" in see().text
+    secret = urlsplit(tool(e, both, "share_website", what="draft", on=True)[0]["address"]).path
+    assert e.c.get(secret).status_code == 200 and tool(e, both, "share_website", what="draft", on=False)[0] == {"shared": False, "address": None}
+    assert e.c.get(secret, follow_redirects=False).status_code == 307
+
+    # one of its own files: waits, and once customers see it only who may publish changes it
+    page = lambda s: [{"path": "index.html", "text": f"<h1>{s} {{{{shop.name}}}}</h1>"}]  # noqa: E731
+    for files, why in (([{"path": "index.html", "text": "<input type=password>"}], "password"), ([{"path": "a.html", "text": "x"}], "index.html"), ("x", "files")):
+        got, no = tool(e, writes, "upload_website_files", files=files)
+        assert no and why in got["error"], got
+    got, no = tool(e, writes, "upload_website_files", files=[*page("One"), {"path": "css/a.css", "text": "h1{}"}, {"path": "../out.html", "text": "x"}])
+    assert not no and "Signs that last" in see().text and "<h1>One " in e.c.get(urlsplit(got["look_at_it"]).path).text
+    assert {f["path"] for f in tool(e, writes, "get_website_files")[0]["files"]} == {"index.html", "css/a.css"} and "One" in tool(e, writes, "get_website_files", path="index.html")[0]["text"]
+    assert not tool(e, both, "publish_website", which="own_files")[1] and "<h1>One " in see().text
+    assert tool(e, writes, "upload_website_files", files=page("Two"))[0]["code"] == tool(e, writes, "website_upload_link", what="website_zip")[0]["code"] == "not_switched_on"
+    assert not tool(e, both, "upload_website_files", files=page("Two"), remove=["css/a.css"])[1] and "<h1>Two " in see().text and see("css/a.css").status_code == 404
+    link = lambda what, tok=both: urlsplit(tool(e, tok, "website_upload_link", what=what)[0]["address"]).path  # noqa: E731
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("dist/index.html", "<h1>Three</h1>")
+    once = link("website_zip")
+    assert e.c.put(once, content=b"not a zip").status_code == 422 and e.c.put(once, content=z.getvalue()).status_code == 201, "a refused file leaves the address as it was"
+    assert "Three" in see().text and e.c.put(once, content=z.getvalue()).status_code == 404
+    from test_shop import photo
+    pic = e.c.put(link("picture", writes), content=photo((60, 60))).json()["picture_id"]
+    assert e.sql("select 1 from shop_pictures where id=%s", (pic,))
+    late, ended = link("picture"), link("picture", writes)
+    e.sql("update website_uploads set expires_at = now() where token_hash=%s", (auth.token_hash(late.rsplit("/", 1)[1]),))
+    e.sql("update api_keys set tools='{search}' where tools='{website}'")
+    assert e.c.put(late, content=photo((60, 60))).status_code == e.c.put(ended, content=photo((60, 60))).status_code == 404
+    assert not tool(e, both, "publish_website", which="made_in_laris")[1] and "Signs that last" in see().text, "and back to the one made in LARIS"
+    assert tool(e, both, "share_website", what="website", on=False)[0]["shared"] is False and see().status_code == 307
+    said = {a["event"] for a in e.sql("select event from audit_log where actor='AI tool: Claude Code'")}
+    assert {"website published", "website draft written by an AI tool", "public storefront switched on", "own shop website shown to customers"} <= said

@@ -1,4 +1,5 @@
 import { codeIn, keepCode, keptCode } from './installerCode'
+import { takeAfter } from './after'
 import { HelloBanner } from './HelloBanner'
 import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -46,6 +47,10 @@ const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.defa
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
 const Product = lazyNamed(() => import('./Product'), 'Product')
+const Community = lazyNamed(() => import('./Community'), 'Community')
+const Security = lazyNamed(() => import('./Community'), 'Security')
+const Problems = lazyNamed(() => import('./Problems'), 'Problems')
+const Forum = lazyNamed(() => import('./Forum'), 'Forum')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
@@ -117,7 +122,7 @@ const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRule
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
 const ReviewRequestCard = lazyNamed(() => import('./ReviewCard'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
-const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
+const OnlineShop = lazyNamed(() => import('./OnlineShop'), 'OnlineShop')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
@@ -228,6 +233,8 @@ const S = {
   alertsHint: { en: 'You will see a quote here if a supplier raises a price after you quoted.', ms: 'Anda akan nampak sebut harga di sini jika pembekal menaikkan harga selepas anda memberi sebut harga.', zh: '如果供应商在您报价后涨价，该报价会显示在这里。', ta: 'நீங்கள் மேற்கோள் தந்த பிறகு சப்ளையர் விலையை உயர்த்தினால், அந்த மேற்கோள் இங்கே தெரியும்.' },
   notFound: { en: 'Page not found', ms: 'Halaman tidak ditemui', zh: '找不到页面', ta: 'பக்கம் கிடைக்கவில்லை' },
   notExist: { en: 'That page does not exist.', ms: 'Halaman itu tidak wujud.', zh: '该页面不存在。', ta: 'அந்தப் பக்கம் இல்லை.' },
+  notExistHint: { en: 'The address may be old or mistyped. Use the menu, or the search at the top, to find the page you want.', ms: 'Alamat itu mungkin lama atau tersalah taip. Gunakan menu, atau carian di atas, untuk mencari halaman yang anda mahu.', zh: '网址可能已过时或输入有误。请用菜单或顶部的搜索查找您要的页面。', ta: 'முகவரி பழையதாகவோ தவறாகத் தட்டச்சு செய்யப்பட்டதாகவோ இருக்கலாம். மெனு அல்லது மேலே உள்ள தேடலைப் பயன்படுத்தி பக்கத்தைக் கண்டறியவும்.' },
+  goHome: { en: 'Go to Home', ms: 'Pergi ke Laman utama', zh: '返回首页', ta: 'முகப்புக்குச் செல்' },
   openTracker: { en: 'Open quotes and documents', ms: 'Buka sebut harga dan dokumen', zh: '打开报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும் திற' },
   page: { en: 'Page', ms: 'Halaman', zh: '页面', ta: 'பக்கம்' },
   denied: { en: 'You do not have access to this page. Ask the owner to change your role if you need it.', ms: 'Anda tiada akses ke halaman ini. Minta pemilik menukar peranan anda jika anda memerlukannya.', zh: '您没有权限访问此页面。如有需要，请让老板更改您的角色。', ta: 'இந்தப் பக்கத்திற்கு உங்களுக்கு அணுகல் இல்லை. தேவைப்பட்டால் உங்கள் பங்கை மாற்றுமாறு உரிமையாளரிடம் கேளுங்கள்.' },
@@ -555,7 +562,9 @@ function AlertsView() {
 interface PageCtx { me: Me; owner: boolean; arg?: string; dark: boolean; setDark: (d: boolean) => void }
 // Mock-only test switch: /?crash=1#/contacts throws while rendering, to see the page fallback. MOCK is a build constant, so real builds drop it.
 function MockCrash(): never { throw new Error('Mock crash (?crash=1)') }
-const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /><EmptyState title={t(S.notExist)} action={{ label: t(S.openTracker), href: '#/tracker' }} /></> }
+const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /><EmptyState title={t(S.notExist)} hint={t(S.notExistHint)} action={{ label: t(S.goHome), href: '#/home' }} more={{ label: t(S.openTracker), href: '#/tracker' }} /></> }
+// Names people type or guess, and the page they mean.
+const ALIAS: Record<string, string> = { enquiries: 'inbox', quotes: 'tracker', documents: 'tracker', license: 'licence', shop: 'online-shop', insights: 'performance', health: 'status', ai: 'ai-settings', api: 'api-access', orders: 'jobs', bookings: 'capacity', dashboard: 'home', helpdesk: 'tickets' }
 const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
@@ -597,7 +606,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   government: { render: () => <GovernmentView /> },
   opportunities: { render: () => <OpportunitiesView /> },
   shipping: { render: () => <ShippingView /> },
-  'online-shop': { render: () => <ShopStudio /> },
+  'online-shop': { render: () => <OnlineShop /> },
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
@@ -782,11 +791,16 @@ function AppShell() {
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
   if (pub) return <PublicPage hash={hash} />
   // Public pages need no sign-in check, so they open at once.
-  if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
+  const ours = /^[a-z]{2,9}$/.test(arg?.split('?')[0] ?? 'web')  // #/product/builder is a page about LARIS; #/product/<uuid> is a supplier's product, inside the app
+  if (HOUSE && SALES.includes(route) && (route !== 'product' || ours)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
-  if (route === 'product') return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public: the other five products
+  if (route === 'product' && ours) return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
+  if (route === 'community') return <Community dark={dark} setDark={setDark} />  // public
+  if (route === 'problems') return <Problems arg={arg} dark={dark} setDark={setDark} />  // public
+  if (route === 'forum') return <Forum arg={arg} dark={dark} setDark={setDark} />  // public to read
+  if (route === 'security') return <Security dark={dark} setDark={setDark} />  // public
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.
@@ -798,7 +812,7 @@ function AppShell() {
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} onDone={() => { location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
-    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }
+    const onDone = () => { const held = keptCode(), to = held ? `#/installer?code=${held}` : takeAfter() ?? '#/home'; if (to.startsWith('/')) { location.replace(to); return } if (route === 'login' || route === 'register') location.hash = to; setGate('ready'); setTries(t => t + 1) }
     if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
@@ -820,6 +834,7 @@ function AppShell() {
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   if (me && ['login', 'register', 'forgot'].includes(route)) { location.replace('#/home'); return null }  // a saved sign-in link, opened while signed in
+  if (me && ALIAS[route]) { location.replace(`#/${ALIAS[route]}`); return null }
   const entry = PAGES[route]
   if (down && !me) return <ServerDown onRetry={() => setTries(t => t + 1)} />  // nothing to show yet and no answer: the whole page says so
   return (

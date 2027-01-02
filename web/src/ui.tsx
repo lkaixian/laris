@@ -25,6 +25,8 @@ const S = {
   ages: { en: 'Age colours', ms: 'Warna umur', zh: '时长颜色', ta: 'வயது நிறங்கள்' },
   offline: { en: 'You are offline. Changes cannot be saved until you reconnect.', ms: 'Anda di luar talian. Perubahan tidak dapat disimpan sehingga anda bersambung semula.', zh: '您已离线。重新连接后才能保存更改。', ta: 'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். மீண்டும் இணைக்கும் வரை மாற்றங்களைச் சேமிக்க முடியாது.' },
   down: { en: 'Cannot reach LARIS. Check your internet connection. If other websites work, the server may be restarting: try again in a minute. Your data is safe.', ms: 'Tidak dapat sambung ke LARIS. Semak sambungan internet anda. Jika laman lain berfungsi, pelayan mungkin sedang dimulakan semula: cuba lagi sebentar lagi. Data anda selamat.', zh: '无法连接到 LARIS。请检查网络连接。如果其他网站可以打开，可能是服务器正在重启：请一分钟后再试。您的数据是安全的。', ta: 'LARIS ஐ அடைய முடியவில்லை. உங்கள் இணைய இணைப்பைச் சரிபார்க்கவும். மற்ற இணையதளங்கள் வேலை செய்தால், சேவையகம் மறுதொடக்கம் ஆகிக்கொண்டிருக்கலாம்: ஒரு நிமிடம் கழித்து மீண்டும் முயலவும். உங்கள் தரவு பாதுகாப்பாக உள்ளது.' },
+  newer: { en: 'LARIS was updated. Load the new version when you have saved your work.', ms: 'LARIS telah dikemas kini. Muatkan versi baharu selepas menyimpan kerja anda.', zh: 'LARIS 已更新。保存好手头的工作后，请加载新版本。', ta: 'LARIS புதுப்பிக்கப்பட்டது. உங்கள் வேலையைச் சேமித்த பின் புதிய பதிப்பை ஏற்றவும்.' },
+  load: { en: 'Load it now', ms: 'Muatkan sekarang', zh: '立即加载', ta: 'இப்போது ஏற்று' },
   retryDown: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயல்' },
   back: { en: 'Back online', ms: 'Kembali dalam talian', zh: '已重新联网', ta: 'மீண்டும் ஆன்லைனில்' },
 } satisfies Record<string, Text>
@@ -89,11 +91,14 @@ export function useAction() {
   return { busy, err, run }
 }
 
+/** From an error to its page in Problems and fixes. The words stay in the address on this device: what follows the # is never sent. */
+export const Why = ({ text }: { text: string }) => <a className="underline underline-offset-4" target="_blank" rel="noreferrer" href={`#/problems?q=${encodeURIComponent(text.slice(0, 300))}`}>{t({ en: 'What can I do?', ms: 'Apa yang boleh dibuat?', zh: '怎么处理？', ta: 'என்ன செய்யலாம்?' })}</a>
+
 export function ActionError({ err, onRetry, label }: { err?: { text: string; retry: boolean }; onRetry: () => void; label: string }) {
   if (!err) return null
   return (
     <div role="alert" className="card mt-3 border-warn bg-warn-bg text-warn">
-      <p>{err.text}</p>
+      <p>{err.text} <Why text={err.text} /></p>
       {err.retry && <button type="button" className="btn mt-3" onClick={onRetry}>{label}</button>}
     </div>
   )
@@ -108,7 +113,7 @@ export function Async({ s, empty, emptyText, emptyHint, emptyAction, rows, shape
   useLang()
   if (s.error) return (
     <div role="alert" className="card border-warn bg-warn-bg text-warn">
-      <p className="flex items-start gap-2"><Icon name="warn" className="mt-0.5 size-4 shrink-0" />{s.error}</p>
+      <p className="flex items-start gap-2"><Icon name="warn" className="mt-0.5 size-4 shrink-0" /><span>{s.error} <Why text={s.error} /></span></p>
       {s.err instanceof ApiError && s.err.requestId && <p className="mt-1 text-xs">{t(S.ref)} {s.err.requestId} · <a className="underline" href={`#/report?ref=${encodeURIComponent(s.err.requestId)}`}>{t({ en: 'Report this', ms: 'Laporkan', zh: '报告此问题', ta: 'இதைத் தெரிவி' })}</a></p>}
       <button className="btn mt-3" onClick={s.reload}>{t(S.again)}</button>
     </div>
@@ -336,19 +341,21 @@ export const OverdueChip = ({ reason }: { reason?: string | null }) => <span cla
 // Slim status line in the shell's banner slot. Offline: say changes cannot be saved. Back online: say so for 3 s and tell loaders that failed to try again ('laris:online').
 export function OfflineBanner() {
   useLang()
-  const [state, setState] = useState<'on' | 'off' | 'down' | 'back'>(navigator.onLine ? 'on' : 'off')
+  const [state, setState] = useState<'on' | 'off' | 'down' | 'back'>(navigator.onLine ? 'on' : 'off'), [newer, setNewer] = useState(false)
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined
     const off = () => { clearTimeout(t); setState('off') }
     const on = () => { setState('back'); window.dispatchEvent(new Event('laris:online')); clearTimeout(t); t = setTimeout(() => setState('on'), 3000) }
     // the browser is online but LARIS is not answering (api.ts 'laris:reach'); the browser being offline is the clearer message and wins
     const reach = (e: Event) => { if (!navigator.onLine) return; clearTimeout(t); if ((e as CustomEvent<boolean>).detail) on(); else setState('down') }
-    addEventListener('offline', off); addEventListener('online', on); addEventListener('laris:reach', reach)
-    return () => { clearTimeout(t); removeEventListener('offline', off); removeEventListener('online', on); removeEventListener('laris:reach', reach) }
+    const fresh = () => setNewer(true)
+    addEventListener('laris:updated', fresh); addEventListener('offline', off); addEventListener('online', on); addEventListener('laris:reach', reach)
+    return () => { clearTimeout(t); removeEventListener('laris:updated', fresh); removeEventListener('offline', off); removeEventListener('online', on); removeEventListener('laris:reach', reach) }
   }, [])
   return (
-    <div role="status" className={state === 'on' ? undefined : `flex min-h-7 flex-wrap items-center justify-center gap-3 px-4 py-1 text-xs ${state === 'back' ? 'bg-surface-2 text-ink' : 'bg-warn-bg text-warn'}`}>
-      {state === 'off' ? t(S.offline) : state === 'down' ? t(S.down) : state === 'back' ? t(S.back) : ''}
+    <div role="status" className={state === 'on' && !newer ? undefined : `flex min-h-7 flex-wrap items-center justify-center gap-3 rounded-2xl px-4 py-2 text-sm ${state === 'back' || state === 'on' ? 'bg-surface text-ink' : 'bg-warn-bg text-warn'}`}>
+      {state === 'off' ? t(S.offline) : state === 'down' ? t(S.down) : state === 'back' ? t(S.back) : newer ? t(S.newer) : ''}
+      {state === 'on' && newer && <button type="button" className="btn btn-primary" onClick={() => location.reload()}>{t(S.load)}</button>}
       {state === 'down' && <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('laris:online'))}>{t(S.retryDown)}</button>}
     </div>
   )

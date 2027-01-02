@@ -309,6 +309,10 @@ pub static SCREENS: &[Screen] = &[
             post(("Close", "Tutup"), "/api/inbox/{id}", "action:const~close").confirm(),
         ],
         top: &[post(("Read a file or screenshot", "Baca fail atau tangkapan skrin"), "/api/enquiries/read", "file*:file").perm("manage_contacts"), post(("New quote", "Sebut harga baharu"), "/api/enquiries/simulate", "customer* text*:long channel:const~upload").perm("manage_contacts")],
+        subs: &[
+            Sub { title: ("Answers from your form", "Jawapan daripada borang anda"), rows: "form_items", cols: "label value", ..SUB },
+            Sub { title: ("Pictures from your form", "Gambar daripada borang anda"), rows: "form_photos", cols: "label", actions: &[act(SEE_PHOTO, "GET", "/api/forms/files/{id}", "")], ..SUB },
+        ],
         ..SCREEN
     },
     Screen {

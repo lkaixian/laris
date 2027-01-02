@@ -56,7 +56,7 @@ def test_protocol_basics_and_a_plain_key_is_refused(env):
     assert [t["name"] for t in tools] == ["search", "list_products", "price_items"] and all(t["annotations"]["readOnlyHint"] is True for t in tools)
     for t in mcp.TOOLS + [mcp.LIST]:
         a = t["annotations"]
-        assert set(a) == HINTS and all(type(v) is bool for v in a.values()) and a["readOnlyHint"] is (t["name"] != "save_document_template"), t["name"]
+        assert set(a) == HINTS and all(type(v) is bool for v in a.values()) and a["readOnlyHint"] is (t["name"] not in ("save_document_template", "save_form", "save_website", "upload_website_files", "website_upload_link", "publish_website", "share_website")), t["name"]
     assert e.c.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers={"Authorization": f"Bearer {k}"}).status_code == 202
     assert call(e, k, "tools/call", {"name": "drop_everything", "arguments": {}}).json()["error"]["code"] == -32602
     assert call(e, k, "tools/call", {"name": "search", "arguments": {"query": ""}}).json()["error"]["code"] == -32602

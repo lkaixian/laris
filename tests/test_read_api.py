@@ -87,9 +87,12 @@ def test_the_developer_pages_show_the_real_answers_and_errors(env):
     e.sql("update jobs set party_id = (select id from parties where name='Ah Meng') where title='Banner'")
     e.sql("""insert into deal_docs(tenant_id, job_id, kind, doc_no, lines, subtotal, total, layout_snapshot) select tenant_id, id, 'invoice', 'INV-1',
              '[{"no": 1, "description": "Banner", "qty": "1", "uom": "pcs", "unit_price": "10.00", "amount": "10.00"}]', 10, 10, '{}' from jobs where title='Banner'""")
-    full, plain = key(e, "orders", "papers", "customers"), mk(e)
+    e.sql("insert into forms(tenant_id, slug, draft) select id, 'aaaabbbbccccdddd', '{\"title\": \"Order\"}' from tenants limit 1")
+    e.sql("""insert into form_answers(tenant_id, form_id, name, answers) select tenant_id, id, 'Ah Meng', '[{"id": "phone", "label": "Phone", "type": "short", "value": "+60123456789", "files": []},
+             {"id": "abcd", "label": "What", "type": "product", "value": "2 x Mug", "files": [], "picks": [{"item": "x", "name": "Mug", "size": null, "qty": "2"}]}]' from forms""")
+    full, plain = key(e, "orders", "papers", "customers", "form_answers"), mk(e)
     first = get(e, plain, "recipes").json()[0]["recipe_key"]
-    wrong = {"orders": {"status": "gone"}, "papers": {"kind": "gone"}, "customers": {"limit": 500}}
+    wrong = {"orders": {"status": "gone"}, "papers": {"kind": "gone"}, "customers": {"limit": 500}, "form-answers": {"limit": 500}}
 
     def send(a, k, **q):
         H = {"X-API-Key": k}
@@ -113,7 +116,7 @@ def test_the_developer_pages_show_the_real_answers_and_errors(env):
 
 def test_the_map_names_the_public_calls_only(env):
     d = env.c.get("/api/v1/openapi.json").json()
-    assert set(d["paths"]) == {"/api/v1/key", "/api/v1/recipes", "/api/v1/quote-price", "/api/v1/orders", "/api/v1/papers", "/api/v1/customers"}
+    assert set(d["paths"]) == {"/api/v1/key", "/api/v1/recipes", "/api/v1/quote-price", "/api/v1/orders", "/api/v1/papers", "/api/v1/customers", "/api/v1/form-answers"}
     assert d["components"]["securitySchemes"]["key"]["name"] == "X-API-Key" and d["servers"][0]["url"].startswith("http")
 
 

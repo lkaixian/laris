@@ -5,6 +5,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -14,13 +15,13 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, license as lic, mailer, pipeline, push, tgbots, worktime
+from .. import auth, availability, db, duitnow, license as lic, mailer, pipeline, push, tgbots, worktime
 from ..channels import whatsapp
 from ..quote_send import chat_to
 from ..tabular import sniff
 from ..errors import ApiError
 from .bot_text import bot_settings, hours_of
-from .routes import MAX_UPLOAD, read_capped
+from .routes import MAX_UPLOAD, form_answers, read_capped
 from .deps import Depends, Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -223,8 +224,9 @@ def inbox(ctx: Ctx = Depends(read_ctx)):
     for m in c.execute("""select enquiry_id, direction, coalesce(transcript, body) as text, created_at from messages
                           where enquiry_id = any(%s) order by created_at, id""", ([x["id"] for x in rows],)).fetchall():
         said.setdefault(m.pop("enquiry_id"), []).append(m)
-    hours = hours_of(bot_settings(c, ctx.tenant_id))
+    hours, filled = hours_of(bot_settings(c, ctx.tenant_id)), form_answers(c, ctx.tenant_id, [x["id"] for x in rows])
     for x in rows:
+        x.update(filled.get(x["id"], {}))
         talk = said.get(x["id"], [])
         first = next((i for i, m in enumerate(talk) if m["direction"] == "in"), -1)
         x["thread"] = (talk[:first] + talk[first + 1:] if first >= 0 else talk)[-20:]  # the first message is in `text`
@@ -310,12 +312,31 @@ def say(eid: UUID, body: Say, request: Request, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"id": eid})
 
 
+def _from_form(ctx: Ctx, e: dict) -> dict | None:
+    """The customer picked products and quantities in a form (src/api/forms.py): the quote is made from those picks, and no model reads anything."""
+    c, tid = ctx.conn, ctx.tenant_id
+    a = c.execute("select answers from form_answers where enquiry_id=%s and tenant_id=%s order by at limit 1", (e["id"], tid)).fetchone()
+    picks = [p for i in a["answers"] for p in i.get("picks", ())] if a else []
+    if not picks:
+        return None
+    rows = {str(x["id"]): x for x in c.execute(availability.COLS + " from listing_items where tenant_id=%s and status='confirmed' and id = any(%s::uuid[])", (tid, [p["item"] for p in picks])).fetchall()}
+    also = "; ".join(f"{i['label']}: {' '.join(i['value'].split())[:120]}" for i in a["answers"] if i["value"] and not i.get("picks") and i["id"] not in ("phone", "email"))
+    t = c.execute("select * from tenants where id=%s", (tid,)).fetchone()
+    doc, no, _ = availability.catalog_quote(c, t, e["party_id"], e["id"], e["channel"], [(rows.get(p["item"]), p["name"], Decimal(p["qty"]), "unit", p["size"]) for p in picks],
+                                            ctx.user_id, f"the customer also wrote: {also[:600]}" if also else "")
+    c.execute("update enquiries set status='quoted' where id=%s and tenant_id=%s", (e["id"], tid))
+    audit(ctx, "documents", doc, f"quote made from a form: {no}")
+    return {"doc_id": doc, "doc_no": no}
+
+
 @r.post("/inbox/{eid}/draft")
 def draft(eid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     """A person asks for a draft quote from the stored message: same rules engine as any enquiry, nothing is sent."""
     e = _mine(ctx, eid)
     if e["status"] != "new":
         raise ApiError(409, "already_quoted", "this enquiry already has a quote or is closed")
+    if made := _from_form(ctx, e):
+        return reply(ctx, made, 201)
     m = ctx.conn.execute("""select left(string_agg(coalesce(transcript, body), E'\\n' order by created_at, id), 4000) as text
                             from messages where enquiry_id=%s and direction='in'""", (eid,)).fetchone()
     if not m["text"]:

@@ -23,8 +23,11 @@ OPEN = {
     ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
     ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/helped"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
     ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/tickets/{no}/tags"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
+    ("PUT", "/api/forum/me"), ("POST", "/api/forum"), ("POST", "/api/forum/{tid}/posts"), ("POST", "/api/forum/posts/{pid}/delete"), ("POST", "/api/forum/posts/{pid}/report"),  # a person's own words in the public Forum, under a name they chose, throttled
+    ("POST", "/api/admin/forum/posts/{pid}/{do}"),  # LARIS team only: 404 for everyone else, tests/test_forum.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
+    ("PUT", "/api/public/website-upload/{token}"), ("POST", "/api/public/website-upload/{token}"),  # one file by a secret address that works once, tests/test_ai_connect.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
     ("POST", "/api/partner/login"), ("POST", "/api/partner/logout"), ("POST", "/api/partner/invite/preview"), ("POST", "/api/partner/invite/accept"),  # a partner's own token, no business role: tests/test_cohorts.py
     ("POST", "/api/login"), ("POST", "/api/logout"),
@@ -130,7 +133,7 @@ REQ = {
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
-    ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
+    ("POST", "/api/forms/import"): {"files": {"file": ("f.json", b"{}", "application/json")}}, ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
     ("POST", "/api/contacts/{pid}/same"): {"json": {"other": ID, "same": True}}, ("DELETE", "/api/contacts/same/{sid}"): {}, ("POST", "/api/forms/{fid}/versions"): {"json": {"name": "x"}}, ("DELETE", "/api/forms/{fid}/versions/{number}"): {}, ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
@@ -312,6 +315,12 @@ REQ = {
     ("POST", "/api/shop/site/live"): {"json": {"live": True}},
     ("DELETE", "/api/shop/site"): {},
     ("PUT", "/api/settings/shop-page"): {"json": {"slug": None, "show_logo": False, "colors": None, "blocks": []}},
+    ("PUT", "/api/website"): {"json": {"draft": {"blocks": []}}},
+    ("POST", "/api/website/publish"): {},
+    ("POST", "/api/website/preview"): {"json": {"on": True}},
+    ("PUT", "/api/website/address"): {"json": {"slug": None}},
+    ("POST", "/api/website/versions"): {"json": {"name": "x"}},
+    ("DELETE", "/api/website/versions/{number}"): {},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},

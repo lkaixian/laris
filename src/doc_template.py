@@ -11,6 +11,7 @@ import hashlib
 import io
 import re
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import escape, unescape
 
@@ -70,6 +71,8 @@ def _zip(data: bytes) -> zipfile.ZipFile:
 def _read(z: zipfile.ZipFile, name: str) -> str:
     try:
         return z.read(name).decode("utf-8")
+    except (zlib.error, zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError):
+        raise TemplateError("this is not a Word (.docx) file; save the template as .docx and try again") from None
     except UnicodeDecodeError:
         raise TemplateError("a part of the file is not valid text") from None
 

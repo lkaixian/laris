@@ -145,6 +145,35 @@ def _pick(conn, tid, key, terms):
     return mem
 
 
+def catalog_quote(conn, t, party_id, enq, channel, wanted, actor=None, note="") -> tuple:
+    """A draft quote for products of the catalog. wanted: [(the product's row or None when it is no longer listed, name, qty, uom, size or None)].
+    note: what else staff should read first, put on the first line. -> (document id, its number, the price found for each line)
+    The price comes from the rules engine (pricing.catalog_price), never from a model; no rule -> NULL for staff to fill.
+    No item_key (not a recipe), no price_source (that enum is for recipe lines); every line stays for staff to confirm before sending."""
+    doc_no, found = numbering.next_no(conn, t["id"], "quote"), []
+    doc_id = conn.execute(
+        """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,created_by,
+                                 payment_terms,terms_text)
+           values (%s,'out','quotation',%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s) returning id""",
+        (t["id"], party_id, doc_no, pipeline.today_my() + timedelta(days=t["quote_validity_days"]), t["currency"], enq, channel, actor,
+         t["quote_payment_terms"], t["quote_terms_text"])).fetchone()["id"]
+    for no, (r, name, qty, uom, size) in enumerate(wanted, 1):
+        p = pricing.catalog_price(r["price"], r["price_tiers"] or [], qty, size) if r else {"unit_price": None, "size": size, "below_moq": None, "why": "it is no longer in the catalog"}
+        found.append(p)
+        why = ["catalog price from the price list and quantity tiers, confirm before sending" if p["unit_price"] is not None else f"catalog item: {p['why']}, staff to price"]
+        if p["below_moq"] is not None:
+            why.append(f"below the minimum of {_n(p['below_moq'])}, priced at that tier")
+        if r and r["stock_qty"] is not None and r["stock_qty"] < qty:
+            why.append(f"stock count {_n(r['stock_qty'])} is below the {_n(qty)} asked")
+        if note and no == 1:
+            why.append(note)
+        conn.execute(
+            """insert into document_lines(document_id,line_no,description,qty,uom,unit_price,needs_review,review_reason)
+               values (%s,%s,%s,%s,%s,%s,true,%s)""",
+            (doc_id, no, f"{name[:480]} ({p['size']})" if p["size"] else name[:500], qty, uom, p["unit_price"], "; ".join(why)))
+    return doc_id, doc_no, found
+
+
 def _quote(conn, tid, party_id, key, text, terms, qty, uom, channel, external_id):
     rows = _pick(conn, tid, key, terms)
     if not rows:
@@ -161,27 +190,8 @@ def _quote(conn, tid, party_id, key, text, terms, qty, uom, channel, external_id
     t = conn.execute("select * from tenants where id=%s", (tid,)).fetchone()
     enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
                        (tid, party_id, channel)).fetchone()["id"]
-    doc_no = numbering.next_no(conn, tid, "quote")
-    doc_id = conn.execute(
-        """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,
-                                 payment_terms,terms_text)
-           values (%s,'out','quotation',%s,%s,'draft',%s,%s,%s,%s,%s,%s) returning id""",
-        (tid, party_id, doc_no, pipeline.today_my() + timedelta(days=t["quote_validity_days"]), t["currency"], enq, channel,
-         t["quote_payment_terms"], t["quote_terms_text"])).fetchone()["id"]
-    # the price comes from the rules engine (pricing.catalog_price), never from the model; no rule -> NULL for staff to fill.
-    # no item_key (not a recipe), no price_source (that enum is for recipe lines); the line stays for staff to confirm before sending.
-    p = pricing.catalog_price(r["price"], r["price_tiers"] or [], qty, _size(r, text, terms))
-    if p["size"]:
-        name = f"{name[:480]} ({p['size']})"
-    why = ["catalog price from the price list and quantity tiers, confirm before sending" if p["unit_price"] is not None else f"catalog item: {p['why']}, staff to price"]
-    if p["below_moq"] is not None:
-        why.append(f"below the minimum of {_n(p['below_moq'])}, priced at that tier")
-    if r["stock_qty"] is not None and r["stock_qty"] < qty:
-        why.append(f"stock count {_n(r['stock_qty'])} is below the {_n(qty)} asked")
-    conn.execute(
-        """insert into document_lines(document_id,line_no,description,qty,uom,unit_price,needs_review,review_reason)
-           values (%s,1,%s,%s,%s,%s,true,%s)""",
-        (doc_id, name, qty, uom, p["unit_price"], "; ".join(why)))
+    doc_id, doc_no, (p,) = catalog_quote(conn, t, party_id, enq, channel, [(r, name, qty, uom, _size(r, text, terms))])
+    name = f"{name[:480]} ({p['size']})" if p["size"] else name
     pipeline._log_ai(conn, tid, "extract_items", doc_id, {"intent": "quote_request", "listing_item_id": str(r["id"]), "qty": str(qty),
                                                          "size": p["size"]})
     pipeline._record_message(conn, enq, doc_id, "in", channel, text[:2000], external_id)

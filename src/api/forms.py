@@ -3,6 +3,7 @@ server with no script; the preview and a refused answer are drawn by the same fu
 import csv
 import html
 import io
+import json
 import re
 import secrets
 import time
@@ -14,23 +15,25 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import anyio
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from psycopg.types.json import Jsonb
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 from reportlab.lib.units import mm
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, ocr, push, quote_pdf, shop_design, watch
+from .. import auth, db, duitnow, form_file, mailer, ocr, push, quote_pdf, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
+from ..pipeline import MAX_QTY
 from ..safe import safe
 from . import inbox, same_person, storage
-from .customer import SHOP_ITEMS, SHOWN, Colour
+from ..site_doc import Colour
+from .customer import SHOP_ITEMS, SHOWN
 from .deps import Ctx, Depends, audit, hit, read_ctx, reply, require_owner, require_perm, write_ctx
 
 r = APIRouter()
@@ -73,7 +76,7 @@ Line = Annotated[str, AfterValidator(lambda s: _text(s).replace("\n", " "))]
 
 
 class Question(BaseModel, extra="forbid"):
-    id: str = Field(pattern=r"^[a-z0-9]{4,12}$")
+    id: str = Field(default_factory=lambda: secrets.token_hex(3), pattern=r"^[a-z0-9]{4,12}$")  # a form written by hand or by an AI tool may leave it out
     type: Literal["short", "long", "choice", "choices", "date", "number", "size", "product", "photo"]
     label: Line = Field("", max_length=200)
     help: Long = Field("", max_length=300)
@@ -84,6 +87,7 @@ class Question(BaseModel, extra="forbid"):
     must: list[Annotated[Line, Field(max_length=50)]] = Field(default_factory=list, max_length=20)  # short and long: one of these words in it (an email address: at its end)
     min: float | None = Field(None, ge=-1e9, le=1e9)  # number
     max: float | None = Field(None, ge=-1e9, le=1e9)
+    many: bool = False  # product: every product and size with a box for how many, instead of choosing one. A quote is made from it without anybody reading text
 
     @model_validator(mode="after")
     def only_its_own(self):
@@ -94,6 +98,7 @@ class Question(BaseModel, extra="forbid"):
         self.must = [x.strip() for x in self.must if x.strip()] if self.type in ("short", "long") and self.check != "phone" else []
         if self.type != "number":
             self.min = self.max = None
+        self.many = self.many and self.type == "product"
         said = [x.strip() for x in self.options if x.strip()]
         if len(said) != len(set(said)):
             raise ValueError("the same choice is there twice")
@@ -154,6 +159,8 @@ def check_whole(d: Draft) -> None:
             raise ApiError(422, "unfinished", f"Question {n}: a choice is empty.")
         if q.min is not None and q.max is not None and q.min > q.max:
             raise ApiError(422, "unfinished", f"Question {n}: the smallest number is above the largest.")
+    if sum(q.many for q in d.questions) > 1:  # each has a box for every product and size of the shop
+        raise ApiError(422, "unfinished", "Only one question may ask how many of each product.")
     check_secret(d)
 
 
@@ -166,6 +173,9 @@ WORDS = {  # en, ms, zh, ta
     "phone": ("Phone", "Telefon", "电话", "தொலைபேசி"),
     "email": ("Email", "E-mel", "电邮", "மின்னஞ்சல்"),
     "reach": ("Give a phone number or an email so we can reply.", "Beri nombor telefon atau e-mel supaya kami boleh membalas.", "请留下电话号码或电邮，方便我们回复。", "நாங்கள் பதிலளிக்கத் தொலைபேசி எண் அல்லது மின்னஞ்சல் தாருங்கள்."),
+    "how_many": ("Type how many beside what you want. Leave the rest empty.", "Taip berapa banyak di sebelah apa yang anda mahu. Biarkan yang lain kosong.", "请在您要的产品旁填写数量，其余留空。", "நீங்கள் விரும்புவதன் அருகில் எத்தனை என்று தட்டச்சு செய்யவும். மற்றவற்றை வெறுமையாக விடவும்."),
+    "e_qty": ("Type how many as a number, 0 or more.", "Taip jumlah sebagai nombor, 0 atau lebih.", "请用数字填写数量（0 或以上）。", "எத்தனை என்பதை 0 அல்லது அதற்கு மேற்பட்ட எண்ணாகத் தட்டச்சு செய்யவும்."),
+    "e_gone": ("A product you chose is no longer offered. Please choose again.", "Produk yang anda pilih tidak lagi ditawarkan. Sila pilih semula.", "您选择的产品已不再提供，请重新选择。", "நீங்கள் தேர்ந்தெடுத்த பொருள் இனி வழங்கப்படுவதில்லை. மீண்டும் தேர்ந்தெடுக்கவும்."),
     "width": ("Width", "Lebar", "宽", "அகலம்"),
     "height": ("Height", "Tinggi", "高", "உயரம்"),
     "unit": ("Unit", "Unit", "单位", "அலகு"),
@@ -217,6 +227,7 @@ input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;pad
 .pick{{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;align-content:start;padding:.5rem;border:1px solid {line};border-radius:{small};font-weight:400;font-size:.95rem;line-height:1.3;cursor:pointer}}
 .pick>span:first-child{{grid-column:1/-1;display:grid;place-items:center;height:6.5rem;overflow:hidden;border-radius:{small};background:{page};color:{soft};font-size:2rem}}.pick img{{width:100%;height:6.5rem;max-height:none;object-fit:contain}}
 .pick:has(:checked){{outline:3px solid {ring};outline-offset:-1px}}
+.many{{display:flex;align-items:center;gap:.75rem;padding:.4rem 0;border-bottom:1px solid {line};font-weight:400;line-height:1.3}}.many>span{{flex:1;min-width:0}}.many img{{width:3rem;height:3rem;object-fit:contain;flex:none}}.many input{{width:5.5rem;flex:none}}
 .size{{display:flex;flex-wrap:wrap;gap:.5rem}}.size>div{{flex:1 1 5rem;min-width:0}}:focus-visible{{outline:3px solid {ring};outline-offset:2px}}
 button{{width:100%;min-height:44px;margin-top:1.25rem;font:inherit;font-weight:600;padding:.5rem 1rem;border:1px solid {on};border-radius:{small};background:{accent};color:{on}}}
 .tel{{display:flex;align-items:center;gap:.35rem}}.tel span{{font-weight:600}}.tel input{{flex:1;min-width:0}}
@@ -318,6 +329,10 @@ def _against(lang: str, q: Question, value: str) -> str:
     return ""
 
 
+def _called(x: dict, size: str | None) -> str:
+    return " ".join((x["description"] + (f" ({size})" if size else "")).split())
+
+
 def _field(lang, ident, part: str | None, label, help, error, required, control, group=False) -> str:
     """One question: the words, the help, what is wrong, then the control(s). `control` gets the aria attributes to put on itself."""
     told = " ".join(x for x, y in ((f"h_{ident}", help), (f"e_{ident}", error)) if y)
@@ -330,14 +345,32 @@ def _field(lang, ident, part: str | None, label, help, error, required, control,
     return f'<div class="q"{mark}><label for="{ident}">{head}</label>{inner}{control(aria)}</div>'
 
 
-def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: dict, slug: str | None) -> str:
+def _names(shop: list) -> dict:
+    """To choose one: name and sizes -> the product when it has a picture, else None. Never a price."""
+    out = {}
+    for x in shop:
+        out.setdefault(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()), x if x["picture"] else None)
+    return out
+
+
+def _rows(shop: list) -> dict:
+    """To say how many: one row for every size of every product. The key -> (product, size or None).
+    ponytail: one long list of at most 400 rows; a search box needs a script on the page."""
+    return dict([(f"{x['id']}:{s or ''}", (x, s)) for x in shop for s in ([s for s in dict.fromkeys(x["sizes"] or []) if s] or [None])][:400])
+
+
+def _question(d: Draft, n: int, q: Question, got: dict, error: str, shop: list, slug: str | None) -> str:
+    products = _names(shop) if q.type == "product" else {}
+    many = _rows(shop) if q.many else {}
     name = ident = f"q_{q.id}"
     typed = got.get(name, [])
     one = typed[0] if typed else ""
     req = " required" if q.required else ""
-    cards = q.type == "product" and any(products.values()) and len(products) <= MAX_CARDS
-    group, help = q.type in ("choice", "choices", "size") or cards, q.help
-    help = "\n".join(x for x in (help, _say(d.lang, "e_digits") if q.check == "digits" else _say(d.lang, "tel") if q.check == "phone" else "", _rule(d.lang, q)) if x)
+    cards = q.type == "product" and not many and any(products.values()) and len(products) <= MAX_CARDS
+    group, help = q.type in ("choice", "choices", "size") or cards or bool(many), q.help
+    # the preview has no address of its own yet: Builder fills in the picture from data-src, as the signed-in owner
+    image = lambda x: f'<img alt="" loading="lazy" ' + (f'src="/f/{slug}/item/{x["id"]}">' if slug else f'data-src="/api/listings/{x["listing_id"]}/items/{x["id"]}/{"cutout" if x["cut"] else "crop"}">')  # noqa: E731
+    help = "\n".join(x for x in (help, _say(d.lang, "how_many") if many else "", _say(d.lang, "e_digits") if q.check == "digits" else _say(d.lang, "tel") if q.check == "phone" else "", _rule(d.lang, q)) if x)
     if q.type in ("choice", "choices"):
         kind, need = ("radio", req) if q.type == "choice" else ("checkbox", "")  # "required" on every box would ask for all of them
         options = q.options or [f"{_say(d.lang, 'option')} 1"]
@@ -349,9 +382,11 @@ def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: di
                                 + _select(f"{name}_u", f"{ident}_u", UNITS, got.get(f"{name}_u", ["cm"])[0], None) + "</div></div>")
     elif q.type == "long":
         control = lambda aria: f'<textarea id="{ident}" name="{name}" rows="5" maxlength="2000"{req}{aria}>{E(one)}</textarea>'  # noqa: E731
+    elif many:
+        control = lambda aria: "".join(  # noqa: E731
+            f'<label class="many">{image(x) if x["picture"] else ""}<span>{E(_called(x, s))}</span>'
+            + _input("number", f"{name}:{k}", f"{ident}_{i}", got.get(f"{name}:{k}", [""])[0], ' step="any" min="0" inputmode="decimal"') + "</label>" for i, (k, (x, s)) in enumerate(many.items()))
     elif cards:
-        # the preview has no address of its own yet: Builder fills in the picture from data-src, as the signed-in owner
-        image = lambda x: f'<img alt="" loading="lazy" ' + (f'src="/f/{slug}/item/{x["id"]}">' if slug else f'data-src="/api/listings/{x["listing_id"]}/items/{x["id"]}/{"cutout" if x["cut"] else "crop"}">')  # noqa: E731
         control = lambda aria: '<div class="picks">' + "".join(  # noqa: E731
             f'<label class="pick"><span>{image(x) if x else E(o[:1].upper())}</span><input type="radio" name="{name}" value="{E(o)}"{" checked" if o == one else ""}{req}><span>{E(o)}</span></label>' for o, x in products.items()) + "</div>"
     elif q.type == "product" and products:
@@ -379,7 +414,7 @@ def _foot(lang: str, slug: str | None) -> str:
     return f'<footer><a href="/#/report?app=web{about}" target="_blank" rel="noreferrer">{_say(lang, "report")}</a></footer>'
 
 
-def draw(d: Draft, t: dict, products: dict, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
+def draw(d: Draft, t: dict, products: list, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
     """The form. No slug = the preview: nothing to send to, and a button that does nothing. `errors` maps a field to what is wrong with it, in words."""
     got, wrong, business = got or {}, errors or {}, t["business"]
     parts, links = [], []
@@ -432,14 +467,9 @@ def _find(c, slug: str):
     return None if f and lic.shut(c, f["tenant_id"]) else f
 
 
-def _products(c, tid, d: Draft) -> dict:
-    """What the online shop shows: name and sizes -> the product when it has a picture, else None. Never a price."""
-    if not any(q.type == "product" for q in d.questions):
-        return {}
-    out = {}
-    for x in c.execute(SHOP_ITEMS, (tid,)).fetchall():
-        out.setdefault(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()), x if x["picture"] else None)
-    return out
+def _products(c, tid, d: Draft) -> list:
+    """What the online shop shows, when the form asks for a product. Never a price."""
+    return c.execute(SHOP_ITEMS, (tid,)).fetchall() if any(q.type == "product" for q in d.questions) else []
 
 
 @r.get("/f/{slug}", response_class=HTMLResponse, include_in_schema=False)
@@ -508,7 +538,24 @@ def _full(c, tid) -> bool:
     return sum(m["parts"].values()) + MAX_PICTURES * MAX_STORED > room
 
 
-def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
+def _amounts(q: Question, got: dict, shop: list) -> tuple[list, str]:
+    """-> (what was picked, with how many of each; what is wrong)."""
+    offered, picks = _rows(shop), []
+    for k, typed in got.items():
+        n = typed[0].strip()
+        if not k.startswith(f"q_{q.id}:") or not n:
+            continue
+        if not NUMBER.fullmatch(n) or not 0 <= Decimal(n) <= MAX_QTY:
+            return [], "e_qty"
+        if Decimal(n) and (key := k.split(":", 1)[1]) not in offered:  # taken out of the shop while the customer was filling in: said, never dropped
+            return [], "e_gone"
+        if Decimal(n):
+            x, size = offered[key]
+            picks.append({"item": str(x["id"]), "name": " ".join(x["description"].split()), "size": size, "qty": f"{Decimal(n).normalize():f}"})
+    return picks, ""
+
+
+def _read(d: Draft, got: dict, files: dict, shop: list, full: bool):
     """What the visitor sent -> (contact, items, pictures, errors). Every choice must be one that was offered."""
     errors, items, pictures, waiting, sent = {}, [], [], [], 0
     contact = {k: got.get(k, [""])[0] for k in ("name", "phone", "email")}
@@ -524,10 +571,14 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             errors["c_phone"] = "reach"
         contact = {"name": name, "phone": phone, "email": email}
     for q in d.questions:
-        typed, value, ids, error = got.get(f"q_{q.id}", []), "", [], ""
+        typed, value, ids, error, picks = got.get(f"q_{q.id}", []), "", [], "", []
+        products = _names(shop) if q.type == "product" and not q.many else {}
         if q.type == "choices":
             error = "e_choice" if set(typed) - set(q.options) else ""
             value = ", ".join(o for o in q.options if o in typed)
+        elif q.many and shop:
+            picks, error = _amounts(q, got, shop)
+            value = "\n".join(f"{p['qty']} x {p['name']}" + (f" ({p['size']})" if p["size"] else "") for p in picks)
         elif q.type == "choice" or (q.type == "product" and products):
             value = typed[0] if typed else ""
             error = "e_choice" if value and value not in (q.options if q.type == "choice" else products) else ""
@@ -571,7 +622,7 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             error = "e_required"
         if error:
             errors[q.id] = error
-        items.append({"id": q.id, "label": q.label, "type": q.type, "value": value, "files": ids})
+        items.append({"id": q.id, "label": q.label, "type": q.type, "value": value, "files": ids, **({"picks": picks} if picks else {})})
     for qid, i, f in waiting if not errors else ():  # the heavy part last, and only for an answer that is otherwise right
         data = f.file.read(MAX_PICTURE + 1)
         kept = _picture(data) if len(data) <= MAX_PICTURE else None
@@ -616,7 +667,7 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
         name, enquiry = None, None
         if d.to_enquiry:
             name = contact["name"]
-            lines = "\n".join(f"{x['label']}: {x['value'] or _say(d.lang, 'npics').format(len(x['files']))}" for x in items if x["value"] or x["files"])
+            lines = "\n".join(f"{x['label']}: {x['value'].replace(chr(10), ', ') if x.get('picks') else x['value'] or _say(d.lang, 'npics').format(len(x['files']))}" for x in items if x["value"] or x["files"])
             enquiry = inbox._store(c, tid, name, contact["phone"], contact["email"], (lines or d.title or "-")[:4000])
             items = [{"id": k, "label": _say(d.lang, k), "type": "short", "value": contact[k], "files": []} for k in ("phone", "email")] + items
         aid = c.execute("insert into form_answers(tenant_id, form_id, enquiry_id, answers, name, version) values (%s,%s,%s,%s,%s,%s) returning id",
@@ -636,7 +687,7 @@ async def submit(slug: str, request: Request):
     if not hit(f"form-try:{ip}", 60, 3600):  # before the body is read: refused answers cost work too
         return _wait()
     # an empty file box per picture question, and a tick box per choice, are all parts
-    async with request.form(max_files=45, max_fields=1300, max_part_size=16_384) as form:
+    async with request.form(max_files=45, max_fields=1700, max_part_size=16_384) as form:
         sent = form.multi_items()
         heavy = any(not isinstance(v, str) and v.size for _, v in sent)
         return await anyio.to_thread.run_sync(_answer, slug, ip, sent, limiter=DECODING if heavy else None)  # database and picture work off the event loop
@@ -668,7 +719,7 @@ def _url(request: Request, slug: str) -> str:
     return f"{mailer.base_url() or str(request.base_url).rstrip('/')}/f/{slug}"
 
 
-def _mine(ctx: Ctx, fid: UUID) -> dict:
+def mine(ctx: Ctx, fid: UUID) -> dict:
     f = ctx.conn.execute(ROW + "and f.id=%s", (ctx.tenant_id, fid)).fetchone()
     if not f:
         raise ApiError(404, "not_found", "form not found")
@@ -676,7 +727,7 @@ def _mine(ctx: Ctx, fid: UUID) -> dict:
 
 
 def _one(ctx: Ctx, fid: UUID, request: Request, status: int = 200):
-    f = _mine(ctx, fid)
+    f = mine(ctx, fid)
     url = _url(request, f["slug"])
     return reply(ctx, {**f, "designs": [{k: x[k] for k in ("id", "name", "colors")} for x in shop_design.DESIGNS], "plan_max": _plan_max(ctx.conn, ctx.tenant_id), "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
 
@@ -689,15 +740,64 @@ def forms(request: Request, ctx: Ctx = Depends(read_ctx)):
                                   "url": _url(request, f["slug"])} for f in rows]})
 
 
+def add(ctx: Ctx, d: Draft, event: str = "form made") -> UUID:
+    check_secret(d)
+    if ctx.conn.execute("select count(*) as n from forms where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_FORMS:
+        raise ApiError(422, "too_many", f"At most {MAX_FORMS} forms in a business. Delete one you no longer use.")
+    fid = ctx.conn.execute("insert into forms(tenant_id, slug, draft) values (%s,%s,%s) returning id", (ctx.tenant_id, secrets.token_hex(8), Jsonb(d.model_dump()))).fetchone()["id"]
+    audit(ctx, "forms", fid, event)
+    return fid
+
+
 @r.post("/api/forms")
 def create(body: DraftIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    check_secret(body.draft)
-    if ctx.conn.execute("select count(*) as n from forms where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_FORMS:
-        raise ApiError(422, "too_many", f"At most {MAX_FORMS} forms in a business. Delete one you no longer use.")
-    fid = ctx.conn.execute("insert into forms(tenant_id, slug, draft) values (%s,%s,%s) returning id", (ctx.tenant_id, secrets.token_hex(8), Jsonb(body.draft.model_dump()))).fetchone()["id"]
-    audit(ctx, "forms", fid, "form made")
-    return _one(ctx, fid, request, 201)
+    return _one(ctx, add(ctx, body.draft), request, 201)
+
+
+# ---------- a form as a file ----------
+FileKind = Literal["json", "yaml", "xlsx"]
+MAX_FILE = 1_000_000
+
+
+def _file(d: Draft, kind: str, name: str) -> Response:
+    plain = Draft().model_dump()
+    out = {"title": d.title, **{k: v for k, v in d.model_dump(exclude={"questions", "title"}).items() if v != plain[k] or k == "lang"}, "questions": [
+        {"id": q.id, "type": q.type, **{k: v for k, v in q.model_dump(exclude={"id", "type"}).items() if v not in ("", None, [], False)}} for q in d.questions]}
+    return Response(form_file.write(out, kind), media_type=form_file.KINDS[kind], headers={"Content-Disposition": f'attachment; filename="{name}.{kind}"'})
+
+
+@r.get("/api/public/form-sample")
+def sample(format: FileKind = "xlsx"):
+    """A form to start from in each kind of file, for whoever writes forms in another program. Nothing of a business is in it."""
+    return Response(form_file.write(form_file.SAMPLE, format), media_type=form_file.KINDS[format], headers={"Content-Disposition": f'attachment; filename="laris-form-sample.{format}"'})
+
+
+@r.get("/api/forms/{fid}/file")
+def as_file(fid: UUID, format: FileKind = "json", ctx: Ctx = Depends(read_ctx)):
+    """The draft without any answer: to keep, to change in another program, or to take to another LARIS."""
+    require_owner(ctx)
+    f = mine(ctx, fid)
+    return _file(Draft.model_validate(f["draft"]), format, f"form-{f['slug']}")
+
+
+@r.post("/api/forms/import")
+def take_in(request: Request, file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """One form or a list of them from a JSON, YAML or Excel file: new drafts, all of them or none. Nothing is published."""
+    require_owner(ctx)
+    data, made = file.file.read(MAX_FILE + 1), []
+    if len(data) > MAX_FILE:
+        raise ApiError(413, "too_large", "A file with forms may be up to 1 MB.")
+    try:
+        for n, x in enumerate(form_file.read(data), 1):
+            made.append(Draft.model_validate(x))
+    except ValidationError as e:
+        bad = e.errors()[0]
+        at = ("question {} ".format(bad["loc"][1] + 1) if len(bad["loc"]) > 1 and bad["loc"][0] == "questions" and isinstance(bad["loc"][1], int) else "") + str(bad["loc"][-1] if bad["loc"] else "")
+        raise ApiError(422, "bad_form_file", f"Form {n} in the file, {at.strip() or 'the form'}: {bad['msg']}") from None
+    except ValueError as e:
+        raise ApiError(422, "bad_form_file", f"The file could not be read as a form: {e}") from None
+    return reply(ctx, {"forms": [{"id": add(ctx, d, "form made from a file"), "title": d.title} for d in made]}, 201)
 
 
 @r.post("/api/forms/preview")
@@ -716,7 +816,7 @@ def one(fid: UUID, request: Request, ctx: Ctx = Depends(read_ctx)):
 @r.put("/api/forms/{fid}")
 def save(fid: UUID, body: DraftIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    _mine(ctx, fid)
+    mine(ctx, fid)
     check_secret(body.draft)
     ctx.conn.execute("update forms set draft=%s, updated_at=now() where id=%s and tenant_id=%s", (Jsonb(body.draft.model_dump()), fid, ctx.tenant_id))
     # not in the activity log: the editor saves by itself all the time, and customers see nothing of it before publishing
@@ -726,8 +826,8 @@ def save(fid: UUID, body: DraftIn, request: Request, ctx: Ctx = Depends(write_ct
 @r.post("/api/forms/{fid}/publish")
 def publish(fid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    check_whole(Draft.model_validate(_mine(ctx, fid)["draft"]))
-    n = _keep(ctx, fid)
+    check_whole(Draft.model_validate(mine(ctx, fid)["draft"]))
+    n = keep(ctx, fid)
     ctx.conn.execute("update form_versions set published_at=now() where form_id=%s and number=%s and tenant_id=%s", (fid, n, ctx.tenant_id))
     ctx.conn.execute("update forms set published=draft, published_at=now(), version=%s, open=true, updated_at=now() where id=%s and tenant_id=%s", (n, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, "form published")
@@ -735,7 +835,7 @@ def publish(fid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 
 # ---------- save points ----------
-def _keep(ctx: Ctx, fid: UUID, name: str = "") -> int:
+def keep(ctx: Ctx, fid: UUID, name: str = "") -> int:
     """The draft as it is now becomes a version -> its number. The newest one is used again when nothing has changed since."""
     f = ctx.conn.execute("select draft, version from forms where id=%s and tenant_id=%s for update", (fid, ctx.tenant_id)).fetchone()  # one at a time: the next number is worked out here
     last = ctx.conn.execute("select number, name, draft from form_versions where form_id=%s and tenant_id=%s order by number desc limit 1", (fid, ctx.tenant_id)).fetchone()
@@ -763,7 +863,7 @@ def _differs(old: dict | None, new: dict) -> dict:
 
 
 def _versions(ctx: Ctx, fid: UUID):
-    f = _mine(ctx, fid)
+    f = mine(ctx, fid)
     rows = ctx.conn.execute("""select v.number, v.name, v.draft, v.at, v.published_at, coalesce(u.name, '') as by from form_versions v left join users u on u.id = v.made_by and u.tenant_id = v.tenant_id
                                where v.form_id=%s and v.tenant_id=%s order by v.number""", (fid, ctx.tenant_id)).fetchall()
     return reply(ctx, {"versions": [{**{k: x[k] for k in ("number", "name", "at", "by", "published_at")}, "live": x["number"] == f["version"], **_differs(old and old["draft"], x["draft"])}
@@ -780,8 +880,8 @@ def versions(fid: UUID, ctx: Ctx = Depends(read_ctx)):
 @r.post("/api/forms/{fid}/versions")
 def save_point(fid: UUID, body: PointIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    _mine(ctx, fid)
-    n = _keep(ctx, fid, " ".join(body.name.split()))
+    mine(ctx, fid)
+    n = keep(ctx, fid, " ".join(body.name.split()))
     audit(ctx, "forms", fid, f"form save point {n} made")
     return _versions(ctx, fid)
 
@@ -799,7 +899,7 @@ def version(fid: UUID, number: int, ctx: Ctx = Depends(read_ctx)):
 @r.delete("/api/forms/{fid}/versions/{number}")
 def drop_version(fid: UUID, number: int, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    if _mine(ctx, fid)["version"] == number:
+    if mine(ctx, fid)["version"] == number:
         raise ApiError(409, "live_version", "Customers see this version now. Publish another one first.")
     if not ctx.conn.execute("delete from form_versions where form_id=%s and number=%s and tenant_id=%s returning number", (fid, number, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "save point not found")
@@ -810,7 +910,7 @@ def drop_version(fid: UUID, number: int, ctx: Ctx = Depends(write_ctx)):
 @r.post("/api/forms/{fid}/open")
 def set_open(fid: UUID, body: OpenIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    if not _mine(ctx, fid)["published"]:
+    if not mine(ctx, fid)["published"]:
         raise ApiError(409, "not_published", "Publish the form first.")
     ctx.conn.execute("update forms set open=%s, updated_at=now() where id=%s and tenant_id=%s", (body.open, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, f"form {'opened' if body.open else 'closed'}")
@@ -821,7 +921,7 @@ def set_open(fid: UUID, body: OpenIn, request: Request, ctx: Ctx = Depends(write
 def set_rules(fid: UUID, body: RulesIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     """How long answers stay and how many a day may come. They count at once, without publishing."""
     require_owner(ctx)
-    old, most = _mine(ctx, fid), _plan_max(ctx.conn, ctx.tenant_id)
+    old, most = mine(ctx, fid), _plan_max(ctx.conn, ctx.tenant_id)
     if body.day_max and most is not None and body.day_max > most:
         raise ApiError(422, "over_plan", f"Your plan allows {most} answers a day. Choose a smaller number.")
     ctx.conn.execute("update forms set keep_days=%s, day_max=%s where id=%s and tenant_id=%s", (body.keep_days, body.day_max, fid, ctx.tenant_id))
@@ -832,7 +932,7 @@ def set_rules(fid: UUID, body: RulesIn, request: Request, ctx: Ctx = Depends(wri
 @r.delete("/api/forms/{fid}")
 def remove(fid: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    n = _mine(ctx, fid)["answers"]
+    n = mine(ctx, fid)["answers"]
     ctx.conn.execute("delete from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id))
     storage.forget(ctx.tenant_id)
     audit(ctx, "forms", fid, f"form deleted with {n} answers")
@@ -843,7 +943,7 @@ def remove(fid: UUID, ctx: Ctx = Depends(write_ctx)):
 @r.get("/api/forms/{fid}/answers")
 def answers(fid: UUID, before: datetime | None = None, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
-    _mine(ctx, fid)
+    mine(ctx, fid)
     now = ctx.conn.execute("select coalesce(published, draft) as form from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id)).fetchone()["form"]
     rows = ctx.conn.execute("""select a.id, a.at, a.enquiry_id, coalesce(a.name, '') as name, a.version, a.answers, p.id as party_id, p.name as customer from form_answers a
                                left join enquiries e on e.id = a.enquiry_id left join parties p on p.id = e.party_id
@@ -881,14 +981,18 @@ def _sheet(head: list[str], table: list[list]) -> bytes:
 
 
 @r.get("/api/forms/{fid}/export")
-def export_answers(fid: UUID, format: Literal["csv", "xlsx", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
-    """All answers: one row each in a spreadsheet (csv, xlsx), one under the other to read or print (pdf)."""
+def export_answers(fid: UUID, format: Literal["csv", "xlsx", "pdf", "json"] = "csv", ctx: Ctx = Depends(read_ctx)):
+    """All answers: one row each in a spreadsheet (csv, xlsx), one under the other to read or print (pdf), or as they are kept for another program (json)."""
     require_perm(ctx, "manage_contacts")
-    form = _mine(ctx, fid)
+    form = mine(ctx, fid)
     rows = ctx.conn.execute("""select a.at at time zone t.time_zone as at, a.name, a.version, a.answers from form_answers a join tenants t on t.id = a.tenant_id
                                where a.form_id=%s and a.tenant_id=%s order by a.at desc, a.id""", (fid, ctx.tenant_id)).fetchall()
     said = lambda i: i["value"] or (f"{len(i['files'])} picture(s)" if i["files"] else "")  # noqa: E731
-    if format == "pdf":
+    if format == "json":
+        data, kind = json.dumps({"form": {"id": str(fid), "title": form["draft"]["title"]}, "answers": [{"at": f"{x['at']:%Y-%m-%dT%H:%M:%S}", "name": x["name"], "version": x["version"], "answers": [
+            {"question_id": i["id"], "question": i["label"], "type": i["type"], "value": i["value"], "pictures": len(i["files"]), **({"picks": i["picks"]} if i.get("picks") else {})} for i in x["answers"]]}
+            for x in rows]}, ensure_ascii=False, indent=2).encode(), "application/json"
+    elif format == "pdf":
         lines, shown = [], 0
         for x in rows:
             if len(lines) + len(x["answers"]) > MAX_PDF_ROWS:

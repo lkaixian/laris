@@ -33,10 +33,7 @@ jobs:
       - run: node tests/schema_check.mjs
       - run: node tests/db_check.mjs
       - run: node tests/roles_check.mjs
-      # CVE-2026-137940 (pillow 13.0.0): no fixed release exists yet (looked 2026-12-23). It is only in ImageMath, which LARIS does not use:
-      # the next line fails if that changes. Drop both and bump pillow when a fix ships. Everything with a fix gets upgraded, not ignored.
-      - run: '! grep -rn ImageMath src scripts --include=*.py'
-      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+      - run: pip-audit -r requirements.txt
 
   backend-pg:
     # every test, against a real Postgres server. One runner per file group: they run in parallel and stay within memory
@@ -101,5 +98,5 @@ jobs:
           curl -fsSLo trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum -c -
           tar -xzf trivy.tar.gz trivy
-      # fails only when a fix exists. CVE-2026-137940 (pillow): see the note in the checks job
-      - run: echo CVE-2026-137940 > .trivyignore && ./trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 laris:scan
+      # fails only when a fix exists.
+      - run: ./trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 laris:scan

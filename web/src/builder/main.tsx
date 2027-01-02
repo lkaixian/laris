@@ -35,7 +35,7 @@ function SignIn() {
   return (
     <dialog ref={ref} className="b-signin" aria-labelledby="si-h" onCancel={e => e.preventDefault()} onClose={() => ref.current?.showModal()}>
       <div>
-        <p className="font-semibold">{t(S.product)}</p>
+        <p className="b-brand"><img src="/brand/laris-mark.png" alt="" width={36} height={36} /><span><b>LARIS</b> Builder</span></p>
         <h1 id="si-h" className="text-2xl font-semibold">{t(S.signInH)}</h1>
         <p className="text-muted">{t(S.signInP)}</p>
         {/* #/login and not #/: a server with its own home page sends a signed-out visitor at #/ to that page */}
@@ -59,10 +59,10 @@ function Pages({ me }: { me: Me }) {
   const owner = me.role === 'owner'
   const [, id, what] = /^#\/form\/([^/?]+)(?:\/(answers|settings))?/.exec(hash) ?? []
   if (!owner && !can('manage_contacts')) return <><Top /><main id="main" className="b-page"><h1 className="text-xl font-semibold">{t(S.product)}</h1><p>{t(S.ownerOnly)} {t(S.noAccess)}</p><p><a className="link" href="/#/home">{t(S.backLaris)}</a></p></main></>
-  if (id && what === 'answers') return <Answers key={id} id={id} />
+  if (id && what === 'answers') return <Answers key={id} id={id} owner={owner} />
   if (id && owner) return <Editor key={id} id={id} settings={what === 'settings'} />
   if (hash.startsWith('#/website') && owner) return <Website />
-  if (hash.startsWith('#/form')) return <Forms owner={owner} />
+  if (hash.startsWith('#/form')) return <Forms owner={owner} fresh={hash.startsWith('#/forms/new')} />
   return <Start owner={owner} />
 }
 

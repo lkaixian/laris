@@ -16,7 +16,7 @@ import { S } from './words'
 type Page = { answers: Answer[]; more: boolean; questions: { id: string; label: string }[] }
 const FILES = [['xlsx', S.xlsx, S.xlsxP], ['csv', S.csv, S.csvP], ['pdf', S.pdf, S.pdfP], ['json', S.json, S.jsonP]] as const
 
-export function Answers({ id }: { id: string }) {
+export function Answers({ id, owner }: { id: string; owner: boolean }) {
   useLang()
   const toast = useToast()
   const forms = useFetch<{ forms: Summary[] }>('/forms')  // for the name: the list is open to whoever may read answers
@@ -66,11 +66,11 @@ export function Answers({ id }: { id: string }) {
     </div>
   )
   return <>
-    <Top start={<a className="btn gap-1" href="#/"><Icon name="back" className="size-4" />{t(S.forms)}</a>}>
-      <button type="button" className="btn" disabled={!page?.answers.length} onClick={() => setExporting(true)}>{t(S.exportAs)}</button>
-    </Top>
+    <Top at="forms" />
     <main id="main" className="b-page b-narrow">
-      {isGone(fail) ? <Gone /> : <><div><h1 tabIndex={-1} className="break-words text-2xl font-semibold">{title}</h1><p className="text-muted">{t(S.answers)}</p></div>
+      {isGone(fail) ? <Gone /> : <><div className="b-head"><div className="grid min-w-0 justify-items-start gap-1"><a className="b-up" href="#/forms"><Icon name="back" className="size-4" />{t(S.yourForms)}</a><h1 tabIndex={-1} className="break-words text-2xl font-semibold">{title}</h1><p className="text-muted">{t(S.answers)}</p></div>
+        <div className="flex flex-wrap gap-2">{owner && <a className="btn gap-2" href={`#/form/${id}`}><Icon name="pencil" className="size-4" />{t(S.edit)}</a>}
+          <button type="button" className="btn" disabled={!page?.answers.length} onClick={() => setExporting(true)}>{t(S.exportAs)}</button></div></div>
       <Async s={{ loading: !page && !fail, data: page, err: fail, error: fail ? msg(fail) : undefined, reload: () => void load() }}>
         {page && !page.answers.length && !page.more && <EmptyState title={t(S.noAnswers)} />}
         <ul className="grid gap-4">{page && byCustomer(page.answers).map(g => {
@@ -103,7 +103,7 @@ export function Answers({ id }: { id: string }) {
     </main>
     {exporting && <dialog ref={d => { if (d && !d.open) d.showModal() }} className="b-dialog" aria-labelledby="ex-h" onClose={() => setExporting(false)}>
       <h2 id="ex-h" className="text-lg font-semibold">{t(S.exportH)}</h2>
-      <div className="grid gap-2">{FILES.map(([kind, name, says]) => <button key={kind} type="button" className="card b-tile" onClick={() => { setExporting(false); void download(`/forms/${id}/export?format=${kind}`, `${title}.${kind}`).catch(e => toast.error(msg(e))) }}>
+      <div className="grid gap-2">{FILES.map(([kind, name, says]) => <button key={kind} type="button" className="card b-pick" onClick={() => { setExporting(false); void download(`/forms/${id}/export?format=${kind}`, `${title}.${kind}`).catch(e => toast.error(msg(e))) }}>
         <span className="min-w-0"><b>{t(name)}</b><small>{t(says)}</small></span></button>)}</div>
       <form method="dialog" className="flex justify-end"><button className="btn">{t(S.close)}</button></form>
     </dialog>}

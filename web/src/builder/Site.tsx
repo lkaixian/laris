@@ -17,7 +17,7 @@ import { autosave, change, newId, redo, start, undo } from './logic'
 import type { Autosave, History } from './logic'
 import { BlockForm, Fetched, Field, fresh, GAP, LookPane, NAME, picPath, S } from './SiteParts'
 import type { SiteData, SiteState } from './SiteParts'
-import { Top, Who } from './Top'
+import { Adder, Steps, Top, Who } from './Top'
 import { kept } from './unsaved'
 import { Versions } from './Versions'
 import { S as F } from './words'
@@ -54,7 +54,7 @@ const ONCE: ShopBlock['type'][] = ['banner', 'contact', 'hours']
 interface Entry { meta: SiteData; h: History<SiteDraft>; save: Autosave<SiteDraft> }
 const KEY = 'website'
 /** A server that was not told its own address sends /shop/...; then it is the one we are on. */
-const whole = (a: string | null) => a && new URL(a, location.origin).href
+export const whole = (a: string | null) => a && new URL(a, location.origin).href
 function entryFor(d: SiteData): Entry {
   const old = kept.get(KEY) as Entry | undefined
   if (old?.save.dirty()) return old
@@ -67,8 +67,40 @@ export function Website() {
   useLang()
   const s = useFetch<SiteData>('/website')
   if (s.data) return <Work first={s.data} />
-  return <><Top name={t(W.name)} start={<a className="btn" href="#/start">{t(W.all)}</a>} /><main id="main" className="b-page"><Async s={s}>{null}</Async></main></>
+  return <><Top start={<a className="btn" href="#/start">{t(W.all)}</a>} /><main id="main" className="b-page"><Async s={s}>{null}</Async></main></>
 }
+
+/** What a page is drawn from: an unfinished section shows what it still needs. */
+function drawn(meta: SiteData, d: SiteDraft, page: SitePage | undefined, blocks: ShopBlock[]) {
+  const all = [d.blocks, ...d.pages.map(p => p.blocks)].flat()
+  const c = d.colors ?? DEFAULT_COLORS, poor = Math.min(contrast(c.text, c.background), contrast(c.accent, c.background)) < LEAST
+  const contact = all.find(x => x.type === 'contact' && x.phone)
+  const shown: ShopPageData = {
+    business: meta.business, logo_url: d.show_logo ? meta.logo_url : null, banner: d.cover ? 'cover' : meta.banner, enquiry_url: meta.web_form ? '#' : null, colors: poor ? { ...c, text: readable(c.text, c.background), accent: readable(c.accent, c.background) } : c,
+    look: d.look, tagline: d.tagline, notice: d.notice, search: d.search, footer: d.footer, phone: contact?.type === 'contact' ? contact.phone : '', items: meta.products.map(p => ({ ...p, picture: !!p.image })),
+    page: page ?? null, pages: d.pages.map(p => ({ ...p, name: p.name || t(W.newPage) })),
+    blocks: blocks.map(k => k.type === 'heading' || k.type === 'text' ? { ...k, text: k.text || `[${t(GAP.text)}]` } : k.type === 'button' ? { ...k, text: k.text || `[${t(GAP.text)}]` } : k.type === 'faq' ? { ...k, items: k.items.map(q => ({ q: q.q || `[${t(S.q)}]`, a: q.a })) }
+      : k.type === 'gallery' && !k.pictures.length ? { ...k, pictures: [''] } : k.type === 'columns' ? { ...k, items: k.items.map(q => q.title || q.text || q.picture ? q : { ...q, title: `[${t(S.headline)}]` }) }
+      : k.type === 'hours' ? { ...k, items: k.items.map(q => ({ days: q.days || t(S.daysEg), time: q.time || t(S.timeEg) })) } : k.type === 'reviews' ? { ...k, items: k.items.map(q => ({ ...q, text: q.text || `[${t(GAP.text)}]` })) }
+      : k.type === 'links' ? { ...k, links: k.links.map((u, n) => ({ url: u || `#${n}`, name: linkName(u) ?? `[${t(S.address)}]` })) } : k),
+  }
+  const Img: ShopImg = ({ kind, id, alt }) => {
+    const path = kind === 'picture' ? id && picPath(id) : meta.products.find(p => p.id === id)?.image
+    return path ? <Fetched path={path} alt={alt} /> : <span className="shop-empty">{t(GAP.picture)}</span>
+  }
+  return { shown, Img }
+}
+
+/** The front page as it is in the editor, small, to look at only. */
+export function SiteShot({ data, d }: { data: SiteData; d: SiteDraft }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(0)
+  useEffect(() => { const o = new ResizeObserver(([e]) => setRoom(e.contentRect.width)); if (box.current) o.observe(box.current); return () => o.disconnect() }, [])
+  const { shown, Img } = drawn(data, d, undefined, d.blocks)
+  return <div ref={box} className="b-shot" inert aria-hidden="true">{room > 0 && <div style={{ width: room < 480 ? 560 : 1120, zoom: room / (room < 480 ? 560 : 1120) }}><ShopView d={shown} Img={Img} /></div>}</div>
+}
+/** The website as it is being edited in this tab, when not all of it is sent yet. */
+export const siteDraft = (data: SiteData) => (kept.get(KEY) as Entry | undefined)?.h.now ?? data.draft
 
 type Pane = 'list' | 'set' | 'view'
 type Panel = 'part' | 'look' | 'versions'
@@ -145,22 +177,7 @@ function Work({ first }: { first: SiteData }) {
     } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
 
-  // ---- what the page in the middle is drawn from: an unfinished section shows what it still needs
-  const c = d.colors ?? DEFAULT_COLORS, poor = Math.min(contrast(c.text, c.background), contrast(c.accent, c.background)) < LEAST
-  const contact = all.find(x => x.type === 'contact' && x.phone)
-  const shown: ShopPageData = {
-    business: meta.business, logo_url: d.show_logo ? meta.logo_url : null, banner: d.cover ? 'cover' : meta.banner, enquiry_url: meta.web_form ? '#' : null, colors: poor ? { ...c, text: readable(c.text, c.background), accent: readable(c.accent, c.background) } : c,
-    look: d.look, tagline: d.tagline, notice: d.notice, search: d.search, footer: d.footer, phone: contact?.type === 'contact' ? contact.phone : '', items: meta.products.map(p => ({ ...p, picture: !!p.image })),
-    page: page ?? null, pages: d.pages.map(p => ({ ...p, name: p.name || t(W.newPage) })),
-    blocks: blocks.map(k => k.type === 'heading' || k.type === 'text' ? { ...k, text: k.text || `[${t(GAP.text)}]` } : k.type === 'button' ? { ...k, text: k.text || `[${t(GAP.text)}]` } : k.type === 'faq' ? { ...k, items: k.items.map(q => ({ q: q.q || `[${t(S.q)}]`, a: q.a })) }
-      : k.type === 'gallery' && !k.pictures.length ? { ...k, pictures: [''] } : k.type === 'columns' ? { ...k, items: k.items.map(q => q.title || q.text || q.picture ? q : { ...q, title: `[${t(S.headline)}]` }) }
-      : k.type === 'hours' ? { ...k, items: k.items.map(q => ({ days: q.days || t(S.daysEg), time: q.time || t(S.timeEg) })) } : k.type === 'reviews' ? { ...k, items: k.items.map(q => ({ ...q, text: q.text || `[${t(GAP.text)}]` })) }
-      : k.type === 'links' ? { ...k, links: k.links.map((u, n) => ({ url: u || `#${n}`, name: linkName(u) ?? `[${t(S.address)}]` })) } : k),
-  }
-  const Img: ShopImg = ({ kind, id, alt }) => {
-    const path = kind === 'picture' ? id && picPath(id) : meta.products.find(p => p.id === id)?.image
-    return path ? <Fetched path={path} alt={alt} /> : <span className="shop-empty">{t(GAP.picture)}</span>
-  }
+  const { shown, Img } = drawn(meta, d, page, blocks)
   const dropOn = (i: number) => ({
     onDragOver: (e: DragEvent) => { if (drag.current !== undefined) { e.preventDefault(); setOver(i) } },
     onDrop: (e: DragEvent) => { e.preventDefault(); if (drag.current !== undefined) shift(drag.current, i); drag.current = undefined; setOver(undefined) },
@@ -179,11 +196,10 @@ function Work({ first }: { first: SiteData }) {
   return (
     <div className="b-editor">
       <Top start={<><a className="btn gap-1" href="#/start" aria-label={t(W.all)}><Icon name="back" className="size-4" /><span className="b-wide">{t(W.all)}</span></a>
-        <div className="b-name"><h1 tabIndex={-1} className="truncate text-md font-semibold">{t(W.name)}</h1><p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{status}</p></div></>}>
+        <div className="b-name"><h1 tabIndex={-1} className="truncate text-md font-semibold">{t(F.website)}: {meta.business}</h1><p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{status}</p></div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(F.retry)}</button>}
         <div className="b-actions">
-          <button type="button" className="btn" disabled={!entry.h.past.length} onClick={() => put(undo(entry.h))}>{t(F.undo)}</button>
-          <button type="button" className="btn" disabled={!entry.h.future.length} onClick={() => put(redo(entry.h))}>{t(F.redo)}</button>
+          <Steps back={entry.h.past.length ? () => put(undo(entry.h)) : undefined} on={entry.h.future.length ? () => put(redo(entry.h)) : undefined} />
           <button type="button" className="btn" onClick={() => setSharing(' ')}>{t(F.share)}</button>
           <button type="button" className="tool-quote b-publish" aria-disabled={busy || undefined} onClick={() => void publish()}>{t(busy ? F.publishing : F.publish)}</button>
         </div>
@@ -198,6 +214,8 @@ function Work({ first }: { first: SiteData }) {
           {d.pages.length < MOST_PAGES - 1 && <button type="button" className="btn gap-2" disabled={!more} onClick={addPage}><Icon name="plus" className="size-4" />{t(W.addPage)}</button>}
           {!more && meta.most_pages === 1 && <p className="text-sm text-muted">{t(W.free)} <a className="link" href="/#/pricing">{t(F.plans)}</a></p>}
           <h2 className="b-h mt-4">{t(W.sections)}</h2>
+          <Adder label={t(W.add)} open={!blocks.length && here !== 'home'}>{ORDER.filter(k => k !== 'banner' || (has.banner && d.look.header !== 'cover')).map(k =>
+            <button key={k} type="button" disabled={blocks.length >= MOST_SECTIONS || (ONCE.includes(k) && blocks.some(y => y.type === k))} onClick={() => insert(k)}><Icon name={ICON[k]} className="size-4 shrink-0" />{t(NAME[k])}</button>)}</Adder>
           {here === 'home' && <button type="button" className="b-item" aria-current={(sel === null && panel === 'look') || undefined} onClick={() => choose(null)}>{t(W.top)}</button>}
           {!blocks.length && <><p className="text-sm text-muted">{t(here === 'home' ? S.empty : W.empty)}</p>{here === 'home' && <><h3 className="b-h">{t(W.start)}</h3>{starters}</>}</>}
           <ol className="b-questions">{blocks.map((k, i) => {
@@ -212,9 +230,6 @@ function Work({ first }: { first: SiteData }) {
             )
           })}</ol>
           <p className="sr-only" role="status">{said}</p>
-          <h2 className="b-h mt-4">{t(W.add)}</h2>
-          <div className="b-add">{ORDER.filter(k => k !== 'banner' || (has.banner && d.look.header !== 'cover')).map(k =>
-            <button key={k} type="button" className="btn" disabled={blocks.length >= MOST_SECTIONS || (ONCE.includes(k) && blocks.some(y => y.type === k))} onClick={() => insert(k)}><Icon name={ICON[k]} className="size-4 shrink-0" />{t(NAME[k])}</button>)}</div>
           {here === 'home' && blocks.length > 0 && <details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{t(W.start)}</summary>{starters}</details>}
         </section>
         <Stage wide={wide} setWide={setWide} shown={tab === 'view'} at={sel} page={here}>
@@ -228,7 +243,7 @@ function Work({ first }: { first: SiteData }) {
           }} />
         </Stage>
         <section id="s-part" className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(W.edit)}>
-          <div className="seg b-panels" role="group" aria-label={t(W.edit)}>{([['part', b || page ? W.edit : W.settings], ['look', W.look], ['versions', W.versions]] as const).map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
+          <div className="seg b-panels" role="group" aria-label={t(W.edit)}>{([['part', W.edit], ['look', W.look], ['versions', W.versions]] as const).map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
           {panel === 'versions' ? <Versions<SiteDraft> path="/website" stamp={`${meta.updated_at}${meta.changed}`} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} name={n => n || t(S.front)} />
             : panel === 'look' ? <LookPane data={meta} d={d} change={edit} />
             : b && sel !== null ? <>

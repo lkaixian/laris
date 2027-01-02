@@ -12,6 +12,11 @@ export const S = {
   ownerOnly: { en: 'Only the owner makes forms.', ms: 'Hanya pemilik boleh membuat borang.', zh: '只有老板可以制作表单。', ta: 'உரிமையாளர் மட்டுமே படிவங்களை உருவாக்க முடியும்.' },
   noAccess: { en: 'Ask the owner if you need to see the answers.', ms: 'Tanya pemilik jika anda perlu melihat jawapan.', zh: '如需查看回复，请询问老板。', ta: 'பதில்களைப் பார்க்க வேண்டுமெனில் உரிமையாளரிடம் கேளுங்கள்.' },
   // list
+  start: { en: 'Start', ms: 'Mula', zh: '首页', ta: 'தொடக்கம்' },
+  website: { en: 'Website', ms: 'Laman web', zh: '网站', ta: 'இணையதளம்' },
+  allForms: { en: 'All forms', ms: 'Semua borang', zh: '全部表单', ta: 'எல்லாப் படிவங்களும்' },
+  ready: { en: 'Ready-made, to change as you like', ms: 'Sedia dibuat, ubah ikut suka anda', zh: '现成表单，可随意修改', ta: 'தயாராக உள்ளவை, விரும்பியபடி மாற்றலாம்' },
+  newFormP: { en: 'Pick one to start. You can change every question, and customers see nothing before you publish.', ms: 'Pilih satu untuk bermula. Setiap soalan boleh diubah, dan pelanggan tidak nampak apa-apa sebelum anda menerbitkan.', zh: '选一个开始。每个问题都可以修改，发布之前顾客什么也看不到。', ta: 'தொடங்க ஒன்றைத் தேர்ந்தெடுங்கள். எல்லாக் கேள்விகளையும் மாற்றலாம்; வெளியிடும் முன் வாடிக்கையாளர்கள் எதையும் பார்க்க மாட்டார்கள்.' },
   forms: { en: 'Forms', ms: 'Borang', zh: '表单', ta: 'படிவங்கள்' },
   newForm: { en: 'New form', ms: 'Borang baharu', zh: '新建表单', ta: 'புதிய படிவம்' },
   noForms: { en: 'No forms yet.', ms: 'Belum ada borang.', zh: '还没有表单。', ta: 'இன்னும் படிவங்கள் இல்லை.' },

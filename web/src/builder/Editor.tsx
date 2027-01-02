@@ -12,7 +12,7 @@ import { CHECKS, MOST, NEEDS, TYPES, autosave, change, crossed, hasOptions, move
 import type { Autosave, Check, Design, Draft, Form, History, QType, Question } from './logic'
 import { Canvas } from './Canvas'
 import type { Live } from './Canvas'
-import { Gone, Top, Who, isGone } from './Top'
+import { Adder, Gone, Steps, Top, Who, isGone } from './Top'
 import { Versions } from './Versions'
 import { drop, kept } from './unsaved'
 import type { IconName } from '../icons'
@@ -43,7 +43,7 @@ export function Editor({ id, settings }: { id: string; settings: boolean }) {
 }
 
 type Panel = 'part' | 'form' | 'versions'
-const PANELS: [Panel, Text][] = [['part', S.edit], ['form', S.formSettings], ['versions', S.versions]]
+const PANELS: [Panel, Text][] = [['part', S.edit], ['form', S.settings], ['versions', S.versions]]
 
 function Work({ first, settings }: { first: Form; settings: boolean }) {
   const org = useContext(Who)?.org.name ?? 'LARIS'
@@ -119,8 +119,8 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
         </div></>}>
         {state === 'failed' && <button type="button" className="btn" onClick={() => void entry.save.flush()}>{t(S.retry)}</button>}
         <div className="b-actions">
-          <button type="button" className="btn" disabled={!entry.h.past.length} onClick={() => put(undo(entry.h))}>{t(S.undo)}</button>
-          <button type="button" className="btn" disabled={!entry.h.future.length} onClick={() => put(redo(entry.h))}>{t(S.redo)}</button>
+          <Steps back={entry.h.past.length ? () => put(undo(entry.h)) : undefined} on={entry.h.future.length ? () => put(redo(entry.h)) : undefined} />
+          {(meta.published || meta.answers > 0) && <a className="btn gap-2" href={`#/form/${first.id}/answers`} aria-label={t(S.answersN).replace('{0}', String(meta.answers))}><Icon name="inbox" className="size-4" /><span className="b-wide">{t(S.answers)}</span><span className="tabular-nums">{meta.answers}</span></a>}
           <button type="button" className="btn" disabled={!meta.published} onClick={() => setSharing(true)}>{t(S.share)}</button>
           <button type="button" className="tool-quote b-publish" aria-disabled={busy || undefined} onClick={() => void publish()}>{t(busy ? S.publishing : S.publish)}</button>
         </div>
@@ -128,10 +128,9 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
       <div className="b-tabs" role="group" aria-label={t(S.settings)}>{PANES.map(([p, name]) => <button key={p} type="button" aria-pressed={tab === p} onClick={() => setTab(p)}>{t(name)}</button>)}</div>
       <main id="main" className="b-cols">
         <section className="card b-pane" data-shown={tab === 'list'} aria-label={t(S.questions)}>
-          <h2 className="b-h">{t(S.add)}</h2>
-          <div className="b-add">{TYPES.map(k => <button key={k} type="button" className="btn" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" /><span>{t(NAME[k])}</span></button>)}</div>
+          <h2 className="b-h">{t(S.questions)}</h2>
+          <Adder label={t(S.add)} open={!d.questions.length}>{TYPES.map(k => <button key={k} type="button" disabled={d.questions.length >= MOST} onClick={() => insert(question(k, d.questions), q ? d.questions.indexOf(q) + 1 : d.questions.length)}><Icon name={ICON[k]} className="size-4 shrink-0" />{t(NAME[k])}</button>)}</Adder>
           {d.questions.length >= MOST && <p className="text-sm text-muted">{t(S.full)}</p>}
-          <h2 className="b-h mt-4">{t(S.questions)}</h2>
           <button type="button" className="b-item" aria-current={sel === 'top' || undefined} onClick={() => pick('top')}>{t(S.titleAndIntro)}</button>
           {d.to_enquiry && <button type="button" className="b-item" aria-current={sel === 'contact' || undefined} onClick={() => pick('contact')}>{t(S.contact)}</button>}
           {!d.questions.length && <p className="text-sm text-muted">{t(S.noQuestions)}</p>}

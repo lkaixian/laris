@@ -175,7 +175,7 @@ export function Canvas({ draft, sel, onPick, onEdit, onMove, onLive, shown }: {
                 <div className="b-touch" {...(isQ ? { ...hand(b.id), onPointerDown: (e: PointerEvent) => { if (e.pointerType === 'mouse') down(e, b.id); else dragged.current = false } } : {})} onClick={() => { if (!dragged.current) onPick(b.id) }} />
                 <div className={beside ? 'b-tools beside' : 'b-tools'} style={beside ? { left: `calc(100% + ${(wide ? Math.max(0, right - edge(b)) + 16 * k : right) + 4}px)` } : undefined}>
                   {isQ && !beside && <Grip label={t(S.drag).replace('{0}', name(b.id))} hand={hand(b.id)} onKeyDown={e => keys(e, i)} />}
-                  <button type="button" className="b-tool" aria-label={`${t(S.edit)}: ${name(b.id)}`} onClick={() => onEdit(b.id)}><Icon name="pencil" className="size-4" />{beside && t(S.edit)}</button>
+                  <button type="button" className="b-tool" aria-label={`${t(S.edit)}: ${name(b.id)}`} onClick={() => onEdit(b.id)}><Icon name="pencil" className="size-4" />{beside && <span className="b-word">{t(S.edit)}</span>}</button>
                 </div>
                 {isQ && beside && <div className="b-tools beside" style={{ right: `calc(100% + ${(b.left * k - edge(b)) - 4}px)` }}><Grip label={t(S.drag).replace('{0}', name(b.id))} hand={hand(b.id)} onKeyDown={e => keys(e, i)} /></div>}
               </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api, getToken, publicApi } from './api'
-import { keepForum } from './after'
+import { keepAfter } from './after'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
@@ -50,7 +50,7 @@ type Held = { id: number; topic_id: number; title: string; body: string | null; 
 const catName = (c: Cat, lang: Lang) => t(CATS.find(k => k[0] === c)![1], lang)
 const area = 'input min-h-40 w-full py-2 text-base', lab = 'mb-1.5 block text-base font-semibold'
 
-const SignIn = ({ lang, to = location.hash }: { lang: Lang; to?: string }) => <a className="lp-btn sec-go" href="#/login" onClick={() => keepForum(to)}>{t(S.signIn, lang)}</a>
+const SignIn = ({ lang, to = location.hash }: { lang: Lang; to?: string }) => <a className="lp-btn sec-go" href="#/login" onClick={() => keepAfter(to)}>{t(S.signIn, lang)}</a>
 
 /** The name others see: asked once, before the first post. */
 function Name({ mine, onMine, lang }: { mine: Mine; onMine: (m: Mine) => void; lang: Lang }) {

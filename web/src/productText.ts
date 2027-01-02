@@ -9,6 +9,7 @@ const make = x('Create an account', 'Buka akaun', '创建账户', 'கணக்�
 const plans = x('See the plans', 'Lihat pelan', '查看套餐', 'திட்டங்களைப் பார்க்கவும்')
 
 export const S = {
+  inFirst: x('Sign in to open LARIS Builder', 'Log masuk untuk membuka LARIS Builder', '登录后打开 LARIS Builder', 'LARIS Builder ஐத் திறக்க உள்நுழையவும்'),
   real: x('The real screen, with sample data.', 'Skrin sebenar, dengan data contoh.', '真实界面，示例数据。', 'உண்மையான திரை, மாதிரித் தரவுடன்.'),
   larger: x('Open the picture larger', 'Buka gambar lebih besar', '打开大图', 'படத்தைப் பெரிதாகத் திற'),
   know: x('Good to know', 'Perlu diketahui', '须知', 'தெரிந்துகொள்ள வேண்டியவை'),

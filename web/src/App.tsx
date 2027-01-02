@@ -1,5 +1,5 @@
 import { codeIn, keepCode, keptCode } from './installerCode'
-import { backToForum } from './after'
+import { takeAfter } from './after'
 import { HelloBanner } from './HelloBanner'
 import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -812,7 +812,7 @@ function AppShell() {
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} onDone={() => { location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
-    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : backToForum() ?? '#/home'; setGate('ready'); setTries(t => t + 1) }
+    const onDone = () => { const held = keptCode(), to = held ? `#/installer?code=${held}` : takeAfter() ?? '#/home'; if (to.startsWith('/')) { location.replace(to); return } if (route === 'login' || route === 'register') location.hash = to; setGate('ready'); setTries(t => t + 1) }
     if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { getToken } from './api'
+import { keepAfter } from './after'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
@@ -238,7 +240,10 @@ function Ai({ lang }: { lang: Lang }) {
 }
 
 const BODY = { web: Web, builder: Builder, shop: Shop, forms: Forms, desktop: Desktop, android: Android, ai: Ai }
-const Acts = ({ acts, lang }: { acts: [Text, string][]; lang: Lang }) => <div className="mt-8 flex flex-wrap gap-3">{acts.map(([l, to], i) => <a key={to} className={`lp-btn ${i ? 'lp-btn-ghost' : 'lp-btn-white'}`} href={to}>{t(l, lang)}</a>)}</div>
+const Acts = ({ acts, lang }: { acts: [Text, string][]; lang: Lang }) => <div className="mt-8 flex flex-wrap gap-3">{acts.map(([l, to], i) => {
+  const first = to === '/builder' && !getToken()  // the editor needs an account: sign in, then on into it (after.ts)
+  return <a key={to} className={`lp-btn ${i ? 'lp-btn-ghost' : 'lp-btn-white'}`} href={first ? '#/login' : to} onClick={() => { if (first) keepAfter(to) }}>{t(first ? S.inFirst : l, lang)}</a>
+})}</div>
 
 export function Product({ id: asked, dark, setDark }: { id?: string; dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()

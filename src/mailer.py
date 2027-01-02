@@ -393,6 +393,11 @@ def two_step_reset_mail(url: str, ready: str, hours: int, days: int, lang: str |
     return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("p", say("b")), ("note", say("n")), ("button", say("go"), url)], say("f"), lang=lang)
 
 
+def forum_team_mail(what: str, url: str) -> tuple[str, str, str]:
+    return _mail(what, what, "The words are in the Forum only.", [("p", "The words are in the Forum only."), ("button", "Open the Forum", url)],
+                 "You got this email because this address looks after the LARIS Forum.")
+
+
 def ticket_team_mail(no: int, app: str, what: str, url: str) -> tuple[str, str, str]:
     return _mail(f"{what}: {no} ({app})", f"{what}: {no}", f"About: {app}.", [("p", f"It is about: {app}. The words are on the desk only."), ("button", "Open the help desk", url)],
                  "You got this email because this address looks after the LARIS help desk.")

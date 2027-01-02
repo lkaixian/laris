@@ -34,6 +34,12 @@ const reload: L3 = ['Reload the page, so that you see the newest state.', 'Muat 
 const runs: L3 = ['If this is a server of your own, tell the person who runs it exactly what the message says.', 'Jika ini pelayan anda sendiri, beritahu orang yang mengurusnya tepat apa yang tertulis.', '如果这是您自己的服务器，请把提示内容原样告诉管理服务器的人。']
 
 export const REASONS: Reason[] = [
+  r('forum', 'online', ['The Forum does not take what you wrote', 'Forum tidak menerima apa yang anda tulis', '论坛不接受您写的内容'],
+    ['Everybody can read the Forum, so it checks names, keeps keys and passwords out, and our team can close a topic.', 'Semua orang boleh membaca Forum, jadi ia menyemak nama, menolak kunci dan kata laluan, dan pasukan kami boleh menutup topik.', '论坛人人可读，因此会检查名称、拦截密钥和密码，我们的团队也可以关闭主题。'], [
+      ['Is it about a name? Choose another one. It may not look like the name of our team or of another person.', 'Tentang nama? Pilih yang lain. Ia tidak boleh menyerupai nama pasukan kami atau orang lain.', '与名称有关？请换一个，不能与我们的团队或他人相似。'],
+      ['Is it about a key or a password? Take it out of the text. If it was ever shown to others, make a new one.', 'Tentang kunci atau kata laluan? Buangkannya daripada teks. Jika pernah dilihat orang lain, buat yang baharu.', '与密钥或密码有关？请从内容中删除；如果曾被他人看到，请重新生成。'],
+      ['Is the topic closed? Write a new one and name the old title.', 'Topik sudah ditutup? Tulis topik baharu dan sebut tajuk lama.', '主题已关闭？请发起新主题并注明原标题。']],
+    /([Tt]he Forum|our team\. Choose another|This topic is closed|topics under News|You wrote a lot in a short time)/, 'forum'),
   // ---- signing in
   r('wrong-password', 'signin', ['The user name, email or password is not accepted', 'Nama pengguna, e-mel atau kata laluan tidak diterima', '用户名、邮箱或密码不被接受'],
     ['What was typed does not match an account. For your safety LARIS does not say which part is wrong.', 'Apa yang ditaip tidak sepadan dengan mana-mana akaun. Demi keselamatan anda, LARIS tidak menyatakan bahagian mana yang salah.', '输入的内容与任何账户都不匹配。为了安全，LARIS 不会说明哪一部分有误。'], [

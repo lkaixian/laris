@@ -47,6 +47,7 @@ from .api import websites as website_routes
 from .api import forms as form_routes
 from .api import same_person
 from .api import tickets as ticket_routes
+from .api import forum as forum_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
@@ -137,6 +138,7 @@ app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
 app.include_router(storage_routes.r)
 app.include_router(ticket_routes.r)
+app.include_router(forum_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(bukku_routes.r)

@@ -340,6 +340,16 @@ export const SUPPORT: Article[] = [
       h('Your own HTML, CSS and JavaScript', 'HTML, CSS dan JavaScript anda sendiri', '您自己的 HTML、CSS 和 JavaScript'),
       p('An AI coding tool can also build a website of its own files and upload it: single files, or a whole .zip through an address that works once, for 10 minutes. It waits until it is published. The rules are in the guide Use your own website as your shop page.', 'Alat AI pengaturcaraan juga boleh membina laman web daripada fail sendiri dan memuat naiknya: fail satu demi satu, atau satu .zip melalui alamat yang berfungsi sekali sahaja, selama 10 minit. Ia menunggu sehingga diterbitkan. Peraturannya ada dalam panduan Guna laman web anda sendiri sebagai halaman kedai.', 'AI 编程工具也可以用自己的文件制作网站并上传：逐个文件，或通过 10 分钟内有效一次的地址上传整个 .zip。发布之前顾客看不到。规则见"用自己的网站作为店面"指南。'),
     ], ['ai-tools', 'online-shop', 'own-shop-website'], 'claude code|codex|ai tool|website|publish|upload|share|stop sharing|mcp|html|css', 'alat ai|laman web|terbit|muat naik|kongsi', 'AI 工具|网站|发布|上传|分享'),
+  art('forum', ['Ask and answer in the Forum', 'Tanya dan jawab dalam Forum', '在论坛提问与回答'],
+    ['Questions, ideas and work of other shops, with answers from our team. Everybody can read it; writing needs a LARIS account.', 'Soalan, cadangan dan hasil kedai lain, dengan jawapan pasukan kami. Semua orang boleh membacanya; menulis memerlukan akaun LARIS.', '其他商家的提问、建议和作品，以及我们团队的回答。人人可读，发帖需要 LARIS 账户。'], [
+      steps(
+        ['Open Community in the top bar, then Forum. Search first: somebody may have asked it already.', 'Buka Komuniti di bar atas, kemudian Forum. Cari dahulu: mungkin sudah ada yang bertanya.', '点顶部的“社区”，再点“论坛”。先搜索：可能已有人问过。'],
+        ['Press Write a topic and choose the name others will see. It is not your account name and not the name of your business.', 'Tekan Tulis topik dan pilih nama yang dilihat orang lain. Ia bukan nama akaun atau nama perniagaan anda.', '点“发起主题”，选择他人看到的名称。它不是您的账户名，也不是商家名称。'],
+        ['Write what you want to know and publish it. Come back to the topic to see answers.', 'Tulis apa yang anda ingin tahu dan terbitkan. Kembali ke topik itu untuk melihat jawapan.', '写下您的问题并发布，之后回到该主题查看回复。']),
+      note('Everybody can read the Forum without an account. Never write names, phone numbers or prices of customers, and no keys or passwords. For something private, use Report a bug instead.', 'Semua orang boleh membaca Forum tanpa akaun. Jangan tulis nama, nombor telefon atau harga pelanggan, dan jangan tulis kunci atau kata laluan. Untuk perkara peribadi, guna Lapor pepijat.', '论坛无需账户即可阅读。请勿写入顾客姓名、电话或价格，也不要写密钥或密码。私密事项请用“报告错误”。'),
+      h('Take back or report a post', 'Tarik balik atau lapor tulisan', '撤回或举报帖子'),
+      p('Press Delete under your own post to take it back; answers of others stay. Press Report under a post that is spam, rude or shows private details. Our team looks at it, and a post reported by three businesses is hidden at once.', 'Tekan Padam di bawah tulisan anda untuk menariknya balik; jawapan orang lain kekal. Tekan Lapor di bawah tulisan yang spam, kasar atau mendedahkan maklumat peribadi. Pasukan kami menyemaknya, dan tulisan yang dilaporkan oleh tiga perniagaan disembunyikan serta-merta.', '点自己帖子下的“删除”即可撤回，他人的回复会保留。遇到垃圾信息、粗鲁内容或泄露隐私的帖子，请点“举报”。我们的团队会处理，被三个商家举报的帖子会立即隐藏。'),
+    ], ['report-a-problem'], 'forum|community|question|ask|topic|post|discussion|idea', 'forum|komuniti|soalan|tanya|topik|cadangan', '论坛|社区|提问|主题|讨论|建议'),
   art('laris-forms', ['Make a form for customers with LARIS Forms', 'Buat borang untuk pelanggan dengan LARIS Forms', '用 LARIS Forms 制作顾客表单'],
     ['Orders, measurements, approvals or feedback, by link, QR code or on your website. The owner makes forms; answers can be read by everyone who may see customers.', 'Pesanan, ukuran, kelulusan atau maklum balas, melalui pautan, kod QR atau di laman web anda. Pemilik membuat borang; jawapan boleh dibaca oleh semua yang boleh melihat pelanggan.', '用链接、二维码或在网站上收集订单、尺寸、确认或反馈。表单由老板制作；有权查看顾客的人都能查看回复。'], [
       steps(
@@ -856,7 +866,7 @@ export const TOPICS: Topic[] = [
     'enterprise-choose enterprise-windows enterprise-docker enterprise-linux enterprise-address enterprise-backups enterprise-ai enterprise-ai-control enterprise-chats enterprise-limits enterprise-updates enterprise-problems enterprise-commands enterprise-licence-check enterprise-remove'),
   topic('fix', 'warn', { en: 'Fix a problem', ms: 'Baiki masalah', zh: '解决问题', ta: 'சிக்கலைச் சரிசெய்' },
     { en: 'What a message means and what to do next.', ms: 'Maksud mesej dan apa yang perlu dibuat.', zh: '消息的含义和下一步操作。', ta: 'ஒரு செய்தியின் பொருளும் அடுத்து செய்ய வேண்டியதும்.' },
-    'cannot-reach-laris error-messages email-code-missing changes-not-saved account-standing windows-warning report-a-problem'),
+    'cannot-reach-laris error-messages email-code-missing changes-not-saved account-standing windows-warning report-a-problem forum'),
 ]
 
 export const EVERY: Article[] = [...ARTICLES, ...SUPPORT]

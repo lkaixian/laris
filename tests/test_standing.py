@@ -103,4 +103,4 @@ def test_every_sending_route_of_the_limit_exists():
     paths = {re.sub(r"\{[^}]+\}", "x", p) for m, p in write_routes()}
     hit = {p for p in paths if lic.SENDS.fullmatch(p)}
     assert hit == {f"/api/{p}" for p in ("documents/x/send", "documents/x/whatsapp", "deal-docs/x/send", "deal-docs/x/delivery-link", "jobs/x/deposit-link", "receivables/reminders/run",
-                                         "rfq", "inbox/x/reply", "followups/x", "chain/x/shipping-requests", "website/publish", "shop/site/live", "forms/x/publish")}
+                                         "rfq", "inbox/x/reply", "followups/x", "chain/x/shipping-requests", "website/publish", "shop/site/live", "forms/x/publish", "forum", "forum/x/posts")}

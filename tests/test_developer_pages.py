@@ -185,7 +185,7 @@ def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
     for name, there in (("PRODUCTS: ", sitepage.PRODUCTS), ("COMMUNITY: ", sitepage.COMMUNITY)):  # the two panels: the same places, names and lines
         tiles = re.findall(r"to: '([^']+)', name: (?:\{ en: '([^']+)'.*?|C\.status), line: \{ en: '([^']+)'", chrome.split(name, 1)[1].split("\n]", 1)[0])
         assert tiles == [(bare(h), "" if h == "/status" else n, x) for h, n, x, _ in there], name
-    assert len(sitepage.PRODUCTS) == 8 and len(sitepage.COMMUNITY) == 6
+    assert len(sitepage.PRODUCTS) == 8 and len(sitepage.COMMUNITY) == 7
     foot = chrome.split("const FOOT", 1)[1].split("\n]\n", 1)[0]
     assert re.findall(r"\n    \['([^']+)', ", foot) == [h.removeprefix("/") if h.startswith("/#") else h for _, links in sitepage.FOOT for h, _ in links]
     assert re.findall(r"\n  \[\{ en: '([^']+)'", foot) == [t for t, _ in sitepage.FOOT] and f"SALES = '{sitepage.SALES}'" in (WEB / "ContactUs.tsx").read_text(encoding="utf-8")

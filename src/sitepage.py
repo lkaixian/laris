@@ -63,6 +63,7 @@ PRODUCTS = (
 )
 # What Community opens: COMMUNITY in web/src/SiteChrome.tsx.
 COMMUNITY = (
+    ("/#/forum", "Forum", "Ask other shops and our team", "M4 5h16v11H9l-5 4z"),
     ("/#/support", "Learn", "Guides with pictures, and the first steps", "M5 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5z M21 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"),
     ("/#/problems", "Problems and fixes", "What a message means and what to do about it", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M21 21l-4.3-4.3"),
     ("/#/community", "Community Edition", "LARIS on your own computer, with the plan you have", "M15 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-4A3.5 3.5 0 0 0 4 18.5V20 M9.5 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M19 8v6 M16 11h6"),
@@ -79,7 +80,7 @@ FOOT = (
 )
 SALES = "larisniagaofficial@gmail.com"  # as in web/src/ContactUs.tsx
 
-SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "/#/community", "/#/security", "https://github.com/larisniaga", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
+SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "/#/community", "/#/forum", "/#/security", "https://github.com/larisniaga", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:
@@ -92,7 +93,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     tiles = {"Product": PRODUCTS, "Community": COMMUNITY}
     lit = {"Community": path == "/status" or path in PAPERS}
     here = lambda l: ' aria-current="true"' if lit.get(l) else ""  # noqa: E731
-    menu = lambda l: (f'<div class="sc-prod"><button type="button" class="sc-link" aria-expanded="false" aria-controls="sc-{l}"{here(l)}>{l}{chev}</button><div class="sc-panel" id="sc-{l}"><div class="sc-grid" data-cols="{4 if l == "Product" else 3}">'  # noqa: E731
+    menu = lambda l: (f'<div class="sc-prod"><button type="button" class="sc-link" aria-expanded="false" aria-controls="sc-{l}"{here(l)}>{l}{chev}</button><div class="sc-panel" id="sc-{l}"><div class="sc-grid">'  # noqa: E731
                       + "".join(f'<a class="sc-item" href="{h}"{cur(h)}>{ico(d)}<span><b>{n}</b><small>{x}</small></span></a>' for h, n, x, d in tiles[l]) + '</div></div></div>')
     group = lambda l: f'<details class="sc-group"><summary{here(l)}>{l}{chev}</summary>' + "".join(f'<a class="sc-item" href="{h}">{ico(d)}<b>{n}</b></a>' for h, n, _, d in tiles[l]) + '</details>'  # noqa: E731
     bar = OWN_NAV if own() else NAV
@@ -103,7 +104,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     foot = "".join(f'<div><h2>{t}</h2><ul>' + "".join(f'<li><a href="{h}">{l}</a></li>' for h, l in x) + '</ul></div>' for t, x in cols)
     mail = "" if own() else f'<ul><li><a href="mailto:{SALES}">{SALES}</a></li></ul>'
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/brand/laris-{"enterprise" if own() else "mark"}.png">{head}'
-            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><link rel="stylesheet" href="/bar.css?v=1"><script src="/skin.js?v=6"></script>'
+            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><link rel="stylesheet" href="/bar.css?v=2"><script src="/skin.js?v=6"></script>'
             f'<header class="sc-head"><div class="sc-bar"><a class="sc-logo" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'
             f'<nav class="sc-nav" aria-label="Pages">{nav}</nav><div class="sc-right">{enter}</div>'
             f'<details class="sc-menu"><summary>Menu</summary><div class="sc-sheet"><nav aria-label="Pages">{rows}</nav><div class="sc-sheet-foot"><span></span>{enter}</div></div></details></div></header>'

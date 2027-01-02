@@ -84,6 +84,7 @@ export const PRODUCTS: Tile[] = [
 
 // What the Community button opens. The same list, in English, is COMMUNITY in src/sitepage.py: change both together.
 const COMMUNITY: Tile[] = [
+  { icon: 'ask', to: '#/forum', name: { en: 'Forum', ms: 'Forum', zh: '论坛', ta: 'மன்றம்' }, line: { en: 'Ask other shops and our team', ms: 'Tanya kedai lain dan pasukan kami', zh: '向其他商家和我们的团队提问', ta: 'மற்ற கடைகளிடமும் எங்கள் குழுவிடமும் கேளுங்கள்' } },
   { icon: 'book', to: '#/support', name: { en: 'Learn', ms: 'Belajar', zh: '学习', ta: 'கற்றுக்கொள்ளுங்கள்' }, line: { en: 'Guides with pictures, and the first steps', ms: 'Panduan bergambar, dan langkah pertama', zh: '图文指南和入门步骤', ta: 'படங்களுடன் வழிகாட்டிகள், முதல் படிகள்' } },
   { icon: 'search', to: '#/problems', name: { en: 'Problems and fixes', ms: 'Masalah dan penyelesaian', zh: '问题与解决方法', ta: 'சிக்கல்களும் தீர்வுகளும்' }, line: { en: 'What a message means and what to do about it', ms: 'Maksud sesuatu mesej dan apa yang perlu dibuat', zh: '各种提示的含义和处理方法', ta: 'ஒரு செய்தியின் பொருளும் என்ன செய்ய வேண்டும் என்பதும்' } },
   { icon: 'team', to: '#/community', name: { en: 'Community Edition', ms: 'Edisi Komuniti', zh: '社区版', ta: 'சமூகப் பதிப்பு' }, line: { en: 'LARIS on your own computer, with the plan you have', ms: 'LARIS pada komputer anda sendiri, dengan pelan yang anda ada', zh: '用现有套餐，在自己的电脑上运行 LARIS', ta: 'உங்கள் திட்டத்துடன், உங்கள் சொந்தக் கணினியில் LARIS' } },
@@ -104,7 +105,7 @@ function MenuButton({ x, on, tiles }: { x: NavItem; on: boolean; tiles: Tile[] }
       <button type="button" className="sc-link" aria-expanded={open} aria-controls={`sc-${x.id}`} aria-current={on ? 'true' : undefined}
         onClick={e => { e.currentTarget.focus(); set((e.nativeEvent as PointerEvent).pointerType === 'mouse' || !open) }}>
         <span>{t(x.label)}</span><Icon name="down" className="sc-chev size-4" /></button>
-      <div id={`sc-${x.id}`} className="sc-panel"><div className="sc-grid" data-cols={tiles.length % 4 ? 3 : 4}>
+      <div id={`sc-${x.id}`} className="sc-panel"><div className="sc-grid">
         {tiles.map(p => (
           <a key={p.to} href={p.to} className="sc-item" onClick={() => { set(false); goTo(p.to) }}>
             <span className="sc-ico"><Icon name={p.icon} /></span><span><b>{t(p.name)}</b><small>{t(p.line)}</small></span></a>

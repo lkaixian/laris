@@ -1,4 +1,5 @@
 import { codeIn, keepCode, keptCode } from './installerCode'
+import { backToForum } from './after'
 import { HelloBanner } from './HelloBanner'
 import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -49,6 +50,7 @@ const Product = lazyNamed(() => import('./Product'), 'Product')
 const Community = lazyNamed(() => import('./Community'), 'Community')
 const Security = lazyNamed(() => import('./Community'), 'Security')
 const Problems = lazyNamed(() => import('./Problems'), 'Problems')
+const Forum = lazyNamed(() => import('./Forum'), 'Forum')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
@@ -797,6 +799,7 @@ function AppShell() {
   if (route === 'product' && ours) return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'community') return <Community dark={dark} setDark={setDark} />  // public
   if (route === 'problems') return <Problems arg={arg} dark={dark} setDark={setDark} />  // public
+  if (route === 'forum') return <Forum arg={arg} dark={dark} setDark={setDark} />  // public to read
   if (route === 'security') return <Security dark={dark} setDark={setDark} />  // public
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
@@ -809,7 +812,7 @@ function AppShell() {
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} onDone={() => { location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
-    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }
+    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : backToForum() ?? '#/home'; setGate('ready'); setTries(t => t + 1) }
     if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />

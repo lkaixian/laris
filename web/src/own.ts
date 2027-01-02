@@ -6,4 +6,4 @@ export const STORE = document.documentElement.hasAttribute('data-store')
 export const HOME = document.documentElement.hasAttribute('data-home') ? '/site/' : ''
 export const HOUSE = OWN || STORE
 // Pages that sell LARIS or open an account with us: on an own server their addresses lead to its sign-in page.
-export const SALES = STORE ? ['welcome', 'enterprise', 'product', 'community', 'security', 'register', 'open'] : ['welcome', 'pricing', 'enterprise', 'product', 'community', 'security', 'register', 'start']
+export const SALES = STORE ? ['welcome', 'enterprise', 'product', 'community', 'forum', 'security', 'register', 'open'] : ['welcome', 'pricing', 'enterprise', 'product', 'community', 'forum', 'security', 'register', 'start']

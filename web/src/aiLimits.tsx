@@ -13,12 +13,15 @@ export const TOOLS: [string, Text][] = [
   ['price_items', x('Work out selling prices with my price rules', 'Kira harga jualan dengan peraturan harga saya', '用我的定价规则计算售价', 'என் விலை விதிகளைக் கொண்டு விற்பனை விலையைக் கணக்கிடு')],
   ['list_orders', x('See my orders and what is still to pay, without customer names', 'Lihat pesanan saya dan baki belum dibayar, tanpa nama pelanggan', '查看我的订单和未付余额，不含客户姓名', 'என் ஆர்டர்களையும் மீதிக் கட்டணத்தையும் பார்க்க, வாடிக்கையாளர் பெயர்கள் இல்லாமல்')],
   ['document_templates', x('Suggest a new look for my invoices and other papers', 'Cadangkan rupa baharu untuk invois dan dokumen lain saya', '为我的发票和其他单据建议新样式', 'என் இன்வாய்ஸ் மற்றும் பிற ஆவணங்களுக்குப் புதிய தோற்றத்தைப் பரிந்துரை')],
+  ['forms', x('Read my forms and write drafts of forms', 'Baca borang saya dan tulis draf borang', '查看我的表单并撰写表单草稿', 'என் படிவங்களைப் படித்து, படிவ வரைவுகளை எழுது')],
+  ['form_answers', x('Read what customers answered in my forms, without their names and contacts', 'Baca jawapan pelanggan dalam borang saya, tanpa nama dan butiran hubungan', '查看顾客在我的表单中的回复，不含姓名和联系方式', 'என் படிவங்களில் வாடிக்கையாளர்களின் பதில்களைப் படி, பெயர் மற்றும் தொடர்பு விவரம் இல்லாமல்')],
 ]
 // What a key for the business's own programs may read besides prices (src/api/read_api.py).
 export const READS: [string, Text][] = [
   ['orders', x('Orders, with what is still to pay', 'Pesanan, dengan baki yang belum dibayar', '订单及未付余额', 'ஆர்டர்கள், மீதிக் கட்டணத்துடன்')],
   ['papers', x('Invoices, delivery orders, receipts and other papers', 'Invois, pesanan penghantaran, resit dan dokumen lain', '发票、送货单、收据和其他单据', 'இன்வாய்ஸ், டெலிவரி ஆணை, ரசீது மற்றும் பிற ஆவணங்கள்')],
   ['customers', x('Customers, with phone and address', 'Pelanggan, dengan telefon dan alamat', '客户及电话和地址', 'வாடிக்கையாளர்கள், தொலைபேசி மற்றும் முகவரியுடன்')],
+  ['form_answers', x('Answers to my forms, with names and contacts', 'Jawapan borang saya, dengan nama dan butiran hubungan', '我的表单回复，含姓名和联系方式', 'என் படிவங்களின் பதில்கள், பெயர் மற்றும் தொடர்பு விவரத்துடன்')],
 ]
 export const SOURCES: [string, Text][] = [
   ['quotes', x('Quotes I sent', 'Sebut harga yang saya hantar', '我发出的报价单', 'நான் அனுப்பிய மேற்கோள்கள்')],

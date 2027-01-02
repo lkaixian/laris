@@ -16,6 +16,7 @@
   .b-narrow > * { max-width: 48rem; }
   .b-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .75rem; }
   .b-tile { display: flex; align-items: center; gap: .85rem; min-height: 5rem; text-align: left; cursor: pointer; transition: transform .15s; }
+  .b-file:focus-within { outline: 3px solid var(--ring, currentColor); outline-offset: 2px; }
   .b-tile:hover { transform: translateY(-2px); }
   .b-tile small { display: block; font-size: .8125rem; color: var(--muted); }
   .b-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }

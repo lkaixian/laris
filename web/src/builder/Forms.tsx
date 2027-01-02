@@ -47,11 +47,22 @@ export function Forms({ owner }: { owner: boolean }) {
   const [busy, setBusy] = useState(false)
   const [doomed, setDoomed] = useState<Summary>()
   const forms = s.data?.forms ?? []
-  const make = async (r: typeof READY[number]) => {
+  const make = async (draft: Draft) => {
     if (busy) return
     setBusy(true)
-    try { location.hash = `#/form/${(await api<Form>('POST', '/forms', { draft: draftFrom(r, getLang()) })).id}` }
+    try { location.hash = `#/form/${(await api<Form>('POST', '/forms', { draft })).id}` }
     catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
+  }
+  const takeIn = async (file: File) => {
+    if (busy) return
+    setBusy(true)
+    const body = new FormData()
+    body.append('file', file)
+    try {
+      const { forms: made } = await api<{ forms: { id: string }[] }>('POST', '/forms/import', body)
+      if (made.length === 1) location.hash = `#/form/${made[0].id}`
+      else { toast(t(S.fileMade).replace('{0}', String(made.length))); s.reload() }
+    } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const remove = async (f: Summary) => {
     setDoomed(undefined)
@@ -69,10 +80,14 @@ export function Forms({ owner }: { owner: boolean }) {
       {owner && <section className="grid gap-3" aria-labelledby="nf-h">
         <h2 id="nf-h" className="text-md font-semibold">{t(S.newForm)}</h2>
         <div className="b-tiles">{READY.map(r => (
-          <button key={r.name.en} type="button" className="card b-tile" aria-disabled={busy || undefined} onClick={() => void make(r)}>
+          <button key={r.name.en} type="button" className="card b-tile" aria-disabled={busy || undefined} onClick={() => void make(draftFrom(r, getLang()))}>
             <span className="glass-icon"><Icon name={r.icon} /></span><span className="min-w-0"><b>{t(r.name)}</b><small>{t(r.says)}</small></span>
           </button>
-        ))}</div>
+        ))}
+          <label className="card b-tile b-file"><input type="file" accept=".json,.yaml,.yml,.xlsx" className="sr-only" disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void takeIn(f) }} />
+            <span className="glass-icon"><Icon name="upload" /></span><span className="min-w-0"><b>{t(S.fileIn)}</b><small>{t(S.fileInP)}</small></span></label>
+        </div>
+        <p className="text-sm text-muted">{t(S.fileHow)} <a className="link" href="/#/developers/form-files" target="_blank" rel="noopener">{t(S.fileHowL)}</a></p>
       </section>}
       <section className="grid gap-3" aria-labelledby="mf-h">
         <h2 id="mf-h" className="text-md font-semibold">{t(S.yourForms)}</h2>

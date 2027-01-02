@@ -3,6 +3,7 @@ server with no script; the preview and a refused answer are drawn by the same fu
 import csv
 import html
 import io
+import json
 import re
 import secrets
 import time
@@ -14,17 +15,17 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import anyio
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from psycopg.types.json import Jsonb
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
 from reportlab.lib.units import mm
 from starlette.exceptions import HTTPException
 
-from .. import auth, db, duitnow, mailer, ocr, push, quote_pdf, shop_design, watch
+from .. import auth, db, duitnow, form_file, mailer, ocr, push, quote_pdf, shop_design, watch
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
@@ -74,7 +75,7 @@ Line = Annotated[str, AfterValidator(lambda s: _text(s).replace("\n", " "))]
 
 
 class Question(BaseModel, extra="forbid"):
-    id: str = Field(pattern=r"^[a-z0-9]{4,12}$")
+    id: str = Field(default_factory=lambda: secrets.token_hex(3), pattern=r"^[a-z0-9]{4,12}$")  # a form written by hand or by an AI tool may leave it out
     type: Literal["short", "long", "choice", "choices", "date", "number", "size", "product", "photo"]
     label: Line = Field("", max_length=200)
     help: Long = Field("", max_length=300)
@@ -717,7 +718,7 @@ def _url(request: Request, slug: str) -> str:
     return f"{mailer.base_url() or str(request.base_url).rstrip('/')}/f/{slug}"
 
 
-def _mine(ctx: Ctx, fid: UUID) -> dict:
+def mine(ctx: Ctx, fid: UUID) -> dict:
     f = ctx.conn.execute(ROW + "and f.id=%s", (ctx.tenant_id, fid)).fetchone()
     if not f:
         raise ApiError(404, "not_found", "form not found")
@@ -725,7 +726,7 @@ def _mine(ctx: Ctx, fid: UUID) -> dict:
 
 
 def _one(ctx: Ctx, fid: UUID, request: Request, status: int = 200):
-    f = _mine(ctx, fid)
+    f = mine(ctx, fid)
     url = _url(request, f["slug"])
     return reply(ctx, {**f, "designs": [{k: x[k] for k in ("id", "name", "colors")} for x in shop_design.DESIGNS], "plan_max": _plan_max(ctx.conn, ctx.tenant_id), "url": url, "embed": f'<iframe src="{url}" title="Form" width="100%" height="720" style="border:0"></iframe>', "qr_svg": duitnow.svg(url)}, status)
 
@@ -738,15 +739,64 @@ def forms(request: Request, ctx: Ctx = Depends(read_ctx)):
                                   "url": _url(request, f["slug"])} for f in rows]})
 
 
+def add(ctx: Ctx, d: Draft, event: str = "form made") -> UUID:
+    check_secret(d)
+    if ctx.conn.execute("select count(*) as n from forms where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_FORMS:
+        raise ApiError(422, "too_many", f"At most {MAX_FORMS} forms in a business. Delete one you no longer use.")
+    fid = ctx.conn.execute("insert into forms(tenant_id, slug, draft) values (%s,%s,%s) returning id", (ctx.tenant_id, secrets.token_hex(8), Jsonb(d.model_dump()))).fetchone()["id"]
+    audit(ctx, "forms", fid, event)
+    return fid
+
+
 @r.post("/api/forms")
 def create(body: DraftIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    check_secret(body.draft)
-    if ctx.conn.execute("select count(*) as n from forms where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_FORMS:
-        raise ApiError(422, "too_many", f"At most {MAX_FORMS} forms in a business. Delete one you no longer use.")
-    fid = ctx.conn.execute("insert into forms(tenant_id, slug, draft) values (%s,%s,%s) returning id", (ctx.tenant_id, secrets.token_hex(8), Jsonb(body.draft.model_dump()))).fetchone()["id"]
-    audit(ctx, "forms", fid, "form made")
-    return _one(ctx, fid, request, 201)
+    return _one(ctx, add(ctx, body.draft), request, 201)
+
+
+# ---------- a form as a file ----------
+FileKind = Literal["json", "yaml", "xlsx"]
+MAX_FILE = 1_000_000
+
+
+def _file(d: Draft, kind: str, name: str) -> Response:
+    plain = Draft().model_dump()
+    out = {"title": d.title, **{k: v for k, v in d.model_dump(exclude={"questions", "title"}).items() if v != plain[k] or k == "lang"}, "questions": [
+        {"id": q.id, "type": q.type, **{k: v for k, v in q.model_dump(exclude={"id", "type"}).items() if v not in ("", None, [], False)}} for q in d.questions]}
+    return Response(form_file.write(out, kind), media_type=form_file.KINDS[kind], headers={"Content-Disposition": f'attachment; filename="{name}.{kind}"'})
+
+
+@r.get("/api/public/form-sample")
+def sample(format: FileKind = "xlsx"):
+    """A form to start from in each kind of file, for whoever writes forms in another program. Nothing of a business is in it."""
+    return Response(form_file.write(form_file.SAMPLE, format), media_type=form_file.KINDS[format], headers={"Content-Disposition": f'attachment; filename="laris-form-sample.{format}"'})
+
+
+@r.get("/api/forms/{fid}/file")
+def as_file(fid: UUID, format: FileKind = "json", ctx: Ctx = Depends(read_ctx)):
+    """The draft without any answer: to keep, to change in another program, or to take to another LARIS."""
+    require_owner(ctx)
+    f = mine(ctx, fid)
+    return _file(Draft.model_validate(f["draft"]), format, f"form-{f['slug']}")
+
+
+@r.post("/api/forms/import")
+def take_in(request: Request, file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """One form or a list of them from a JSON, YAML or Excel file: new drafts, all of them or none. Nothing is published."""
+    require_owner(ctx)
+    data, made = file.file.read(MAX_FILE + 1), []
+    if len(data) > MAX_FILE:
+        raise ApiError(413, "too_large", "A file with forms may be up to 1 MB.")
+    try:
+        for n, x in enumerate(form_file.read(data), 1):
+            made.append(Draft.model_validate(x))
+    except ValidationError as e:
+        bad = e.errors()[0]
+        at = ("question {} ".format(bad["loc"][1] + 1) if len(bad["loc"]) > 1 and bad["loc"][0] == "questions" and isinstance(bad["loc"][1], int) else "") + str(bad["loc"][-1] if bad["loc"] else "")
+        raise ApiError(422, "bad_form_file", f"Form {n} in the file, {at.strip() or 'the form'}: {bad['msg']}") from None
+    except ValueError as e:
+        raise ApiError(422, "bad_form_file", f"The file could not be read as a form: {e}") from None
+    return reply(ctx, {"forms": [{"id": add(ctx, d, "form made from a file"), "title": d.title} for d in made]}, 201)
 
 
 @r.post("/api/forms/preview")
@@ -765,7 +815,7 @@ def one(fid: UUID, request: Request, ctx: Ctx = Depends(read_ctx)):
 @r.put("/api/forms/{fid}")
 def save(fid: UUID, body: DraftIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    _mine(ctx, fid)
+    mine(ctx, fid)
     check_secret(body.draft)
     ctx.conn.execute("update forms set draft=%s, updated_at=now() where id=%s and tenant_id=%s", (Jsonb(body.draft.model_dump()), fid, ctx.tenant_id))
     # not in the activity log: the editor saves by itself all the time, and customers see nothing of it before publishing
@@ -775,8 +825,8 @@ def save(fid: UUID, body: DraftIn, request: Request, ctx: Ctx = Depends(write_ct
 @r.post("/api/forms/{fid}/publish")
 def publish(fid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    check_whole(Draft.model_validate(_mine(ctx, fid)["draft"]))
-    n = _keep(ctx, fid)
+    check_whole(Draft.model_validate(mine(ctx, fid)["draft"]))
+    n = keep(ctx, fid)
     ctx.conn.execute("update form_versions set published_at=now() where form_id=%s and number=%s and tenant_id=%s", (fid, n, ctx.tenant_id))
     ctx.conn.execute("update forms set published=draft, published_at=now(), version=%s, open=true, updated_at=now() where id=%s and tenant_id=%s", (n, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, "form published")
@@ -784,7 +834,7 @@ def publish(fid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 
 # ---------- save points ----------
-def _keep(ctx: Ctx, fid: UUID, name: str = "") -> int:
+def keep(ctx: Ctx, fid: UUID, name: str = "") -> int:
     """The draft as it is now becomes a version -> its number. The newest one is used again when nothing has changed since."""
     f = ctx.conn.execute("select draft, version from forms where id=%s and tenant_id=%s for update", (fid, ctx.tenant_id)).fetchone()  # one at a time: the next number is worked out here
     last = ctx.conn.execute("select number, name, draft from form_versions where form_id=%s and tenant_id=%s order by number desc limit 1", (fid, ctx.tenant_id)).fetchone()
@@ -812,7 +862,7 @@ def _differs(old: dict | None, new: dict) -> dict:
 
 
 def _versions(ctx: Ctx, fid: UUID):
-    f = _mine(ctx, fid)
+    f = mine(ctx, fid)
     rows = ctx.conn.execute("""select v.number, v.name, v.draft, v.at, v.published_at, coalesce(u.name, '') as by from form_versions v left join users u on u.id = v.made_by and u.tenant_id = v.tenant_id
                                where v.form_id=%s and v.tenant_id=%s order by v.number""", (fid, ctx.tenant_id)).fetchall()
     return reply(ctx, {"versions": [{**{k: x[k] for k in ("number", "name", "at", "by", "published_at")}, "live": x["number"] == f["version"], **_differs(old and old["draft"], x["draft"])}
@@ -829,8 +879,8 @@ def versions(fid: UUID, ctx: Ctx = Depends(read_ctx)):
 @r.post("/api/forms/{fid}/versions")
 def save_point(fid: UUID, body: PointIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    _mine(ctx, fid)
-    n = _keep(ctx, fid, " ".join(body.name.split()))
+    mine(ctx, fid)
+    n = keep(ctx, fid, " ".join(body.name.split()))
     audit(ctx, "forms", fid, f"form save point {n} made")
     return _versions(ctx, fid)
 
@@ -848,7 +898,7 @@ def version(fid: UUID, number: int, ctx: Ctx = Depends(read_ctx)):
 @r.delete("/api/forms/{fid}/versions/{number}")
 def drop_version(fid: UUID, number: int, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    if _mine(ctx, fid)["version"] == number:
+    if mine(ctx, fid)["version"] == number:
         raise ApiError(409, "live_version", "Customers see this version now. Publish another one first.")
     if not ctx.conn.execute("delete from form_versions where form_id=%s and number=%s and tenant_id=%s returning number", (fid, number, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "save point not found")
@@ -859,7 +909,7 @@ def drop_version(fid: UUID, number: int, ctx: Ctx = Depends(write_ctx)):
 @r.post("/api/forms/{fid}/open")
 def set_open(fid: UUID, body: OpenIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    if not _mine(ctx, fid)["published"]:
+    if not mine(ctx, fid)["published"]:
         raise ApiError(409, "not_published", "Publish the form first.")
     ctx.conn.execute("update forms set open=%s, updated_at=now() where id=%s and tenant_id=%s", (body.open, fid, ctx.tenant_id))
     audit(ctx, "forms", fid, f"form {'opened' if body.open else 'closed'}")
@@ -870,7 +920,7 @@ def set_open(fid: UUID, body: OpenIn, request: Request, ctx: Ctx = Depends(write
 def set_rules(fid: UUID, body: RulesIn, request: Request, ctx: Ctx = Depends(write_ctx)):
     """How long answers stay and how many a day may come. They count at once, without publishing."""
     require_owner(ctx)
-    old, most = _mine(ctx, fid), _plan_max(ctx.conn, ctx.tenant_id)
+    old, most = mine(ctx, fid), _plan_max(ctx.conn, ctx.tenant_id)
     if body.day_max and most is not None and body.day_max > most:
         raise ApiError(422, "over_plan", f"Your plan allows {most} answers a day. Choose a smaller number.")
     ctx.conn.execute("update forms set keep_days=%s, day_max=%s where id=%s and tenant_id=%s", (body.keep_days, body.day_max, fid, ctx.tenant_id))
@@ -881,7 +931,7 @@ def set_rules(fid: UUID, body: RulesIn, request: Request, ctx: Ctx = Depends(wri
 @r.delete("/api/forms/{fid}")
 def remove(fid: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    n = _mine(ctx, fid)["answers"]
+    n = mine(ctx, fid)["answers"]
     ctx.conn.execute("delete from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id))
     storage.forget(ctx.tenant_id)
     audit(ctx, "forms", fid, f"form deleted with {n} answers")
@@ -892,7 +942,7 @@ def remove(fid: UUID, ctx: Ctx = Depends(write_ctx)):
 @r.get("/api/forms/{fid}/answers")
 def answers(fid: UUID, before: datetime | None = None, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
-    _mine(ctx, fid)
+    mine(ctx, fid)
     now = ctx.conn.execute("select coalesce(published, draft) as form from forms where id=%s and tenant_id=%s", (fid, ctx.tenant_id)).fetchone()["form"]
     rows = ctx.conn.execute("""select a.id, a.at, a.enquiry_id, coalesce(a.name, '') as name, a.version, a.answers, p.id as party_id, p.name as customer from form_answers a
                                left join enquiries e on e.id = a.enquiry_id left join parties p on p.id = e.party_id
@@ -930,14 +980,18 @@ def _sheet(head: list[str], table: list[list]) -> bytes:
 
 
 @r.get("/api/forms/{fid}/export")
-def export_answers(fid: UUID, format: Literal["csv", "xlsx", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
-    """All answers: one row each in a spreadsheet (csv, xlsx), one under the other to read or print (pdf)."""
+def export_answers(fid: UUID, format: Literal["csv", "xlsx", "pdf", "json"] = "csv", ctx: Ctx = Depends(read_ctx)):
+    """All answers: one row each in a spreadsheet (csv, xlsx), one under the other to read or print (pdf), or as they are kept for another program (json)."""
     require_perm(ctx, "manage_contacts")
-    form = _mine(ctx, fid)
+    form = mine(ctx, fid)
     rows = ctx.conn.execute("""select a.at at time zone t.time_zone as at, a.name, a.version, a.answers from form_answers a join tenants t on t.id = a.tenant_id
                                where a.form_id=%s and a.tenant_id=%s order by a.at desc, a.id""", (fid, ctx.tenant_id)).fetchall()
     said = lambda i: i["value"] or (f"{len(i['files'])} picture(s)" if i["files"] else "")  # noqa: E731
-    if format == "pdf":
+    if format == "json":
+        data, kind = json.dumps({"form": {"id": str(fid), "title": form["draft"]["title"]}, "answers": [{"at": f"{x['at']:%Y-%m-%dT%H:%M:%S}", "name": x["name"], "version": x["version"], "answers": [
+            {"question_id": i["id"], "question": i["label"], "type": i["type"], "value": i["value"], "pictures": len(i["files"]), **({"picks": i["picks"]} if i.get("picks") else {})} for i in x["answers"]]}
+            for x in rows]}, ensure_ascii=False, indent=2).encode(), "application/json"
+    elif format == "pdf":
         lines, shown = [], 0
         for x in rows:
             if len(lines) + len(x["answers"]) > MAX_PDF_ROWS:

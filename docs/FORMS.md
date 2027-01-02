@@ -48,6 +48,19 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 - `to_enquiry`: the form starts with name, phone and email (the name is always needed; of the rest what `need` says), and every answer also becomes a customer and an enquiry. Off: a plain form that asks for no contact.
 - A question may not ask for a password, PIN, one-time code or card number (checked in the four languages when saving and publishing, in the title and texts too: `asks_secret`). Every form has a link to report it and a privacy notice in Malay and English.
 
+## A form as a file
+
+`src/form_file.py`, for the owner: `GET /api/forms/{id}/file?format=json|yaml|xlsx` gives the draft without any answer; `POST /api/forms/import` (multipart `file`) makes new drafts from a file with one form or a list of up to 20, all of them
+or none (422 `bad_form_file` says which form and which question). `GET /api/public/form-sample?format=` is a sample without a sign-in. The names are those of `Draft` and `Question`; `id` may be left out. In Excel a question is a row,
+a sheet `Form` with `setting` and `value` holds the form's own texts, and a column `form` sorts the rows into several forms. In YAML every value is read as the word that was typed, so a choice called No stays No.
+Refused: over 1 MB (413), JSON or YAML over 400 KB, a zip that unpacks to too much, references in YAML, nesting deeper than a form, unknown names, and questions that ask for a secret. A cell is written as words, never as a formula.
+
+## AI tools and other programs
+
+- MCP (`src/api/mcp.py`, used by the LARIS plugin too): `list_forms`, `get_form`, `save_form` need the tick `forms`; `list_form_answers` needs `form_answers`. Both are off until the owner ticks them. `save_form` only writes a draft, keeps what was there as a
+  save point, and customers see nothing before the owner publishes. Answers come without name and contact, masked like everything an AI tool gets, and pictures are only counted.
+- `GET /api/v1/form-answers` (`src/api/read_api.py`) with a key whose `reads` has `form_answers`: every answer with its name and contact, for the business's own programs. `GET /api/forms/{id}/export?format=json` is the same for a person.
+
 ## API
 
 Making forms is for the owner. Answers need `manage_contacts`.

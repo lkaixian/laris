@@ -14,7 +14,7 @@ import { Gone, Top, isGone } from './Top'
 import { S } from './words'
 
 type Page = { answers: Answer[]; more: boolean; questions: { id: string; label: string }[] }
-const FILES = [['xlsx', S.xlsx, S.xlsxP], ['csv', S.csv, S.csvP], ['pdf', S.pdf, S.pdfP]] as const
+const FILES = [['xlsx', S.xlsx, S.xlsxP], ['csv', S.csv, S.csvP], ['pdf', S.pdf, S.pdfP], ['json', S.json, S.jsonP]] as const
 
 export function Answers({ id }: { id: string }) {
   useLang()

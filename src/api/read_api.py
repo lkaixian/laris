@@ -1,4 +1,4 @@
-"""The read part of the public API (/api/v1): the business's own orders, papers and customers for its own programs. Each key reads only what the owner ticked for it
+"""The read part of the public API (/api/v1): the business's own orders, papers, customers and form answers for its own programs. Each key reads only what the owner ticked for it
 (api_keys.reads); costs, margins, notes and supplier data are never in an answer. Also the map of /api/v1 for tools such as Postman."""
 import base64
 from datetime import datetime
@@ -102,6 +102,18 @@ def customers(q: str = Query("", max_length=100), limit: int = LIMIT, offset: in
         and (%(all)s or name ilike %(q)s or phone ilike %(q)s or email ilike %(q)s) order by name, id limit %(n)s offset %(o)s""",
                         {"t": tid, "q": like(q), "all": not q.strip(), "n": limit + 1, "o": offset}).fetchall()
     return JR({"customers": rows[:limit], "next_offset": offset + limit if len(rows) > limit else None})
+
+
+@r.get("/form-answers", summary="What customers answered in LARIS Forms, newest first")
+def form_answers(form_id: UUID | None = None, since: datetime | None = SINCE, limit: int = LIMIT, cursor: str | None = CURSOR, k=Depends(reads("form_answers"))):
+    conn, tid, _ = k
+    rows = conn.execute("""select a.id, a.at, a.form_id, f.draft->>'title' as title, a.name, a.enquiry_id, a.answers from form_answers a join forms f on f.id = a.form_id where a.tenant_id=%(t)s
+        and (%(f)s::uuid is null or a.form_id = %(f)s) and (%(since)s::timestamptz is null or a.at >= %(since)s)
+        and (%(at)s::timestamptz is null or a.at < %(at)s or (a.at = %(at)s and a.id > %(id)s)) order by a.at desc, a.id limit %(n)s""",
+                        {"t": tid, "f": form_id, "since": aware(since), "n": limit + 1, **place(cursor)}).fetchall()
+    return page("form_answers", [{"id": x["id"], "at": x["at"], "form": {"id": x["form_id"], "title": x["title"]}, "name": x["name"], "enquiry_id": x["enquiry_id"], "answers": [
+        {"question_id": i["id"], "question": i["label"], "type": i["type"], "value": i["value"], "pictures": len(i["files"]),
+         **({"picks": [{f: p[f] for f in ("name", "size", "qty")} for p in i["picks"]]} if i.get("picks") else {})} for i in x["answers"]]} for x in rows], limit, "at")
 
 
 @r.get("/openapi.json", include_in_schema=False)

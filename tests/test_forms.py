@@ -375,6 +375,16 @@ def shop_item(e, name, sizes=(), price=None, tiers=(), shown=True, stock=None):
                  (lid, tid, name, price, b"PICTURE", shown, json.dumps(list(sizes)), json.dumps(list(tiers)), stock))[0]["id"]
 
 
+def test_answers_leave_as_json_with_the_amounts(env):
+    e = env
+    mug = shop_item(e, "Mug", price=12)
+    f = make(e, questions=[q("prod", "product", "What?", many=True)])
+    assert send(e, f, {"name": "Aina", "phone": "012-345 6789", f"q_prod:{mug}:": "6"}).status_code == 200
+    r = e.c.get(f"/api/forms/{f['id']}/export?format=json", headers=e.S)
+    a = r.json()["answers"][0]
+    assert r.headers["content-type"] == "application/json" and a["name"] == "Aina" and a["answers"][-1]["picks"] == [{"item": str(mug), "name": "Mug", "size": None, "qty": "6"}]
+
+
 def test_how_many_of_each_product_becomes_a_quote_without_a_model(env, monkeypatch):
     e = env
     shirt = shop_item(e, "T-shirt", ["S", "L"], tiers=[{"size": "S", "min_qty": 1, "price": 20}, {"size": "S", "min_qty": 50, "price": 15}])

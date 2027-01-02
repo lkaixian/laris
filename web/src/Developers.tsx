@@ -97,7 +97,7 @@ function Endpoint({ a, host, languages, code }: { a: Api } & Ctx) {
 }
 const Cards = ({ of }: { of: string[] }) => <ul className="dev-cards">{APIS.filter(a => of.includes(a.id)).map(a => <li key={a.id}><a href={`#/developers/${a.id}`}><How how={a.how} /><span>{t(S[a.name])}</span><Icon name="right" className="ml-auto size-5 shrink-0" /></a></li>)}</ul>
 const call = (id: string, under?: string): Page => { const a = APIS.find(x => x.id === id)!; return { id, under, how: a.how, name: S[a.name], lead: S[a.lead], body: c => <Endpoint key={id} a={a} {...c} /> } }
-const PRICES = ['recipes', 'quote-price'], RECORDS = ['orders', 'papers', 'customers']
+const PRICES = ['recipes', 'quote-price'], RECORDS = ['orders', 'papers', 'customers', 'form-answers']
 
 const LARIS: [null, string] = [null, 'LARIS']
 const WAYS = (): [string, Text, Text, [IconName | null, string][]][] => [
@@ -106,6 +106,38 @@ const WAYS = (): [string, Text, Text, [IconName | null, string][]][] => [
   ['events', S.events, S.p2, [LARIS, ['lock', t(S.nSigned)], ['bell', t(S.nSrv)]]],
   ['ai', S.ai, S.p3, [['ask', t(S.nAi)], ['check', t(S.nOwner)], LARIS]],
 ]
+// A form as a file (src/form_file.py); tests/test_form_file.py compares the names with the server's.
+const FORM_JSON = `{
+  "title": "Order",
+  "questions": [
+    {
+      "type": "product",
+      "label": "What would you like, and how many?",
+      "required": true,
+      "many": true
+    },
+    {
+      "type": "choice",
+      "label": "How will you get it?",
+      "options": ["Pick up", "Delivery"]
+    }
+  ]
+}`
+const FORM_YAML = `title: Order
+questions:
+  - type: product
+    label: What would you like, and how many?
+    required: yes
+    many: yes
+  - type: choice
+    label: How will you get it?
+    options:
+      - Pick up
+      - Delivery`
+const FORM_FIELDS: [string, Text, string][] = [['title', S.k_title, ''], ['intro', S.k_intro, ''], ['thanks', S.k_thanks, ''], ['button', S.k_button, ''], ['lang', S.k_lang, 'en, ms, zh, ta'], ['accent', S.k_accent, '#0b6b4a'], ['design', S.k_design, ''],
+  ['show_logo', S.k_logo, 'true, false'], ['to_enquiry', S.k_enq, 'true, false'], ['need', S.k_need, 'either, phone, email, both'], ['code', S.k_code, '60']]
+const QUESTION_FIELDS: [string, Text, string][] = [['type', S.k_type, 'short, long, choice, choices, date, number, size, product, photo'], ['label', S.k_label, ''], ['help', S.k_help, ''], ['required', S.k_required, 'true, false'],
+  ['options', S.k_options, ''], ['many', S.k_many, 'true, false'], ['check', S.k_check, 'digits, email, phone, link'], ['must', S.k_must, ''], ['min', S.k_min, ''], ['max', S.k_max, ''], ['id', S.k_id, '']]
 const Go = ({ to, children }: { to: string; children: ReactNode }) => <a className="link" href={`#/developers/${to}`}>{children}</a>
 
 const Overview = () => (<>
@@ -265,12 +297,13 @@ const MORE: Page[] = [
     </Part>
     <Part id="tools" h={S.toolsH} side={<><Code name="search">{SEARCH}</Code><Code name={t(S.answer)}>{FOUND}</Code></>}>
       <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)],
-        [<C>get_document_template</C>, <C>kind, start_from</C>, t(S.tGet)], [<C>save_document_template</C>, <C>kind, edits | xml</C>, t(S.tSave)]]} />
+        [<C>get_document_template</C>, <C>kind, start_from</C>, t(S.tGet)], [<C>save_document_template</C>, <C>kind, edits | xml</C>, t(S.tSave)],
+        [<><C>list_forms</C> <C>get_form</C></>, <C>form_id</C>, t(S.tForms)], [<C>save_form</C>, <C>form, form_id</C>, t(S.tSaveForm)], [<C>list_form_answers</C>, <C>form_id, limit</C>, t(S.tAnswers)]]} />
       <p>{t(S.tTick)}</p>
     </Part>
     <Part id="hints" h={S.hintH}>
       <p>{t(S.hint1)}</p>
-      <DocTable head={[t(S.tool), t(S.hintR), t(S.hintD), t(S.hintI), t(S.hintO)]} rows={[[<C>save_document_template</C>, t(S.hintS), t(S.no), t(S.yes), t(S.no)], [t(S.hintA), t(S.yes), t(S.no), t(S.yes), t(S.no)]]} />
+      <DocTable head={[t(S.tool), t(S.hintR), t(S.hintD), t(S.hintI), t(S.hintO)]} rows={[[<C>save_document_template</C>, t(S.hintS), t(S.no), t(S.yes), t(S.no)], [<C>save_form</C>, t(S.hintF), t(S.no), t(S.no), t(S.no)], [t(S.hintA), t(S.yes), t(S.no), t(S.yes), t(S.no)]]} />
     </Part>
     <Part id="owner" h={S.decide}><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.o1, S.o1p], [S.o2, S.o2p], [S.o3, S.o3p], [S.o4, S.o4p]].map(r => r.map(x => t(x)))} /></Part>
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>
@@ -296,6 +329,16 @@ const LOOKS: Page[] = [
     <Part id="rules" h={S.tplRules}><List of={[S.tplR1, S.tplR2, S.tplR3, S.tplR4]} /></Part>
     <Part id="words" h={S.tplWord}><DocTable head={[t(S.tplWord), t(S.tplPrint)]} rows={WORDS.map(([k, what]) => [<C>{`{{${k}}}`}</C>, t(what)])} /></Part>
   </>) },
+  { id: 'form-files', name: S.ff, lead: S.ffP, body: ({ host }) => (<>
+    <Part id="make" h={S.ffHow} side={<><Code name="form.json">{FORM_JSON}</Code><Code name="form.yaml">{FORM_YAML}</Code></>}>
+      <ol className="dev-steps">{[S.ff1, S.ff2, S.ff3].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
+      <p className="flex flex-wrap items-center gap-2"><span>{t(S.ffGet)}:</span>{([['xlsx', 'Excel'], ['json', 'JSON'], ['yaml', 'YAML']] as const).map(([kind, name]) => <a key={kind} className="btn min-h-11" href={`${host}/api/public/form-sample?format=${kind}`}>{name}</a>)}</p>
+      <p>{t(S.ffMany)}</p>
+    </Part>
+    <Part id="form" h={S.ffF}><DocTable head={[t(S.setting), t(S.what), '']} rows={FORM_FIELDS.map(([k, what, values]) => [<C>{k}</C>, t(what), values])} /></Part>
+    <Part id="questions" h={S.ffQ}><p>{t(S.ffXl)}</p><DocTable head={[t(S.setting), t(S.what), '']} rows={QUESTION_FIELDS.map(([k, what, values]) => [<C>{k}</C>, t(what), values])} /></Part>
+    <Part id="refused" h={S.ffG}><List of={[S.ffG1, S.ffG2, S.ffG3]} /></Part>
+  </>) },
   { id: 'shop-website', name: S.site, lead: S.siteP, body: () => (<>
     <Part id="make" h={S.siteH}>
       <ol className="dev-steps">{[S.site1, S.site2, S.site3, S.site4].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
@@ -305,7 +348,7 @@ const LOOKS: Page[] = [
     <Part id="list" h={S.siteList} side={<Code name="index.html">{SITE_HTML}</Code>}><p>{t(S.siteL1)}</p></Part>
     <Part id="words" h={S.tplWord}><DocTable head={[t(S.tplWord), t(S.tplPrint)]} rows={SHOP_WORDS.map(([k, what]) => [<C>{`{{${k}}}`}</C>, t(what)])} /></Part>
     <Part id="json" h={S.siteJson} side={<Code name="site.js">{SITE_JS}</Code>}><p>{t(S.siteJ1)}</p></Part>
-    <Part id="rules" h={S.siteRules}><List of={[S.siteR1, S.siteR2, S.siteR3, S.siteR4, S.siteR5]} /></Part>
+    <Part id="rules" h={S.siteRules}><List of={[S.siteR1, S.siteR2, S.siteR3, S.siteR4, S.siteR5, S.siteR6]} /></Part>
   </>) },
 ]
 const HELP: Page[] = [

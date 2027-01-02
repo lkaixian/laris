@@ -7,7 +7,7 @@ export type Field = [name: string, type: string, what: Word, need?: 'required' |
 type Bad = [status: number, code: string, message: string, more?: object]
 export type Api = {
   id: string; how: 'GET' | 'POST'; path: string; name: Word; lead: Word
-  tick?: 'orders' | 'papers' | 'customers'  // what the owner must tick for the key
+  tick?: 'orders' | 'papers' | 'customers' | 'form_answers'  // what the owner must tick for the key
   ask?: Record<string, string | number>; send?: object  // the sample's query and body
   query?: Field[]; body?: Field[]; back: Field[]; answer: string; bad: Bad[]
 }
@@ -106,6 +106,37 @@ const CUSTOMERS = `{
   ],
   "next_offset": null
 }`
+const FORM_ANSWERS = `{
+  "form_answers": [
+    {
+      "id": "9a4f...",
+      "at": "2027-01-02T10:15:00+08:00",
+      "form": {
+        "id": "51c8...",
+        "title": "Order"
+      },
+      "name": "Kedai Contoh",
+      "enquiry_id": "c0d2...",
+      "answers": [
+        {
+          "question_id": "a1b2c3",
+          "question": "What would you like, and how many?",
+          "type": "product",
+          "value": "50 x T-shirt (S)",
+          "pictures": 0,
+          "picks": [
+            {
+              "name": "T-shirt",
+              "size": "S",
+              "qty": "50"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "next": null
+}`
 const KEY = `{
   "business": "Kedai Papan Tanda",
   "name": "Website",
@@ -150,8 +181,15 @@ export const APIS: Api[] = [
     back: [['customers[].id', 'uuid', 'fId'], ['customers[].name', 'string', 'fName'], ['customers[].attention', 'string | null', 'fAttn'], ['customers[].phone', 'string | null', 'fPhone'], ['customers[].email', 'string | null', 'fMail'],
       ['customers[].address', 'string | null', 'fAddress'], ['customers[].postcode', 'string | null', 'fPost'], ['customers[].city', 'string | null', 'fCity'], ['next_offset', 'integer | null', 'fNextO']],
     bad: [noKey, unticked('customers'), wrong('limit', 'Input should be less than or equal to 200'), slow] },
+  { id: 'form-answers', how: 'GET', path: '/api/v1/form-answers', name: 'aForm', lead: 'rForm', tick: 'form_answers', answer: FORM_ANSWERS, ask: { limit: 50 },
+    query: [['form_id', 'uuid', 'pForm', 'optional'], SINCE, LIMIT, CURSOR],
+    back: [['form_answers[].id', 'uuid', 'fId'], ['form_answers[].at', 'date-time', 'fAt'], ['form_answers[].form.id', 'uuid', 'fForm'], ['form_answers[].form.title', 'string', 'fFormT'], ['form_answers[].name', 'string | null', 'fAName'],
+      ['form_answers[].enquiry_id', 'uuid | null', 'fEnq'], ['form_answers[].answers[].question_id', 'string', 'fQid'], ['form_answers[].answers[].question', 'string', 'fQ'],
+      ['form_answers[].answers[].type', 'string', 'fQt', undefined, 'short, long, choice, choices, date, number, size, product, photo'], ['form_answers[].answers[].value', 'string', 'fVal'], ['form_answers[].answers[].pictures', 'integer', 'fPics'],
+      ['form_answers[].answers[].picks[].name', 'string', 'fPick'], ['form_answers[].answers[].picks[].size', 'string | null', 'fPickS'], ['form_answers[].answers[].picks[].qty', 'decimal', 'fQty'], NEXT],
+    bad: [noKey, unticked('form_answers'), wrong('limit', 'Input should be less than or equal to 200'), slow] },
   { id: 'key', how: 'GET', path: '/api/v1/key', name: 'aKey', lead: 'rKey', answer: KEY, bad: [noKey, slow],
-    back: [['business', 'string', 'fBiz'], ['name', 'string', 'fKeyName'], ['reads[]', 'string', 'fReads', undefined, 'prices, orders, papers, customers'], ['expires_at', 'date-time | null', 'fEnds']] },
+    back: [['business', 'string', 'fBiz'], ['name', 'string', 'fKeyName'], ['reads[]', 'string', 'fReads', undefined, 'prices, orders, papers, customers, form_answers'], ['expires_at', 'date-time | null', 'fEnds']] },
 ]
 
 /** The body of an error answer, as src/app.py makes it. */

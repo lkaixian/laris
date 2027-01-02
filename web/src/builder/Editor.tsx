@@ -1,7 +1,7 @@
 // The editor: question types and order on the left, the real page in the middle, settings on the right. Under 1024px: one at a time.
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, api } from '../api'
+import { ApiError, api, download } from '../api'
 import { Async, msg, useFetch } from '../ui'
 import { Icon } from '../icons'
 import { ConfirmDialog } from '../kit'
@@ -164,7 +164,7 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
         <section className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(S.settings)}>
           <div className="seg b-panels" role="group" aria-label={t(S.settings)}>{PANELS.map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
           {panel === 'versions' ? <Versions id={first.id} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
-            : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
+            : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><AsFile f={meta} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
             : q ? <QuestionSettings key={q.id} q={q} edit={editQ} code={<Code d={d} edit={edit} />} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
             : sel === 'contact' && d.to_enquiry ? <ContactSettings d={d} edit={edit} /> : <TopSettings d={d} edit={edit} />}
         </section>
@@ -217,6 +217,17 @@ function FormSettings({ d, edit, designs }: { designs: Design[]; d: Draft; edit:
     <Tick on={d.show_logo} set={v => edit({ show_logo: v })}>{t(S.logo)}</Tick>
     <div><Tick on={d.to_enquiry} set={v => edit({ to_enquiry: v })}>{t(S.enquiry)}</Tick><p className="text-sm text-muted">{t(d.to_enquiry ? S.enquiryOn : S.enquiryOff)}</p></div>
   </>
+}
+
+/** The saved draft as a file, without any answer. */
+function AsFile({ f }: { f: Form }) {
+  const toast = useToast()
+  return <div className="grid gap-2 border-t border-line pt-4">
+    <h2 className="b-h">{t(S.fileH)}</h2>
+    <p className="text-sm text-muted">{t(S.fileSays)}</p>
+    <div className="flex flex-wrap gap-2">{([['xlsx', 'Excel'], ['json', 'JSON'], ['yaml', 'YAML']] as const).map(([kind, name]) =>
+      <button key={kind} type="button" className="btn" onClick={() => void download(`/forms/${f.id}/file?format=${kind}`, `${f.draft.title || 'form'}.${kind}`).catch(e => toast.error(msg(e)))}>{name}</button>)}</div>
+  </div>
 }
 
 /** How long answers stay and how many a day may come. Not part of the draft: it counts at once, and undo does not touch it. */

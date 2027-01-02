@@ -611,7 +611,9 @@ Switches: `GET /api/jssez/flags` (public) returns `{chatcheck, verify, cohort, o
 ## Builder forms (`docs/FORMS.md`, `src/api/forms.py`)
 
 - Owner: `POST /api/forms`, `PUT /api/forms/{id}`, `POST /api/forms/{id}/publish`, `POST /api/forms/{id}/open`, `DELETE /api/forms/{id}`, `POST /api/forms/preview`, `GET|POST /api/forms/{id}/versions`, `GET|DELETE /api/forms/{id}/versions/{number}`.
-- `manage_contacts`: `GET /api/forms`, `GET /api/forms/{id}`, `GET /api/forms/{id}/answers`, `.../export?format=csv|xlsx|pdf`, `DELETE /api/forms/answers/{id}`, `GET /api/forms/files/{id}`.
+- `manage_contacts`: `GET /api/forms`, `GET /api/forms/{id}`, `GET /api/forms/{id}/answers`, `.../export?format=csv|xlsx|pdf|json`, `DELETE /api/forms/answers/{id}`, `GET /api/forms/files/{id}`.
 - Public: `GET /f/{slug}` and `POST /api/public/form/{slug}` (multipart; fields `name`, `phone`, `email`, `q_<question id>`, and `q_<id>_w`, `_h`, `_u` for a size). Both may be framed. Refused answers: 422 with the page again; too many: 429.
+- Files: `GET /api/forms/{id}/file?format=json|yaml|xlsx` and `POST /api/forms/import` (owner; 413, 422 `bad_form_file`), `GET /api/public/form-sample?format=` (public).
+- Keys: `GET /api/v1/form-answers?form_id&since&limit&cursor` (tick `form_answers`).
 - Errors: 422 `asks_secret` / `unfinished` / `too_many`, 409 `not_published` / `live_version`. With `to_enquiry`, the phone and email typed come first in `items`, labelled in the form's language.
 - Erasing a customer (`/api/parties/{id}/erase`) deletes their form answers and pictures; the export lists them under `form_answers`.

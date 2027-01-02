@@ -305,6 +305,39 @@ def test_a_suggested_template_waits_for_the_owner(env):
     assert any(a["actor"] == "AI tool: Claude Code" for a in e.sql("select actor from audit_log where event like 'template for invoice suggested%%'"))
 
 
+# ---- forms: each of the two ticks for itself, and customers see nothing before the owner publishes
+def test_a_tool_writes_a_form_as_a_draft_and_reads_answers_without_who_it_was(env):
+    from test_forms import send
+    e, H = env, sign_in(env, env.owner, "boss")
+    none = connected(e, H)[1]["access_token"]
+    for name in ("list_forms", "get_form", "save_form", "list_form_answers"):
+        got, bad = tool(e, none, name, form={"title": "x"})
+        assert bad and got["code"] == "not_switched_on"
+    writes, answers = (connected(e, H, tools=[x])[1]["access_token"] for x in ("forms", "form_answers"))
+    assert tool(e, writes, "list_form_answers")[0]["code"] == tool(e, answers, "save_form", form={"title": "x"})[0]["code"] == "not_switched_on"
+    for form, why in (({"questions": [{"type": "shortt"}]}, "questions.0.type"), (None, "form:"), ({"extra": 1}, "extra"), ({"questions": [{"type": "short", "label": "Your password"}]}, "password")):
+        got, bad = tool(e, writes, "save_form", form=form)
+        assert bad and why in got["error"], got
+    assert not e.sql("select 1 from forms")
+    got, bad = tool(e, writes, "save_form", form={"title": "Order", "questions": [{"type": "short", "label": "What for?"}, {"type": "photo", "label": "Idea"}]})
+    assert not bad and got["saved"] == "as a draft"
+    fid = got["form_id"]
+    f = tool(e, writes, "list_forms")[0][0]
+    assert f["form_id"] == fid and f["customers_can_open_it"] is False and e.c.get(f["path"]).status_code == 404
+    form = tool(e, writes, "get_form", form_id=fid)[0]["form"]
+    live = e.c.post(f"/api/forms/{fid}/publish", headers=H).json()
+    form["questions"][0]["label"] = "What is it for?"
+    assert not tool(e, writes, "save_form", form=form, form_id=fid)[1]
+    assert "What for?" in e.c.get(f"/f/{live['slug']}").text and e.c.get(f"/api/forms/{fid}", headers=H).json()["changed"] is True
+    assert e.c.get(f"/api/forms/{fid}/versions", headers=H).json()["versions"], "what it was before can be taken back"
+    assert send(e, live, {"name": "Aina Binti", "phone": "012-345 6789", "email": "a@b.co", "q_" + form["questions"][0]["id"]: "for Aina Binti, call 012-345 6789"}).status_code == 200
+    got, bad = tool(e, answers, "list_form_answers", form_id=fid)
+    said = str(got)
+    assert not bad and got[0]["form"] == "Order" and "for [NAME_1]" in said and not any(x in said for x in ("Aina", "6789", "a@b.co"))
+    assert tool(e, answers, "list_form_answers", form_id="nope")[1] and tool(e, answers, "list_form_answers", limit=51)[1] and tool(e, writes, "get_form", form_id=str(e.tenant_id) if hasattr(e, "tenant_id") else "00000000-0000-0000-0000-000000000000")[1]
+    assert any(a["actor"] == "AI tool: Claude Code" for a in e.sql("select actor from audit_log where entity='forms'"))
+
+
 def test_the_words_of_the_message_are_the_words_on_the_page():
     from pathlib import Path
     from src.api import ai_connect, mcp

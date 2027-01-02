@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import zipfile
+import zlib
 from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
@@ -38,6 +39,8 @@ BLOCK = re.compile(r"<!--\s*products\b([^<>]*?)-->(.*?)(<!--\s*/products\s*-->|\
 OPTION = re.compile(r'(category|limit)="([^"]*)"')
 OUTSIDE = re.compile(r"""(?:<(?:script|img|link|iframe|source)\b[^<>]*?\b(?:src|href)=["']|url\(["']?|@import\s+["'])(?:https?:)?//([^/"')\s]+)""", re.I)
 ROOTED = re.compile(r"""\b(?:src|href)=["']/(?!/|#|api/)""", re.I)
+# A shop never needs these: a page under our address that has them is after somebody's account or card
+STEALS = re.compile(r"""type\s*[=:]\s*\\?["']?password\b|autocomplete\s*=\s*\\?["']?(?:current-password|new-password|one-time-code|cc-)""", re.I)
 NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"  # one clear dot: a product without a picture
 
 
@@ -76,8 +79,10 @@ def unpack(data: bytes) -> tuple[dict[str, bytes], list[str]]:
                 raise ApiError(413, "too_large", "one of the files is over 5 MB")
             if len(files) > MAX_FILES or total > MAX_ALL:
                 raise ApiError(413, "too_large", f"at most {MAX_FILES} files and 15 MB together")
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError, EOFError):  # RuntimeError: a zip with a password
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, OSError, ValueError, EOFError):  # RuntimeError: a zip with a password
         raise ApiError(422, "bad_site", "send your website as one .zip file without a password") from None
+    if bad := next((n for n, b in files.items() if n.lower().endswith((".html", ".htm", ".js", ".mjs")) and STEALS.search(b.decode("utf-8", "replace"))), None):
+        raise ApiError(422, "asks_secret", f"{bad} asks for a password, one-time code or card number. A shop website may not.")
     if "index.html" not in files:
         raise ApiError(422, "bad_site", "the zip needs a page named index.html, not inside a deeper folder")
     return files, left

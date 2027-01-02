@@ -54,6 +54,7 @@ export function mockForms(method: string, path: string, body: unknown): unknown 
   const [p, q = ''] = path.split('?')
   const b = body as { draft: Draft; open: boolean }
   if (p.startsWith('/inbox/')) return { doc_id: 'd1' }
+  if (p === '/forms/import') { const id = `f${++seq}`; add(id, { ...base, title: 'SAMPLE From a file', questions: [] }, false); return { forms: [{ id }] } }
   if (p === '/forms/preview') return { html: page(b.draft) }
   if (p === '/forms' && method === 'GET') return { forms: Object.keys(held).map(id => ({ ...summary(id), title: held[id].draft.title })) }
   if (p === '/forms') { const id = `f${++seq}`; add(id, b.draft, false); return full(id) }
@@ -64,6 +65,7 @@ export function mockForms(method: string, path: string, body: unknown): unknown 
   if (!h) throw new ApiError(404, 'not_found', 'Form not found.')
   if (what === 'answers') { const before = new URLSearchParams(q).get('before'); return { answers: answers.filter(a => a.form === id && (!before || a.at < before)), more: false, questions: h.draft.questions.map(x => ({ id: x.id, label: x.label })) } }
   if (what?.startsWith('versions')) return what === 'versions' ? { versions: [], current: null } : { draft: structuredClone(h.draft) }
+  if (what === 'file') return new Blob([JSON.stringify(h.draft, null, 2)], { type: 'application/json' })
   if (what === 'export') return new Blob(['name\n' + answers.filter(a => a.form === id).map(a => a.name).join('\n')], { type: 'text/csv' })
   if (what === 'publish') {
     const bad = unfinished(h.draft)

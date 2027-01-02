@@ -12,7 +12,8 @@ ARG SITE_PHP=
 RUN if [ -n "$SITE_PHP" ]; then apt-get update && apt-get install -y --no-install-recommends php-cgi && rm -rf /var/lib/apt/lists/*; fi
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# pip is not needed after this, and the libraries bundled inside it are flagged by the image scan
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip
 COPY . .
 COPY --from=web /web/dist web/dist
 USER nobody

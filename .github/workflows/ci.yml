@@ -3,6 +3,8 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays: new advisories appear while the code stays the same
 
 permissions:
   contents: read

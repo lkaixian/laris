@@ -171,7 +171,7 @@ def test_one_connection_two_businesses_each_kept_apart(env):
     tok = t["access_token"]
     tools = {x["name"]: x for x in rpc(e, tok, "tools/list").json()["result"]["tools"]}
     off = {n for n, x in tools.items() if x["description"].startswith("NOT SWITCHED ON")}
-    assert off == {"get_document_template", "save_document_template"} and set(tools) - off == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
+    assert off == {"get_document_template", "save_document_template", "list_forms", "get_form", "save_form", "list_form_answers"} and set(tools) - off == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
     assert {b["business"] for b in tool(e, tok, "list_businesses")[0]} == {first, "Second Sdn Bhd"}
     out, bad = tool(e, tok, "search", query="filament OR secondonly OR supplier OR customer")
     assert bad and "Say which business" in out["error"]

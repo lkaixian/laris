@@ -91,11 +91,14 @@ export function useAction() {
   return { busy, err, run }
 }
 
+/** From an error to its page in Problems and fixes. The words stay in the address on this device: what follows the # is never sent. */
+export const Why = ({ text }: { text: string }) => <a className="underline underline-offset-4" target="_blank" rel="noreferrer" href={`#/problems?q=${encodeURIComponent(text.slice(0, 300))}`}>{t({ en: 'What can I do?', ms: 'Apa yang boleh dibuat?', zh: '怎么处理？', ta: 'என்ன செய்யலாம்?' })}</a>
+
 export function ActionError({ err, onRetry, label }: { err?: { text: string; retry: boolean }; onRetry: () => void; label: string }) {
   if (!err) return null
   return (
     <div role="alert" className="card mt-3 border-warn bg-warn-bg text-warn">
-      <p>{err.text}</p>
+      <p>{err.text} <Why text={err.text} /></p>
       {err.retry && <button type="button" className="btn mt-3" onClick={onRetry}>{label}</button>}
     </div>
   )
@@ -110,7 +113,7 @@ export function Async({ s, empty, emptyText, emptyHint, emptyAction, rows, shape
   useLang()
   if (s.error) return (
     <div role="alert" className="card border-warn bg-warn-bg text-warn">
-      <p className="flex items-start gap-2"><Icon name="warn" className="mt-0.5 size-4 shrink-0" />{s.error}</p>
+      <p className="flex items-start gap-2"><Icon name="warn" className="mt-0.5 size-4 shrink-0" /><span>{s.error} <Why text={s.error} /></span></p>
       {s.err instanceof ApiError && s.err.requestId && <p className="mt-1 text-xs">{t(S.ref)} {s.err.requestId} · <a className="underline" href={`#/report?ref=${encodeURIComponent(s.err.requestId)}`}>{t({ en: 'Report this', ms: 'Laporkan', zh: '报告此问题', ta: 'இதைத் தெரிவி' })}</a></p>}
       <button className="btn mt-3" onClick={s.reload}>{t(S.again)}</button>
     </div>

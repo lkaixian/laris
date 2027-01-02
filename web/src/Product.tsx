@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
-import { APPROVE, approveMore, BUYS, DAY, DESK, FILES, FLOW, GOODS, GUARDS, INSTALL, KEYS, KNOWS, LOOKS, MAKES, OFFLINE, OWNSITE, PAGES, PICKS, PUTS, S, SAFE, SCREENS, SEES, sendQ, TICKS, WAYS, WHICH } from './productText'
+import { APPROVE, approveMore, B, BUYS, DAY, DESK, FILES, FLOW, GOODS, GUARDS, INSIDE, INSTALL, KEYS, KNOWS, LOOKS, MAKE2, MAKES, OFFLINE, OWNSITE, PAGES, PICKS, PUTS, S, SAFE, SAY, SCREENS, SEES, sendQ, STATES, TICKS, WAYS, WHICH, WHO } from './productText'
 import type { Pick, ProductId } from './productText'
 
-// Public product pages (#/product/web, shop, forms, desktop, android, ai), beside #/enterprise and in its style. They work signed out.
+// Public product pages (#/product/web, builder, shop, forms, desktop, android, ai), beside #/enterprise and in its style. They work signed out.
 // Each page has one part to play with that shows what is special about that product; the rest is pictures of the real screens with sample data (public/shots/product-*).
 type Lang = ReturnType<typeof useLang>[0]
 const SIZE: Record<string, [number, number]> = { desk: [1182, 742], phone: [560, 1265] }
@@ -109,6 +109,24 @@ function Shop({ lang }: { lang: Lang }) {
 }
 
 const Ways = ({ items, lang }: { items: typeof WAYS; lang: Lang }) => <ul className="pr-ways">{items.map(k => <li key={k.h.en}><a className="link" href={k.to}>{t(k.h, lang)}</a><p>{t(k.does, lang)}</p><p className="ent-small"><b>{t(S.needs, lang)}: </b>{t(k.needs, lang)}</p></li>)}</ul>
+
+function Builder({ lang }: { lang: Lang }) {
+  const [at, setAt] = useState(0), s = STATES[at]
+  return <>
+    <section aria-labelledby="two"><h2 id="two">{t(B.twoH, lang)}</h2><Ways items={MAKE2} lang={lang} /></section>
+    <section aria-labelledby="sees">
+      <h2 id="sees">{t(B.seeH, lang)}</h2><p className="ent-sub">{t(B.seeP, lang)}</p>
+      <div className="ent-seg mt-6" role="radiogroup" aria-label={t(B.state, lang)}>{STATES.map((k, i) => <label key={k.h.en}><input type="radio" name="pr-state" checked={at === i} onChange={() => setAt(i)} /><span>{t(k.h, lang)}</span></label>)}</div>
+      <div aria-live="polite"><p className="ent-sub">{t(s.p, lang)}</p>
+        <dl className="pr-sees">{WHO.map((w, i) => <div key={w.en} data-ok={s.sees[i].en !== 'Nothing'}><dt>{t(w, lang)}</dt><dd>{t(s.sees[i], lang)}</dd></div>)}</dl></div>
+    </section>
+    <Tour id="inside" h={B.showH} items={INSIDE} lang={lang} />
+    <section aria-labelledby="say" className="pr-say">
+      <div><h2 id="say">{t(B.aiH, lang)}</h2><p className="ent-lead">{t(B.aiP, lang)}</p><a className="link" href="#/support/website-with-ai">{t(B.aiGo, lang)}</a></div>
+      <div className="pr-chat"><dl>{SAY.map(k => <div key={k.q.en} data-ok={!k.no}><dt>{t(k.q, lang)}</dt><dd>{t(k.a, lang)}</dd></div>)}</dl></div>
+    </section>
+  </>
+}
 
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
 function Forms({ lang }: { lang: Lang }) {
@@ -219,7 +237,7 @@ function Ai({ lang }: { lang: Lang }) {
   </>
 }
 
-const BODY = { web: Web, shop: Shop, forms: Forms, desktop: Desktop, android: Android, ai: Ai }
+const BODY = { web: Web, builder: Builder, shop: Shop, forms: Forms, desktop: Desktop, android: Android, ai: Ai }
 const Acts = ({ acts, lang }: { acts: [Text, string][]; lang: Lang }) => <div className="mt-8 flex flex-wrap gap-3">{acts.map(([l, to], i) => <a key={to} className={`lp-btn ${i ? 'lp-btn-ghost' : 'lp-btn-white'}`} href={to}>{t(l, lang)}</a>)}</div>
 
 export function Product({ id: asked, dark, setDark }: { id?: string; dark: boolean; setDark: (d: boolean) => void }) {

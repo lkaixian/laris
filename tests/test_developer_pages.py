@@ -178,18 +178,21 @@ def test_the_price_server_gives_a_total_or_says_ask(tmp_path):
 def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
     from src import privacypage, sitepage
     chrome, support = ((WEB / n).read_text(encoding="utf-8") for n in ("SiteChrome.tsx", "Support.tsx"))
-    nav = re.findall(r"href: '([^']+)' \}", chrome.split("SITE_NAV", 1)[1].split("].filter", 1)[0])
-    server = [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.NAV]
-    assert nav == server and len(nav) == 6 and "/status" in nav and "/privacy" not in nav
-    products = re.findall(r"to: '([^']+)', name: \{ en: '([^']+)'.*?line: \{ en: '([^']+)'", chrome.split("PRODUCTS: ", 1)[1].split("\n]", 1)[0])
-    assert len(products) == 7 and products == [(h.removeprefix("/") if h.startswith("/#") else h, n, x) for h, n, x, _ in sitepage.PRODUCTS]
+    bare = lambda h: h.removeprefix("/") if h.startswith("/#") else h  # noqa: E731
+    for name, there in (("const BAR", sitepage.NAV), ("const OWN_BAR", sitepage.OWN_NAV)):
+        assert re.findall(r"href: '([^']+)' \}", chrome.split(name, 1)[1].split("\n]", 1)[0]) == [bare(h) for h, _ in there]
+    assert len(sitepage.NAV) == 5
+    for name, there in (("PRODUCTS: ", sitepage.PRODUCTS), ("COMMUNITY: ", sitepage.COMMUNITY)):  # the two panels: the same places, names and lines
+        tiles = re.findall(r"to: '([^']+)', name: (?:\{ en: '([^']+)'.*?|C\.status), line: \{ en: '([^']+)'", chrome.split(name, 1)[1].split("\n]", 1)[0])
+        assert tiles == [(bare(h), "" if h == "/status" else n, x) for h, n, x, _ in there], name
+    assert len(sitepage.PRODUCTS) == 8 and len(sitepage.COMMUNITY) == 6
     foot = chrome.split("const FOOT", 1)[1].split("\n]\n", 1)[0]
     assert re.findall(r"\n    \['([^']+)', ", foot) == [h.removeprefix("/") if h.startswith("/#") else h for _, links in sitepage.FOOT for h, _ in links]
     assert re.findall(r"\n  \[\{ en: '([^']+)'", foot) == [t for t, _ in sitepage.FOOT] and f"SALES = '{sitepage.SALES}'" in (WEB / "ContactUs.tsx").read_text(encoding="utf-8")
     for href in ("#/developers/start", *sitepage.PAPERS):  # what left the menu has its own part on the Support page
         assert f"['{href}'," in support, href
     for page in (privacypage.privacy("x.test"), privacypage.terms("x.test"), privacypage.deletion()):
-        assert 'href="/#/support" aria-current="true"' in page and 'href="/#/support?at=legal"' in page
+        assert '<button type="button" class="sc-link" aria-expanded="false" aria-controls="sc-Community" aria-current="true">' in page and 'href="/#/support?at=legal"' in page
 
 
 def test_the_samples_walk_through_every_page_of_a_list(tmp_path):
@@ -249,11 +252,12 @@ def test_the_product_pages_show_real_looks_pictures_and_links():
     want = json.dumps(DESIGNS, ensure_ascii=False)
     assert [k[0] for k in looks] == re.findall(r'"id": "(\w+)"', want) and len(looks) == 7
     assert all(v in want for k in looks for v in k)
-    pics = {*re.findall(r"pic: '([\w-]+)'", text), *re.findall(r'name="([a-z-]+)"', page.split("function Web", 1)[1]), "owner", "staff"} - {"pr-who", "pr-look"}
+    pics = {*re.findall(r"pic: '([\w-]+)'", text), *re.findall(r'name="([a-z-]+)"', page.split("function Web", 1)[1]), "owner", "staff"}
+    pics = {p for p in pics if not p.startswith("pr-")}  # names of choices, not of pictures
     assert len(pics) > 15 and not [p for p in pics if not (WEB.parent / f"public/shots/product-{p}.webp").exists()]
     guides = set(re.findall(r"\bart\('([\w-]+)'", (WEB / "help/support.ts").read_text(encoding="utf-8")))
     links = set(re.findall(r"#/support/([\w-]+)", text + page))
     assert links and links <= guides, links - guides
     menu = (WEB / "SiteChrome.tsx").read_text(encoding="utf-8")
     ids = re.findall(r"^  (\w+): \{\n    name:", text.replace("\r", "").split("PAGES", 1)[1], re.M)
-    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 6
+    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 7

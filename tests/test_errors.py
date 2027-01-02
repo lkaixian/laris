@@ -2,6 +2,7 @@
 import importlib
 import logging
 import os
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -157,6 +158,12 @@ def test_access_log_masks_the_public_quote_token():
                             ("1.2.3.4:5", "POST", "/api/public/quote/AbC123secretToken/accept", "1.1", 200), None)
     logsetup.MaskQuery().filter(rec)
     assert "secretToken" not in rec.getMessage() and "/api/public/quote/***/accept" in rec.getMessage()
+
+
+def test_the_list_behind_problems_and_fixes_is_open_and_is_the_one_the_page_asks_for():
+    r = TestClient(app).get("/problems.tsv")
+    assert r.status_code == 200 and "tab-separated" in r.headers["content-type"] and r.text.split("\n", 1)[0].split("\t")[0] == "en"
+    assert "fetch('/problems.tsv')" in (Path(__file__).parents[1] / "web/src/Problems.tsx").read_text(encoding="utf-8")
 
 
 def test_robots_and_security_txt(monkeypatch):

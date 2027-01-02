@@ -46,6 +46,9 @@ const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.defa
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
 const Product = lazyNamed(() => import('./Product'), 'Product')
+const Community = lazyNamed(() => import('./Community'), 'Community')
+const Security = lazyNamed(() => import('./Community'), 'Security')
+const Problems = lazyNamed(() => import('./Problems'), 'Problems')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
@@ -786,11 +789,15 @@ function AppShell() {
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
   if (pub) return <PublicPage hash={hash} />
   // Public pages need no sign-in check, so they open at once.
-  if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
+  const ours = /^[a-z]{2,9}$/.test(arg?.split('?')[0] ?? 'web')  // #/product/builder is a page about LARIS; #/product/<uuid> is a supplier's product, inside the app
+  if (HOUSE && SALES.includes(route) && (route !== 'product' || ours)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
-  if (route === 'product') return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public: the other five products
+  if (route === 'product' && ours) return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
+  if (route === 'community') return <Community dark={dark} setDark={setDark} />  // public
+  if (route === 'problems') return <Problems arg={arg} dark={dark} setDark={setDark} />  // public
+  if (route === 'security') return <Security dark={dark} setDark={setDark} />  // public
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.

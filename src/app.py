@@ -666,6 +666,12 @@ def public_data_deletion(lang: str = "en"):
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/problems.tsv", include_in_schema=False)
+def problems_list():
+    """Every message LARIS can show, in four languages: what the page Problems and fixes sorts and searches (web/src/Problems.tsx). The words are ours; no record of anybody is in them."""
+    return FileResponse(Path(__file__).with_name("error_words.tsv"), media_type="text/tab-separated-values", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     """A server of a customer's own is not for search engines."""
@@ -678,7 +684,7 @@ def security_txt():
     to = os.environ.get("PRIVACY_EMAIL", "").strip()
     if own.own() or not to:
         raise StarletteHTTPException(404, "Not Found")
-    return f"Contact: mailto:{to}\nExpires: {datetime.now(timezone.utc) + timedelta(days=180):%Y-%m-%dT00:00:00Z}\nPreferred-Languages: en, ms\n"
+    return f"Contact: mailto:{to}\nExpires: {datetime.now(timezone.utc) + timedelta(days=180):%Y-%m-%dT00:00:00Z}\nPreferred-Languages: en, ms\n" + (f"Policy: {home}/#/security\n" if (home := mailer.base_url()) else "")
 
 
 app.include_router(homepage.r)

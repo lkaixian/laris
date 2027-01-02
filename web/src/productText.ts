@@ -2,7 +2,7 @@ import type { Text } from './i18n'
 
 // Texts of the product pages (Product.tsx). Every statement comes from the support guides (help/support.ts), the developer pages or src/downloadpage.py: change both together.
 export const x = (en: string, ms: string, zh: string, ta: string): Text => ({ en, ms, zh, ta })
-export type ProductId = 'web' | 'shop' | 'forms' | 'desktop' | 'android' | 'ai'
+export type ProductId = 'web' | 'builder' | 'shop' | 'forms' | 'desktop' | 'android' | 'ai'
 export interface Page { name: Text; h1: Text; lead: Text; acts: [Text, string][]; facts: Text[]; pic: string; cap: Text; endH: Text; endP: Text; endActs: [Text, string][]; know: Text[] }
 
 const make = x('Create an account', 'Buka akaun', '创建账户', 'கணக்கை உருவாக்கு')
@@ -108,14 +108,30 @@ export const PAGES: Record<ProductId, Page> = {
       x('It needs the internet.', 'Ia memerlukan internet.', '需要联网使用。', 'இதற்கு இணையம் தேவை.'),
     ],
   },
+  builder: {
+    name: x('LARIS Builder', 'LARIS Builder', 'LARIS Builder', 'LARIS Builder'),
+    h1: x('Make your website and your forms yourself', 'Bina laman web dan borang anda sendiri', '自己制作网站和表单', 'உங்கள் இணையதளத்தையும் படிவங்களையும் நீங்களே உருவாக்குங்கள்'),
+    lead: x('One place for what your customers open: pages with your products, and forms that arrive as enquiries. You sign in with your LARIS account. There is no second password.', 'Satu tempat untuk apa yang dibuka pelanggan: halaman dengan produk anda, dan borang yang masuk sebagai pertanyaan. Anda log masuk dengan akaun LARIS. Tiada kata laluan kedua.', '顾客会打开的内容都在这里制作：展示产品的网页，以及以询价形式送达的表单。用您的 LARIS 账户登录，无需另设密码。', 'வாடிக்கையாளர்கள் திறப்பவை அனைத்தும் ஒரே இடத்தில்: உங்கள் பொருட்களுடன் பக்கங்கள், விசாரணையாக வரும் படிவங்கள். LARIS கணக்கால் உள்நுழையுங்கள். இரண்டாவது கடவுச்சொல் இல்லை.'),
+    acts: [[x('Open LARIS Builder', 'Buka LARIS Builder', '打开 LARIS Builder', 'LARIS Builder ஐத் திறக்கவும்'), '/builder'], [make, '#/register']],
+    facts: [x('Part of every plan', 'Dalam setiap pelan', '每个套餐都包含', 'எல்லாத் திட்டங்களிலும் உண்டு'), x('No code needed', 'Tidak perlu kod', '无需编程', 'நிரல் தேவையில்லை'), x('Or let your AI tool do it', 'Atau biar alat AI anda melakukannya', '也可交给您的 AI 工具', 'அல்லது உங்கள் AI கருவியிடம் விடுங்கள்')],
+    pic: 'builder-start', cap: x('The start page of LARIS Builder.', 'Halaman mula LARIS Builder.', 'LARIS Builder 的起始页。', 'LARIS Builder இன் தொடக்கப் பக்கம்.'),
+    endH: x('Put up one page today', 'Siarkan satu halaman hari ini', '今天就上线一个页面', 'இன்றே ஒரு பக்கத்தை வெளியிடுங்கள்'),
+    endP: x('Take a ready website, put in your products and opening hours, and send the draft to somebody you trust before you publish.', 'Ambil laman web siap, masukkan produk dan waktu operasi, dan hantar draf kepada seseorang yang anda percayai sebelum menerbitkannya.', '选一个现成网站，放入产品和营业时间，发布前先把草稿发给信任的人看看。', 'தயாரான இணையதளத்தை எடுத்து, பொருட்களையும் திறந்திருக்கும் நேரத்தையும் சேர்த்து, வெளியிடும் முன் நம்பகமான ஒருவருக்கு வரைவை அனுப்புங்கள்.'),
+    endActs: [[x('Open LARIS Builder', 'Buka LARIS Builder', '打开 LARIS Builder', 'LARIS Builder ஐத் திறக்கவும்'), '/builder'], [x('Read how it works', 'Baca cara ia berfungsi', '阅读使用方法', 'எப்படி இயங்குகிறது என்று படிக்கவும்'), '#/support/online-shop']],
+    know: [
+      x('You need a LARIS account. The free plan is enough, with a website of one page.', 'Anda perlu akaun LARIS. Pelan percuma sudah memadai, dengan laman web satu halaman.', '需要 LARIS 账户。免费套餐即可使用，网站限一个页面。', 'LARIS கணக்கு தேவை. இலவசத் திட்டமே போதும்; அதில் ஒரு பக்க இணையதளம்.'),
+      x('The address is larisniaga.com/shop/ and your name. Your own domain name is not possible yet.', 'Alamatnya ialah larisniaga.com/shop/ dan nama anda. Nama domain sendiri belum boleh digunakan.', '网址是 larisniaga.com/shop/ 加您的名称，目前还不能使用自己的域名。', 'முகவரி larisniaga.com/shop/ உடன் உங்கள் பெயர். சொந்த டொமைன் பெயர் இன்னும் சாத்தியமில்லை.'),
+      x('Nobody pays on these pages. Customers ask, and you send a quote.', 'Tiada sesiapa membayar di halaman ini. Pelanggan bertanya, dan anda menghantar sebut harga.', '顾客不会在这些页面付款，而是向您询问，由您发送报价。', 'இந்தப் பக்கங்களில் யாரும் பணம் செலுத்துவதில்லை. வாடிக்கையாளர் கேட்பார், நீங்கள் விலைக்கூறல் அனுப்புவீர்கள்.'),
+    ],
+  },
   shop: {
-    name: x('Online shop', 'Kedai dalam talian', '网上店面', 'ஆன்லைன் கடை'),
-    h1: x('A page for your products', 'Satu halaman untuk produk anda', '为您的产品开一个网页', 'உங்கள் பொருட்களுக்கு ஒரு பக்கம்'),
-    lead: x('Pick a look, tick the products to show, and share the address or its QR code. When a customer asks for a price, the question lands in LARIS.', 'Pilih rupa, tandakan produk untuk dipaparkan, dan kongsi alamat atau kod QR. Apabila pelanggan bertanya harga, soalannya masuk ke LARIS.', '选择外观，勾选要展示的产品，分享网址或二维码。顾客询价时，问题直接进入 LARIS。', 'ஒரு தோற்றத்தைத் தேர்ந்து, காட்ட வேண்டிய பொருட்களைக் குறித்து, முகவரியை அல்லது QR குறியீட்டைப் பகிருங்கள். வாடிக்கையாளர் விலை கேட்டால், அது LARIS க்கு வரும்.'),
+    name: x('LARIS Websites', 'LARIS Websites', 'LARIS Websites', 'LARIS Websites'),
+    h1: x('A website that shows your products', 'Laman web yang memaparkan produk anda', '展示您产品的网站', 'உங்கள் பொருட்களைக் காட்டும் இணையதளம்'),
+    lead: x('Start from a ready website, pick a look, tick the products to show, and share the address or its QR code. When a customer asks for a price, the question lands in LARIS.', 'Mula daripada laman web siap, pilih rupa, tandakan produk untuk dipaparkan, dan kongsi alamat atau kod QR. Apabila pelanggan bertanya harga, soalannya masuk ke LARIS.', '从现成网站开始，选择外观，勾选要展示的产品，分享网址或二维码。顾客询价时，问题直接进入 LARIS。', 'தயாரான இணையதளத்திலிருந்து தொடங்கி, ஒரு தோற்றத்தைத் தேர்ந்து, காட்ட வேண்டிய பொருட்களைக் குறித்து, முகவரியை அல்லது QR குறியீட்டைப் பகிருங்கள். வாடிக்கையாளர் விலை கேட்டால், அது LARIS க்கு வரும்.'),
     acts: [[make, '#/register'], [x('How to build it', 'Cara membinanya', '制作方法', 'உருவாக்கும் முறை'), '#/support/online-shop']],
     facts: [x('No code needed', 'Tidak perlu kod', '无需编程', 'நிரல் தேவையில்லை'), x('Part of every plan', 'Dalam setiap pelan', '每个套餐都包含', 'எல்லாத் திட்டங்களிலும் உண்டு'), x('Or upload your own website', 'Atau muat naik laman sendiri', '也可上传自己的网站', 'அல்லது உங்கள் இணையதளத்தைப் பதிவேற்றலாம்')],
-    pic: 'builder', cap: x('The page builder. The preview is the page your customers get.', 'Pembina halaman. Pratontonnya ialah halaman yang pelanggan lihat.', '页面编辑器。预览就是顾客看到的页面。', 'பக்க உருவாக்கி. முன்னோட்டமே வாடிக்கையாளர் காணும் பக்கம்.'),
-    endH: x('Open your shop page', 'Buka halaman kedai anda', '开通您的店面', 'உங்கள் கடைப் பக்கத்தைத் திறக்கவும்'),
+    pic: 'builder', cap: x('The website editor. The page in the middle is what your customers get.', 'Editor laman web. Halaman di tengah ialah apa yang pelanggan lihat.', '网站编辑器。中间的页面就是顾客看到的样子。', 'இணையதளத் திருத்தி. நடுவில் உள்ள பக்கமே வாடிக்கையாளர் காண்பது.'),
+    endH: x('Open your website', 'Buka laman web anda', '开通您的网站', 'உங்கள் இணையதளத்தைத் திறக்கவும்'),
     endP: x('Start with five products and your phone number. Add the rest when customers begin to ask.', 'Mulakan dengan lima produk dan nombor telefon. Tambah yang lain apabila pelanggan mula bertanya.', '先放五件产品和电话号码，等顾客开始询问再添加其他内容。', 'ஐந்து பொருட்களுடனும் உங்கள் தொலைபேசி எண்ணுடனும் தொடங்குங்கள். வாடிக்கையாளர்கள் கேட்கத் தொடங்கியதும் மற்றவற்றைச் சேருங்கள்.'),
     endActs: [[make, '#/register'], [x('Use your own website', 'Guna laman web sendiri', '使用自己的网站', 'உங்கள் சொந்த இணையதளத்தைப் பயன்படுத்த'), '#/support/own-shop-website']],
     know: [
@@ -239,7 +255,7 @@ export const OWNSITE: Text[][] = [
   [x('Made with', 'Dibuat dengan', '制作方式', 'உருவாக்குவது'), x('Ready-made looks and sections. No code', 'Rupa dan bahagian siap pakai. Tanpa kod', '现成外观和版块，无需编程', 'ஆயத்தத் தோற்றங்களும் பகுதிகளும். நிரல் இல்லை'), x('Your own HTML, CSS and JavaScript, in one .zip', 'HTML, CSS dan JavaScript anda sendiri, dalam satu .zip', '您自己的 HTML、CSS 和 JavaScript，打包成一个 .zip', 'உங்கள் சொந்த HTML, CSS, JavaScript, ஒரே .zip இல்')],
   [x('Products', 'Produk', '产品', 'பொருட்கள்'), x('Filled in by LARIS', 'Diisi oleh LARIS', '由 LARIS 填入', 'LARIS நிரப்பும்'), x('Filled in by LARIS where you put its words', 'Diisi oleh LARIS di tempat anda letakkan kata kuncinya', '在您放置标记的位置由 LARIS 填入', 'நீங்கள் குறிச்சொற்களை இடும் இடத்தில் LARIS நிரப்பும்')],
   [x('Enquiries', 'Pertanyaan', '询价', 'விசாரணைகள்'), x('WhatsApp button and enquiry form', 'Butang WhatsApp dan borang pertanyaan', 'WhatsApp 按钮和询价表单', 'WhatsApp பொத்தானும் விசாரணைப் படிவமும்'), x('A link to both. No forms of your own', 'Pautan ke kedua-duanya. Tiada borang sendiri', '链接到这两者，不能使用自己的表单', 'இரண்டிற்கும் இணைப்பு. சொந்தப் படிவங்கள் இல்லை')],
-  [x('Limits', 'Had', '限制', 'வரம்புகள்'), x('20 sections, 12 pictures in a gallery', '20 bahagian, 12 gambar dalam galeri', '20 个版块，图库最多 12 张图片', '20 பகுதிகள், தொகுப்பில் 12 படங்கள்'), x('300 files, 15 MB together. No PHP or WordPress', '300 fail, 15 MB semuanya. Tiada PHP atau WordPress', '300 个文件，共 15 MB，不支持 PHP 或 WordPress', '300 கோப்புகள், மொத்தம் 15 MB. PHP அல்லது WordPress இல்லை')],
+  [x('Limits', 'Had', '限制', 'வரம்புகள்'), x('20 pages with 20 sections each, 12 pictures in a gallery. One page on the Free plan', '20 halaman dengan 20 bahagian setiap satu, 12 gambar dalam galeri. Satu halaman pada pelan Free', '20 个页面，每页 20 个版块，图库最多 12 张图片。Free 套餐限一个页面', '20 பக்கங்கள், ஒவ்வொன்றிலும் 20 பகுதிகள், தொகுப்பில் 12 படங்கள். Free திட்டத்தில் ஒரு பக்கம்'), x('300 files, 15 MB together. No PHP or WordPress', '300 fail, 15 MB semuanya. Tiada PHP atau WordPress', '300 个文件，共 15 MB，不支持 PHP 或 WordPress', '300 கோப்புகள், மொத்தம் 15 MB. PHP அல்லது WordPress இல்லை')],
 ]
 
 // desktop: real page names from desktop/src/screens.rs. The app has no Tamil, so these stay in English there.
@@ -344,4 +360,39 @@ export const PICKS: { h: Text; rm?: number }[] = [
   { h: x('Banner, 3 x 1 m', 'Kain rentang, 3 x 1 m', '横幅，3 x 1 米', 'பதாகை, 3 x 1 மீ'), rm: 45 },
   { h: x('Business cards, 100 pieces', 'Kad perniagaan, 100 keping', '名片，100 张', 'வணிக அட்டைகள், 100'), rm: 38 },
   { h: x('Light box, 60 x 90 cm', 'Kotak lampu, 60 x 90 cm', '灯箱，60 x 90 厘米', 'ஒளிப்பெட்டி, 60 x 90 செ.மீ') },
+]
+
+// builder: what it makes, who sees it when, what it looks like, and the same by an AI tool (help/support.ts online-shop, laris-forms, website-with-ai, own-shop-website)
+export const B = {
+  twoH: x('What you can make', 'Apa yang boleh anda buat', '可以制作什么', 'எவற்றை உருவாக்கலாம்'),
+  seeH: x('You decide who sees it', 'Anda tentukan siapa yang melihatnya', '谁能看到，由您决定', 'யார் பார்க்கலாம் என்பதை நீங்களே முடிவு செய்யுங்கள்'),
+  seeP: x('Your work is saved by itself as a draft. Press each state to see what it means.', 'Kerja anda disimpan sendiri sebagai draf. Tekan setiap keadaan untuk melihat maksudnya.', '您的工作会自动存为草稿。点击各个状态查看含义。', 'உங்கள் வேலை தானாகவே வரைவாகச் சேமிக்கப்படும். ஒவ்வொரு நிலையையும் அழுத்திப் பொருளைப் பாருங்கள்.'),
+  state: x('The website is', 'Laman web ini', '网站状态', 'இணையதளத்தின் நிலை'),
+  showH: x('Look inside', 'Lihat di dalam', '看看里面', 'உள்ளே பாருங்கள்'),
+  aiH: x('Or say it to your AI tool', 'Atau beritahu alat AI anda', '或者告诉您的 AI 工具', 'அல்லது உங்கள் AI கருவியிடம் சொல்லுங்கள்'),
+  aiP: x('Claude Code, Codex and other tools can write, publish and share your website, each only as far as you have ticked. Every draft they write makes a save point first. This talk is an example.', 'Claude Code, Codex dan alat lain boleh menulis, menerbitkan dan berkongsi laman web anda, masing-masing hanya setakat yang anda tandakan. Setiap draf yang ditulis membuat titik simpan dahulu. Perbualan ini ialah contoh.', 'Claude Code、Codex 等工具可以撰写、发布和分享您的网站，但仅限于您勾选的范围。每次写草稿前都会先建立保存点。以下对话为示例。', 'Claude Code, Codex போன்ற கருவிகள் நீங்கள் குறித்த அளவுக்கு மட்டும் உங்கள் இணையதளத்தை எழுதி, வெளியிட்டு, பகிரலாம். ஒவ்வொரு வரைவுக்கும் முன் ஒரு சேமிப்புப் புள்ளி உருவாகும். இந்த உரையாடல் ஓர் எடுத்துக்காட்டு.'),
+  aiGo: x('Connect your AI tool', 'Sambungkan alat AI anda', '连接您的 AI 工具', 'உங்கள் AI கருவியை இணைக்கவும்'),
+}
+export const MAKE2: { h: Text; to: string; does: Text; needs: Text }[] = [
+  { h: x('LARIS Websites', 'LARIS Websites', 'LARIS Websites', 'LARIS Websites'), to: '#/product/shop', does: x('Up to 20 pages with a menu: products, pictures, opening hours, reviews, questions and answers, a form', 'Sehingga 20 halaman dengan menu: produk, gambar, waktu operasi, ulasan, soal jawab, borang', '最多 20 个页面，带菜单：产品、图片、营业时间、评价、问答、表单', 'மெனுவுடன் 20 பக்கங்கள் வரை: பொருட்கள், படங்கள், திறந்திருக்கும் நேரம், மதிப்புரைகள், கேள்வி பதில், படிவம்'), needs: x('The products you have in LARIS', 'Produk yang ada dalam LARIS', '您在 LARIS 里的产品', 'LARIS இல் உள்ள உங்கள் பொருட்கள்') },
+  { h: x('LARIS Forms', 'LARIS Forms', 'LARIS Forms', 'LARIS Forms'), to: '#/product/forms', does: x('Orders, measurements, approvals or feedback. What a customer picks becomes a draft quote', 'Pesanan, ukuran, kelulusan atau maklum balas. Pilihan pelanggan menjadi draf sebut harga', '订单、尺寸、批准或反馈。顾客所选产品变成报价草稿', 'ஆர்டர்கள், அளவுகள், ஒப்புதல் அல்லது கருத்து. வாடிக்கையாளர் தேர்ந்தெடுப்பது வரைவு விலைக்கூறலாகும்'), needs: x('Your questions, or a ready-made form', 'Soalan anda, atau borang siap', '您的问题，或一张现成表单', 'உங்கள் கேள்விகள், அல்லது தயாரான படிவம்') },
+  { h: x('Your own files', 'Fail anda sendiri', '您自己的文件', 'உங்கள் சொந்தக் கோப்புகள்'), to: '#/support/own-shop-website', does: x('A website you or a designer wrote, shown at your LARIS address with your products in it', 'Laman web yang ditulis oleh anda atau pereka, dipaparkan di alamat LARIS dengan produk anda', '由您或设计师编写的网站，放在您的 LARIS 网址并带有您的产品', 'நீங்களோ வடிவமைப்பாளரோ எழுதிய இணையதளம், உங்கள் பொருட்களுடன் LARIS முகவரியில்'), needs: x('HTML, CSS and JavaScript, up to 15 MB', 'HTML, CSS dan JavaScript, sehingga 15 MB', 'HTML、CSS 和 JavaScript，最多 15 MB', 'HTML, CSS, JavaScript, 15 MB வரை') },
+]
+export const WHO: Text[] = [x('You', 'Anda', '您', 'நீங்கள்'), x('Somebody with the draft link', 'Seseorang dengan pautan draf', '持有草稿链接的人', 'வரைவு இணைப்பு உள்ளவர்'), x('Your customers', 'Pelanggan anda', '您的顾客', 'உங்கள் வாடிக்கையாளர்கள்')]
+const draft = x('The draft', 'Draf', '草稿', 'வரைவு'), pub = x('The published pages', 'Halaman yang diterbitkan', '已发布的页面', 'வெளியிடப்பட்ட பக்கங்கள்'), nil = x('Nothing', 'Tiada apa-apa', '看不到', 'எதுவும் இல்லை')
+export const STATES: { h: Text; p: Text; sees: [Text, Text, Text] }[] = [
+  { h: x('A draft', 'Draf', '草稿', 'வரைவு'), p: x('You are still working on it.', 'Anda masih mengerjakannya.', '您还在制作。', 'நீங்கள் இன்னும் செய்து கொண்டிருக்கிறீர்கள்.'), sees: [draft, nil, nil] },
+  { h: x('Shown to somebody', 'Ditunjukkan kepada seseorang', '给某人看', 'ஒருவருக்குக் காட்டப்பட்டது'), p: x('You sent a private link, for example to your partner. Stop sharing and the link never works again.', 'Anda menghantar pautan peribadi, contohnya kepada rakan kongsi. Berhenti berkongsi dan pautan itu tidak berfungsi lagi.', '您发送了私人链接，例如给合伙人。停止分享后，该链接永久失效。', 'தனிப்பட்ட இணைப்பை, எடுத்துக்காட்டாக உங்கள் கூட்டாளிக்கு, அனுப்பியுள்ளீர்கள். பகிர்வதை நிறுத்தினால் அந்த இணைப்பு மீண்டும் இயங்காது.'), sees: [draft, draft, nil] },
+  { h: x('Published', 'Diterbitkan', '已发布', 'வெளியிடப்பட்டது'), p: x('Customers see this version until you publish again, whatever you change meanwhile.', 'Pelanggan melihat versi ini sehingga anda menerbitkan lagi, walau apa pun yang anda ubah.', '在您再次发布之前，无论您改了什么，顾客看到的都是这个版本。', 'நீங்கள் மீண்டும் வெளியிடும் வரை, இடையில் எதை மாற்றினாலும், வாடிக்கையாளர்கள் இந்தப் பதிப்பையே காண்பார்கள்.'), sees: [draft, nil, pub] },
+  { h: x('Switched off', 'Dimatikan', '已关闭', 'நிறுத்தப்பட்டது'), p: x('Nobody else can open it. Your work stays, and you can switch it on again.', 'Tiada orang lain boleh membukanya. Kerja anda kekal, dan anda boleh menghidupkannya semula.', '其他人都打不开。您的工作会保留，随时可再次开启。', 'வேறு யாரும் திறக்க முடியாது. உங்கள் வேலை அப்படியே இருக்கும்; மீண்டும் இயக்கலாம்.'), sees: [draft, nil, nil] },
+]
+export const INSIDE: Pick[] = [
+  { pic: 'builder', h: x('The website editor', 'Editor laman web', '网站编辑器', 'இணையதளத் திருத்தி'), p: x('Pages on the left, your page in the middle, the part you pressed on the right. See it as a phone or a computer shows it.', 'Halaman di kiri, halaman anda di tengah, bahagian yang ditekan di kanan. Lihat seperti di telefon atau komputer.', '左边是页面列表，中间是您的页面，右边是所选部分的设置。可查看手机和电脑上的样子。', 'இடப்பக்கம் பக்கங்கள், நடுவில் உங்கள் பக்கம், வலப்பக்கம் நீங்கள் அழுத்திய பகுதி. கைப்பேசியிலும் கணினியிலும் எப்படித் தெரியும் என்று பாருங்கள்.') },
+  { pic: 'form-editor', h: x('The form editor', 'Editor borang', '表单编辑器', 'படிவத் திருத்தி'), p: x('Questions beside the page your customer gets.', 'Soalan di sebelah halaman yang pelanggan terima.', '问题旁边就是顾客看到的页面。', 'வாடிக்கையாளர் பெறும் பக்கத்தின் அருகில் கேள்விகள்.') },
+  { pic: 'form-answers', h: x('The answers', 'Jawapan', '回复', 'பதில்கள்'), p: x('Read them, keep them as a file, or start a quote.', 'Baca, simpan sebagai fail, atau mulakan sebut harga.', '查看、存为文件，或直接开始报价。', 'படியுங்கள், கோப்பாகச் சேமியுங்கள், அல்லது விலைக்கூறலைத் தொடங்குங்கள்.') },
+]
+export const SAY: { q: Text; a: Text; no?: true }[] = [
+  { q: x('Make a website with my products, a page about us and our opening hours. Show me first.', 'Buat laman web dengan produk saya, halaman tentang kami dan waktu operasi. Tunjukkan dahulu.', '用我的产品做一个网站，加上关于我们和营业时间。先给我看看。', 'என் பொருட்கள், எங்களைப் பற்றிய பக்கம், திறந்திருக்கும் நேரத்துடன் இணையதளம் உருவாக்கு. முதலில் எனக்குக் காட்டு.'), a: x('The draft has three pages. Here is a private link to look at it. Customers see nothing yet.', 'Draf itu mempunyai tiga halaman. Ini pautan peribadi untuk melihatnya. Pelanggan belum melihat apa-apa.', '草稿有三个页面，这是供您查看的私人链接。顾客还看不到。', 'வரைவில் மூன்று பக்கங்கள் உள்ளன. பார்க்க இதோ தனிப்பட்ட இணைப்பு. வாடிக்கையாளர்களுக்கு இன்னும் எதுவும் தெரியாது.') },
+  { q: x('Good. Publish it, and stop sharing the draft.', 'Bagus. Terbitkan, dan berhenti berkongsi draf.', '很好。发布它，并停止分享草稿。', 'நன்று. வெளியிடு, வரைவைப் பகிர்வதை நிறுத்து.'), a: x('Published at your shop address. The draft link no longer works.', 'Diterbitkan di alamat kedai anda. Pautan draf tidak lagi berfungsi.', '已发布到您的店面网址，草稿链接已失效。', 'உங்கள் கடை முகவரியில் வெளியிடப்பட்டது. வரைவு இணைப்பு இனி இயங்காது.') },
+  { q: x('Add a form that asks for the card number.', 'Tambah borang yang meminta nombor kad.', '加一张索要银行卡号的表单。', 'அட்டை எண்ணைக் கேட்கும் படிவத்தைச் சேர்.'), a: x('LARIS does not publish a form that asks for a card number, a password or a one-time code.', 'LARIS tidak menerbitkan borang yang meminta nombor kad, kata laluan atau kod sekali guna.', 'LARIS 不发布索要银行卡号、密码或一次性验证码的表单。', 'அட்டை எண், கடவுச்சொல் அல்லது ஒருமுறைக் குறியீட்டைக் கேட்கும் படிவத்தை LARIS வெளியிடாது.'), no: true },
 ]

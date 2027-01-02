@@ -1,6 +1,7 @@
 """Standing: how a shop's customer pays (src/api/finance.py PAYS) and of a business's LARIS account (src/license.py, src/api/license_routes.py). No network."""
-from datetime import date, timedelta
+from datetime import timedelta
 
+from src.pipeline import today_my
 from src import license as lic
 from support.fixtures import env, pg_url  # noqa: F401
 from test_license import activate, fresh, on, token, verified_owner  # noqa: F401
@@ -15,7 +16,7 @@ def _tid(e):
 
 def _customer(e, name, orders):
     """orders: [(due in days from now, [(paid in days from now, amount), ...], kind of undoing)], each of RM100."""
-    t, day = _tid(e), lambda n: date.today() + timedelta(days=n)
+    t, day = _tid(e), lambda n: today_my() + timedelta(days=n)  # the app's own day, not the test machine's: GitHub is a day behind until 08:00 here
     p = e.sql("insert into parties(tenant_id, role, name) values (%s,'customer',%s) returning id", (t, name))[0]["id"]
     for i, (due, paid, undone) in enumerate(orders):
         j = e.sql("insert into jobs(tenant_id, title, party_id, order_total) values (%s,%s,%s,100) returning id", (t, f"{name} {i}", p))[0]["id"]

@@ -244,7 +244,7 @@ function Invoke-Install {
     Ok 'Settings saved in .env (readable by you and administrators only).'
 
     Step '3/5 Building LARIS (several minutes the first time)'
-    if (-not (DcOk build --pull app backup)) { Die 'The build failed: the lines above say why. A lost internet connection is the usual cause; try again.' }
+    if (-not (DcOk build --pull app backup db)) { Die 'The build failed: the lines above say why. A lost internet connection is the usual cause; try again.' }
     Step '4/5 Starting LARIS'
     if (-not (DcOk up -d)) { Die 'LARIS could not be started: the lines above say why.' }
     if (-not (Wait-Ready 420)) { Die "LARIS did not become ready in time. Run: $Tool logs app" }
@@ -781,7 +781,7 @@ function Invoke-Update {
         Save-Previous $dump
         Step "3/4 Building version $new"
         $good = $false
-        try { Set-Code $tmp; $good = DcOk build --pull app backup } catch { Warn "$_" }
+        try { Set-Code $tmp; $good = DcOk build --pull app backup db } catch { Warn "$_" }
         if (-not $good) { Undo-Update 'The new version could not be built.' }
         Step "4/4 Starting version $new"
         if (-not ((DcOk up -d) -and (Wait-Ready 420))) { Undo-Update 'The new version did not start.' }
@@ -798,7 +798,7 @@ function Invoke-Security {
     Save-Previous $dump
     Step '2/3 Rebuilding on fresh base images'
     if (-not (DcOk --profile tls pull db caddy)) { Die 'The fresh images could not be downloaded, so nothing was changed. Check the internet connection.' }
-    if (-not (DcOk build --pull --no-cache app backup)) { Undo-Update 'The refreshed images could not be built.' }
+    if (-not (DcOk build --pull --no-cache app backup db)) { Undo-Update 'The refreshed images could not be built.' }
     Step '3/3 Starting'
     if (-not ((DcOk up -d) -and (Wait-Ready 420))) { Undo-Update 'The refreshed images did not start.' }
     Ok "Updated. LARIS is the same version ($(Get-LarisVersion)); the system layers underneath are current."

@@ -16,9 +16,13 @@ services:
         condition: service_healthy
     networks:
       - backend
+    volumes:
+      - dbcert:/certs:ro
     command: ["python", "-m", "src.maker"]
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      PGSSLMODE: verify-full  # encrypted, and only with the database that holds this certificate (scripts/db_tls.sh)
+      PGSSLROOTCERT: /certs/server.crt
       LARIS_APP_PASSWORD: ${LARIS_APP_PASSWORD:?set in .env}
       STORES_HELPER_KEY: ${STORES_HELPER_KEY:?set in .env, 32 letters and digits or more}
       STORES_MAX: ${STORES_MAX:-32}

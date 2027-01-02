@@ -89,6 +89,8 @@ async def lifespan(app):
         with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:
             if (note := db.bootstrap_owner(c)) != "off":
                 log.warning("bootstrap owner: %s", note)  # never logs the password
+            if auth_routes.team_needs_two_step(c):
+                log.info("two-step sign-in is now asked of everybody in the business that issues licences")
         db.reuse(True)
         stores.open_kept()
         ai_services.start()

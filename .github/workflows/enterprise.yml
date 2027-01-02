@@ -86,6 +86,9 @@ jobs:
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
           PW="$pw" python tests/enterprise_2fa.py http://127.0.0.1:5000 ciowner
+          # every connection over the network to the database is encrypted, LARIS's and the backup's
+          docker compose exec -T backup sh -c 'psql "$DATABASE_URL" -Atc "select ssl from pg_stat_ssl where pid=pg_backend_pid()"' | tr -d '\r' | grep -qx t
+          docker compose exec -T db psql -U laris -d laris -Atc "select count(*), count(*) filter (where not ssl) from pg_stat_ssl join pg_stat_activity using (pid) where client_addr is not null" | tr -d '\r' | tee /dev/stderr | grep -q '|0$'
           ./enterprise/laris.sh devices | tee "$RUNNER_TEMP/devices"
           ./enterprise/laris.sh devices approve "$(sed -n 's/^  \([0-9a-f]\{8\}\)  waiting.*/\1/p' "$RUNNER_TEMP/devices" | head -n 1)"
           ./enterprise/laris.sh devices off

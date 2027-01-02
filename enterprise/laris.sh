@@ -249,7 +249,7 @@ cmd_install() {
 
   mkdir -p backup-config; chmod 700 backup-config
   say "Building and starting LARIS. The first time this takes several minutes."
-  dc build --pull app backup 2>&1 | tail -n 3
+  dc build --pull app backup db 2>&1 | tail -n 3
   dc up -d
   wait_ready 420 || { warn "LARIS did not become ready in time. Run: $ME logs app"; exit 1; }
 
@@ -776,7 +776,7 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
   dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$old" "$dump"
   copy_code "$1" "$ROOT"
-  if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
+  if dc build --pull app backup db 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
     write_timer; write_watch; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
   else
     warn "The new version did not start. Going back to $old automatically."
@@ -891,7 +891,7 @@ cmd_security() {
   local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$(version)" "$dump"
   dc pull db caddy 2>&1 | tail -n 2 || true
-  if dc build --pull --no-cache app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
+  if dc build --pull --no-cache app backup db 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
     ok "Updated. The code is the same version ($(version)); the system layers underneath are current."
     say "Host operating-system updates (apt, dnf) are yours to apply as usual."
   else

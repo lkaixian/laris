@@ -16,7 +16,10 @@ services:
     cpuset: ${CPU_SET:-}
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # the image starts as root, takes over its data folder, then becomes `postgres`
     logging: *logging
-    image: postgres:16-alpine
+    build:
+      context: .
+      dockerfile: scripts/db.Dockerfile  # the stock postgres:16-alpine with a certificate of its own
+    image: laris-db:local
     restart: unless-stopped
     environment:
       POSTGRES_USER: laris
@@ -24,6 +27,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     volumes:
       - db:/var/lib/postgresql/data
+      - dbcert:/certs
     networks:
       - backend
     healthcheck:
@@ -50,11 +54,14 @@ services:
     environment:
       # owner login for schema setup; with LARIS_APP_PASSWORD the app then switches to the laris_app role (row level security)
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD}@db:5432/laris
+      PGSSLMODE: verify-full  # encrypted, and only with the database that holds this certificate (scripts/db_tls.sh)
+      PGSSLROOTCERT: /certs/server.crt
       SCHEDULER: "1"
       REQUIRE_RLS: "1"
       BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
       DOWNLOAD_DIR: /downloads  # desktop builds mirrored from the GitHub release; served at /download
     volumes:
+      - dbcert:/certs:ro
       - ./backups:/backups:ro
       - ./downloads:/downloads  # must be writable by uid 65534 (chmod 777 downloads)
       - ${SITE_FOLDER:-./enterprise/site}:/site:ro  # the business's own home page, used only when SITE_DIR is set (enterprise/laris.sh site on)
@@ -89,6 +96,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      PGSSLMODE: verify-full  # encrypted, and only with the database that holds this certificate (scripts/db_tls.sh)
+      PGSSLROOTCERT: /certs/server.crt
       STORE_DOMAIN: ${STORE_DOMAIN:-}  # set: one dump per business as well
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
@@ -106,6 +115,7 @@ services:
       - ${BACKUP_FOLDER2:-./enterprise/site}:/folder2
       - ${BACKUP_FOLDER3:-./enterprise/site}:/folder3
       - ./enterprise/backups.py:/backups.py:ro
+      - dbcert:/certs:ro
       - ./backups:/backups
       - ./backup-config:/config:${BACKUP_CONFIG_MODE:-ro}
       - ./scripts/backup.sh:/backup.sh:ro
@@ -183,3 +193,4 @@ volumes:
   caddy_data:
   caddy_config:
   db:
+  dbcert:

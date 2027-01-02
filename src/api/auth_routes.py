@@ -532,6 +532,18 @@ def email_two_factor_disable(body: Proof, request: Request, ctx: Ctx = Depends(w
 
 
 # ---- two-step sign-in for everybody (owner)
+TEAM = """exists (select 1 from users i where i.tenant_id = t.id and i.active and i.role = 'owner' and i.email_verified_at is not null and lower(i.email) = %(team)s)"""
+
+
+def _team() -> str:
+    return os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+
+
+def team_needs_two_step(conn) -> bool:
+    """At every start: the business whose owner issues licences always asks everybody for two-step sign-in, because that account reaches all the others."""
+    return bool(_team() and conn.execute(f"update tenants t set two_step_required=true where not two_step_required and {TEAM}", {"team": _team()}).rowcount)
+
+
 class ForAll(BaseModel, extra="forbid"):
     required: bool
 
@@ -550,6 +562,8 @@ def set_two_step_for_all(body: ForAll, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     if body.required and not any_on(ctx.conn, ctx.user_id):
         raise ApiError(409, "own_first", "Switch on two-step sign-in for yourself first, under Account.")
+    if not body.required and _team() and ctx.conn.execute(f"select 1 from tenants t where id=%(id)s and {TEAM}", {"id": ctx.tenant_id, "team": _team()}).fetchone():
+        raise ApiError(409, "team_two_step", "This business issues LARIS licences, so two-step sign-in stays on for everybody in it.")
     ctx.conn.execute("update tenants set two_step_required=%s where id=%s", (body.required, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, "two-step sign-in for everybody: on" if body.required else "two-step sign-in for everybody: off")
     return two_step_for_all(ctx)

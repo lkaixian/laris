@@ -119,6 +119,17 @@ Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-r
 - Images over 25 megapixels are refused (422) before OCR.
 - `CORS_ORIGINS` entries are trimmed; the app serves the UI itself, so leave it unset in production.
 
+- Docker Compose: LARIS and the backup talk to the database over TLS and accept only the database with its own certificate (`PGSSLMODE=verify-full`; `scripts/db_tls.sh` makes the certificate once, in the volume `dbcert`).
+
+### The server's own doors (Ubuntu with Tailscale)
+`sudo bash scripts/secure_server.sh` lets SSH take keys only, through Tailscale only, and refuses everything else from outside. It takes itself back after 5 minutes unless you connect again in a new window and run `sudo bash scripts/secure_server.sh keep`; `undo` takes it back at any time. It changes nothing when no SSH key is stored or Tailscale is not running.
+Tailscale, Access controls, so that your devices reach the server's SSH and the server reaches none of them (first save this, then give the server the tag `tag:server` under Machines, Edit tags):
+```json
+{"tagOwners": {"tag:server": ["autogroup:admin"]},
+ "grants": [{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+            {"src": ["autogroup:member"], "dst": ["tag:server"], "ip": ["tcp:22"]}]}
+```
+
 ## Logs and request ids
 
 `LOG_LEVEL` (default `INFO`) sets verbosity. Every line reads `time LEVEL logger [request_id] message`; `[-]` means outside a request. Every response carries `X-Request-Id`, and every error body has the same `request_id`: when a user quotes it, search the logs for it (Replit: Deployments > Logs, search `[<id>]`). Unhandled errors log once at ERROR with method, path, tenant and user ids and the traceback, never the query string or body. Webhook secrets (`hub.verify_token`, `token`, `secret`, `signature` in a `/webhooks/*` query string) are replaced by `***` in uvicorn's access log. A missing `DATABASE_URL` logs `DATABASE_URL is not set: the API cannot serve database requests` at startup.

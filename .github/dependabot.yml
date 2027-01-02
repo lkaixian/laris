@@ -1,0 +1,7 @@
+# Keeps the pinned action commits current: a pin nobody updates goes stale.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

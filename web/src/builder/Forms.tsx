@@ -22,16 +22,19 @@ export function useCopy() {
 }
 
 // The ready ones are only drafts, written in the language the owner is reading now.
-type Ready = [QType, Text, boolean?, Text[]?]
+type Ready = [QType, Text, boolean?, Text[]?, Partial<Question>?]
 const READY: { name: Text; says: Text; icon: IconName; to_enquiry: boolean; questions: Ready[] }[] = [
   { name: S.blank, says: S.blankP, icon: 'plus', to_enquiry: true, questions: [] },
+  { name: S.shopOrder, says: S.shopOrderP, icon: 'store', to_enquiry: true, questions: [['product', S.qWant, true, , { many: true }], ['date', S.qWhen], ['long', S.qNotes]] },
   { name: S.order, says: S.orderP, icon: 'quote', to_enquiry: true, questions: [['product', S.qProduct, true], ['number', S.qQty, true], ['size', S.qSize], ['date', S.qWhen], ['photo', S.qPhoto], ['long', S.qNotes]] },
   { name: S.appointment, says: S.appointmentP, icon: 'clock', to_enquiry: true, questions: [['short', S.qAbout, true], ['date', S.qDay, true], ['choice', S.qHalf, false, [S.morning, S.afternoon]], ['long', S.qNotes]] },
+  { name: S.measure, says: S.measureP, icon: 'pipeline', to_enquiry: true, questions: [['long', S.qWhere, true], ['short', S.qAbout], ['date', S.qDay, true], ['choice', S.qHalf, false, [S.morning, S.afternoon]], ['size', S.qAboutSize], ['photo', S.qPlace], ['long', S.qNotes]] },
+  { name: S.artwork, says: S.artworkP, icon: 'check', to_enquiry: true, questions: [['short', S.qOrderNo, true], ['choice', S.qApprove, true, [S.approveYes, S.approveNo]], ['long', S.qChange], ['photo', S.qShow]] },
   { name: S.feedback, says: S.feedbackP, icon: 'ask', to_enquiry: false, questions: [['choice', S.qHow, true, [S.veryGood, S.good, S.notGood]], ['long', S.qWell], ['long', S.qBetter]] },
 ]
 function draftFrom(r: typeof READY[number], lang: Lang): Draft {
   const questions: Question[] = []
-  for (const [type, label, required, options] of r.questions) questions.push({ ...question(type, questions, t(label), options?.map(o => t(o))), required: !!required })
+  for (const [type, label, required, options, more] of r.questions) questions.push({ ...question(type, questions, t(label), options?.map(o => t(o))), required: !!required, ...more })
   return { title: r.questions.length ? t(r.name) : '', intro: '', thanks: '', button: '', lang, accent: '#0b6b4a', design: '', show_logo: true, need: 'either', code: '60', to_enquiry: r.to_enquiry, questions }
 }
 

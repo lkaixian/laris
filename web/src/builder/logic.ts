@@ -6,7 +6,7 @@ export type QType = typeof TYPES[number]
 export const CHECKS = ['', 'digits', 'email', 'phone', 'link'] as const
 export type Check = typeof CHECKS[number]
 export const NEEDS = ['either', 'phone', 'email', 'both'] as const
-export interface Question { id: string; type: QType; label: string; help: string; required: boolean; options?: string[]; check?: Check; must?: string[]; min?: number | null; max?: number | null }
+export interface Question { id: string; type: QType; label: string; help: string; required: boolean; options?: string[]; check?: Check; must?: string[]; min?: number | null; max?: number | null; many?: boolean }
 export interface Draft { title: string; intro: string; thanks: string; button: string; lang: Lang; accent: string; design: string; show_logo: boolean; to_enquiry: boolean; need: typeof NEEDS[number]; code: string; questions: Question[] }
 export interface Summary { id: string; title: string; slug: string; url: string; open: boolean; published: boolean; changed: boolean; answers: number; updated_at: string }
 export interface Design { id: string; name: Text; colors: { background: string; text: string; accent: string } }
@@ -42,7 +42,9 @@ export const parseOptions = (text: string): string[] => [...new Set(text.split('
 
 /** The first question that publishing would refuse. */
 export const crossed = (q: Question) => q.min != null && q.max != null && q.min > q.max
-export const unfinished = (d: Draft) => d.questions.find(q => !q.label.trim() || (hasOptions(q.type) && !q.options?.length) || crossed(q))
+export const unfinished = (d: Draft) => d.questions.find((q, i) => !q.label.trim() || (hasOptions(q.type) && !q.options?.length) || crossed(q) || secondMany(d.questions, i))
+/** Only one question may ask how many of each product. */
+export const secondMany = (qs: Question[], i: number) => !!qs[i].many && qs.slice(0, i).some(q => q.many)
 
 /** Which question a server error is about, when it says so (an id, "questions.2" counted from 0, or "question 3" counted from 1). */
 export function whichQuestion(e: unknown, qs: Question[]): string | undefined {

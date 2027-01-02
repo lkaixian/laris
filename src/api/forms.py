@@ -28,6 +28,7 @@ from .. import auth, db, duitnow, mailer, ocr, push, quote_pdf, shop_design, wat
 from .. import license as lic
 from ..email_layout import contrast
 from ..errors import ApiError
+from ..pipeline import MAX_QTY
 from ..safe import safe
 from . import inbox, same_person, storage
 from .customer import SHOP_ITEMS, SHOWN, Colour
@@ -84,6 +85,7 @@ class Question(BaseModel, extra="forbid"):
     must: list[Annotated[Line, Field(max_length=50)]] = Field(default_factory=list, max_length=20)  # short and long: one of these words in it (an email address: at its end)
     min: float | None = Field(None, ge=-1e9, le=1e9)  # number
     max: float | None = Field(None, ge=-1e9, le=1e9)
+    many: bool = False  # product: every product and size with a box for how many, instead of choosing one. A quote is made from it without anybody reading text
 
     @model_validator(mode="after")
     def only_its_own(self):
@@ -94,6 +96,7 @@ class Question(BaseModel, extra="forbid"):
         self.must = [x.strip() for x in self.must if x.strip()] if self.type in ("short", "long") and self.check != "phone" else []
         if self.type != "number":
             self.min = self.max = None
+        self.many = self.many and self.type == "product"
         said = [x.strip() for x in self.options if x.strip()]
         if len(said) != len(set(said)):
             raise ValueError("the same choice is there twice")
@@ -154,6 +157,8 @@ def check_whole(d: Draft) -> None:
             raise ApiError(422, "unfinished", f"Question {n}: a choice is empty.")
         if q.min is not None and q.max is not None and q.min > q.max:
             raise ApiError(422, "unfinished", f"Question {n}: the smallest number is above the largest.")
+    if sum(q.many for q in d.questions) > 1:  # each has a box for every product and size of the shop
+        raise ApiError(422, "unfinished", "Only one question may ask how many of each product.")
     check_secret(d)
 
 
@@ -166,6 +171,9 @@ WORDS = {  # en, ms, zh, ta
     "phone": ("Phone", "Telefon", "电话", "தொலைபேசி"),
     "email": ("Email", "E-mel", "电邮", "மின்னஞ்சல்"),
     "reach": ("Give a phone number or an email so we can reply.", "Beri nombor telefon atau e-mel supaya kami boleh membalas.", "请留下电话号码或电邮，方便我们回复。", "நாங்கள் பதிலளிக்கத் தொலைபேசி எண் அல்லது மின்னஞ்சல் தாருங்கள்."),
+    "how_many": ("Type how many beside what you want. Leave the rest empty.", "Taip berapa banyak di sebelah apa yang anda mahu. Biarkan yang lain kosong.", "请在您要的产品旁填写数量，其余留空。", "நீங்கள் விரும்புவதன் அருகில் எத்தனை என்று தட்டச்சு செய்யவும். மற்றவற்றை வெறுமையாக விடவும்."),
+    "e_qty": ("Type how many as a number, 0 or more.", "Taip jumlah sebagai nombor, 0 atau lebih.", "请用数字填写数量（0 或以上）。", "எத்தனை என்பதை 0 அல்லது அதற்கு மேற்பட்ட எண்ணாகத் தட்டச்சு செய்யவும்."),
+    "e_gone": ("A product you chose is no longer offered. Please choose again.", "Produk yang anda pilih tidak lagi ditawarkan. Sila pilih semula.", "您选择的产品已不再提供，请重新选择。", "நீங்கள் தேர்ந்தெடுத்த பொருள் இனி வழங்கப்படுவதில்லை. மீண்டும் தேர்ந்தெடுக்கவும்."),
     "width": ("Width", "Lebar", "宽", "அகலம்"),
     "height": ("Height", "Tinggi", "高", "உயரம்"),
     "unit": ("Unit", "Unit", "单位", "அலகு"),
@@ -217,6 +225,7 @@ input,textarea,select{{display:block;width:100%;min-height:44px;font:inherit;pad
 .pick{{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;align-content:start;padding:.5rem;border:1px solid {line};border-radius:{small};font-weight:400;font-size:.95rem;line-height:1.3;cursor:pointer}}
 .pick>span:first-child{{grid-column:1/-1;display:grid;place-items:center;height:6.5rem;overflow:hidden;border-radius:{small};background:{page};color:{soft};font-size:2rem}}.pick img{{width:100%;height:6.5rem;max-height:none;object-fit:contain}}
 .pick:has(:checked){{outline:3px solid {ring};outline-offset:-1px}}
+.many{{display:flex;align-items:center;gap:.75rem;padding:.4rem 0;border-bottom:1px solid {line};font-weight:400;line-height:1.3}}.many>span{{flex:1;min-width:0}}.many img{{width:3rem;height:3rem;object-fit:contain;flex:none}}.many input{{width:5.5rem;flex:none}}
 .size{{display:flex;flex-wrap:wrap;gap:.5rem}}.size>div{{flex:1 1 5rem;min-width:0}}:focus-visible{{outline:3px solid {ring};outline-offset:2px}}
 button{{width:100%;min-height:44px;margin-top:1.25rem;font:inherit;font-weight:600;padding:.5rem 1rem;border:1px solid {on};border-radius:{small};background:{accent};color:{on}}}
 .tel{{display:flex;align-items:center;gap:.35rem}}.tel span{{font-weight:600}}.tel input{{flex:1;min-width:0}}
@@ -318,6 +327,10 @@ def _against(lang: str, q: Question, value: str) -> str:
     return ""
 
 
+def _called(x: dict, size: str | None) -> str:
+    return " ".join((x["description"] + (f" ({size})" if size else "")).split())
+
+
 def _field(lang, ident, part: str | None, label, help, error, required, control, group=False) -> str:
     """One question: the words, the help, what is wrong, then the control(s). `control` gets the aria attributes to put on itself."""
     told = " ".join(x for x, y in ((f"h_{ident}", help), (f"e_{ident}", error)) if y)
@@ -330,14 +343,32 @@ def _field(lang, ident, part: str | None, label, help, error, required, control,
     return f'<div class="q"{mark}><label for="{ident}">{head}</label>{inner}{control(aria)}</div>'
 
 
-def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: dict, slug: str | None) -> str:
+def _names(shop: list) -> dict:
+    """To choose one: name and sizes -> the product when it has a picture, else None. Never a price."""
+    out = {}
+    for x in shop:
+        out.setdefault(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()), x if x["picture"] else None)
+    return out
+
+
+def _rows(shop: list) -> dict:
+    """To say how many: one row for every size of every product. The key -> (product, size or None).
+    ponytail: one long list of at most 400 rows; a search box needs a script on the page."""
+    return dict([(f"{x['id']}:{s or ''}", (x, s)) for x in shop for s in ([s for s in dict.fromkeys(x["sizes"] or []) if s] or [None])][:400])
+
+
+def _question(d: Draft, n: int, q: Question, got: dict, error: str, shop: list, slug: str | None) -> str:
+    products = _names(shop) if q.type == "product" else {}
+    many = _rows(shop) if q.many else {}
     name = ident = f"q_{q.id}"
     typed = got.get(name, [])
     one = typed[0] if typed else ""
     req = " required" if q.required else ""
-    cards = q.type == "product" and any(products.values()) and len(products) <= MAX_CARDS
-    group, help = q.type in ("choice", "choices", "size") or cards, q.help
-    help = "\n".join(x for x in (help, _say(d.lang, "e_digits") if q.check == "digits" else _say(d.lang, "tel") if q.check == "phone" else "", _rule(d.lang, q)) if x)
+    cards = q.type == "product" and not many and any(products.values()) and len(products) <= MAX_CARDS
+    group, help = q.type in ("choice", "choices", "size") or cards or bool(many), q.help
+    # the preview has no address of its own yet: Builder fills in the picture from data-src, as the signed-in owner
+    image = lambda x: f'<img alt="" loading="lazy" ' + (f'src="/f/{slug}/item/{x["id"]}">' if slug else f'data-src="/api/listings/{x["listing_id"]}/items/{x["id"]}/{"cutout" if x["cut"] else "crop"}">')  # noqa: E731
+    help = "\n".join(x for x in (help, _say(d.lang, "how_many") if many else "", _say(d.lang, "e_digits") if q.check == "digits" else _say(d.lang, "tel") if q.check == "phone" else "", _rule(d.lang, q)) if x)
     if q.type in ("choice", "choices"):
         kind, need = ("radio", req) if q.type == "choice" else ("checkbox", "")  # "required" on every box would ask for all of them
         options = q.options or [f"{_say(d.lang, 'option')} 1"]
@@ -349,9 +380,11 @@ def _question(d: Draft, n: int, q: Question, got: dict, error: str, products: di
                                 + _select(f"{name}_u", f"{ident}_u", UNITS, got.get(f"{name}_u", ["cm"])[0], None) + "</div></div>")
     elif q.type == "long":
         control = lambda aria: f'<textarea id="{ident}" name="{name}" rows="5" maxlength="2000"{req}{aria}>{E(one)}</textarea>'  # noqa: E731
+    elif many:
+        control = lambda aria: "".join(  # noqa: E731
+            f'<label class="many">{image(x) if x["picture"] else ""}<span>{E(_called(x, s))}</span>'
+            + _input("number", f"{name}:{k}", f"{ident}_{i}", got.get(f"{name}:{k}", [""])[0], ' step="any" min="0" inputmode="decimal"') + "</label>" for i, (k, (x, s)) in enumerate(many.items()))
     elif cards:
-        # the preview has no address of its own yet: Builder fills in the picture from data-src, as the signed-in owner
-        image = lambda x: f'<img alt="" loading="lazy" ' + (f'src="/f/{slug}/item/{x["id"]}">' if slug else f'data-src="/api/listings/{x["listing_id"]}/items/{x["id"]}/{"cutout" if x["cut"] else "crop"}">')  # noqa: E731
         control = lambda aria: '<div class="picks">' + "".join(  # noqa: E731
             f'<label class="pick"><span>{image(x) if x else E(o[:1].upper())}</span><input type="radio" name="{name}" value="{E(o)}"{" checked" if o == one else ""}{req}><span>{E(o)}</span></label>' for o, x in products.items()) + "</div>"
     elif q.type == "product" and products:
@@ -379,7 +412,7 @@ def _foot(lang: str, slug: str | None) -> str:
     return f'<footer><a href="/#/report?app=web{about}" target="_blank" rel="noreferrer">{_say(lang, "report")}</a></footer>'
 
 
-def draw(d: Draft, t: dict, products: dict, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
+def draw(d: Draft, t: dict, products: list, slug: str | None = None, got: dict | None = None, errors: dict | None = None) -> str:
     """The form. No slug = the preview: nothing to send to, and a button that does nothing. `errors` maps a field to what is wrong with it, in words."""
     got, wrong, business = got or {}, errors or {}, t["business"]
     parts, links = [], []
@@ -432,14 +465,9 @@ def _find(c, slug: str):
     return None if f and lic.shut(c, f["tenant_id"]) else f
 
 
-def _products(c, tid, d: Draft) -> dict:
-    """What the online shop shows: name and sizes -> the product when it has a picture, else None. Never a price."""
-    if not any(q.type == "product" for q in d.questions):
-        return {}
-    out = {}
-    for x in c.execute(SHOP_ITEMS, (tid,)).fetchall():
-        out.setdefault(" ".join((x["description"] + (f" ({', '.join(x['sizes'])})" if x["sizes"] else "")).split()), x if x["picture"] else None)
-    return out
+def _products(c, tid, d: Draft) -> list:
+    """What the online shop shows, when the form asks for a product. Never a price."""
+    return c.execute(SHOP_ITEMS, (tid,)).fetchall() if any(q.type == "product" for q in d.questions) else []
 
 
 @r.get("/f/{slug}", response_class=HTMLResponse, include_in_schema=False)
@@ -508,7 +536,24 @@ def _full(c, tid) -> bool:
     return sum(m["parts"].values()) + MAX_PICTURES * MAX_STORED > room
 
 
-def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
+def _amounts(q: Question, got: dict, shop: list) -> tuple[list, str]:
+    """-> (what was picked, with how many of each; what is wrong)."""
+    offered, picks = _rows(shop), []
+    for k, typed in got.items():
+        n = typed[0].strip()
+        if not k.startswith(f"q_{q.id}:") or not n:
+            continue
+        if not NUMBER.fullmatch(n) or not 0 <= Decimal(n) <= MAX_QTY:
+            return [], "e_qty"
+        if Decimal(n) and (key := k.split(":", 1)[1]) not in offered:  # taken out of the shop while the customer was filling in: said, never dropped
+            return [], "e_gone"
+        if Decimal(n):
+            x, size = offered[key]
+            picks.append({"item": str(x["id"]), "name": " ".join(x["description"].split()), "size": size, "qty": f"{Decimal(n).normalize():f}"})
+    return picks, ""
+
+
+def _read(d: Draft, got: dict, files: dict, shop: list, full: bool):
     """What the visitor sent -> (contact, items, pictures, errors). Every choice must be one that was offered."""
     errors, items, pictures, waiting, sent = {}, [], [], [], 0
     contact = {k: got.get(k, [""])[0] for k in ("name", "phone", "email")}
@@ -524,10 +569,14 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             errors["c_phone"] = "reach"
         contact = {"name": name, "phone": phone, "email": email}
     for q in d.questions:
-        typed, value, ids, error = got.get(f"q_{q.id}", []), "", [], ""
+        typed, value, ids, error, picks = got.get(f"q_{q.id}", []), "", [], "", []
+        products = _names(shop) if q.type == "product" and not q.many else {}
         if q.type == "choices":
             error = "e_choice" if set(typed) - set(q.options) else ""
             value = ", ".join(o for o in q.options if o in typed)
+        elif q.many and shop:
+            picks, error = _amounts(q, got, shop)
+            value = "\n".join(f"{p['qty']} x {p['name']}" + (f" ({p['size']})" if p["size"] else "") for p in picks)
         elif q.type == "choice" or (q.type == "product" and products):
             value = typed[0] if typed else ""
             error = "e_choice" if value and value not in (q.options if q.type == "choice" else products) else ""
@@ -571,7 +620,7 @@ def _read(d: Draft, got: dict, files: dict, products: dict, full: bool):
             error = "e_required"
         if error:
             errors[q.id] = error
-        items.append({"id": q.id, "label": q.label, "type": q.type, "value": value, "files": ids})
+        items.append({"id": q.id, "label": q.label, "type": q.type, "value": value, "files": ids, **({"picks": picks} if picks else {})})
     for qid, i, f in waiting if not errors else ():  # the heavy part last, and only for an answer that is otherwise right
         data = f.file.read(MAX_PICTURE + 1)
         kept = _picture(data) if len(data) <= MAX_PICTURE else None
@@ -616,7 +665,7 @@ def _answer(slug: str, ip: str, sent: list) -> HTMLResponse:
         name, enquiry = None, None
         if d.to_enquiry:
             name = contact["name"]
-            lines = "\n".join(f"{x['label']}: {x['value'] or _say(d.lang, 'npics').format(len(x['files']))}" for x in items if x["value"] or x["files"])
+            lines = "\n".join(f"{x['label']}: {x['value'].replace(chr(10), ', ') if x.get('picks') else x['value'] or _say(d.lang, 'npics').format(len(x['files']))}" for x in items if x["value"] or x["files"])
             enquiry = inbox._store(c, tid, name, contact["phone"], contact["email"], (lines or d.title or "-")[:4000])
             items = [{"id": k, "label": _say(d.lang, k), "type": "short", "value": contact[k], "files": []} for k in ("phone", "email")] + items
         aid = c.execute("insert into form_answers(tenant_id, form_id, enquiry_id, answers, name, version) values (%s,%s,%s,%s,%s,%s) returning id",
@@ -636,7 +685,7 @@ async def submit(slug: str, request: Request):
     if not hit(f"form-try:{ip}", 60, 3600):  # before the body is read: refused answers cost work too
         return _wait()
     # an empty file box per picture question, and a tick box per choice, are all parts
-    async with request.form(max_files=45, max_fields=1300, max_part_size=16_384) as form:
+    async with request.form(max_files=45, max_fields=1700, max_part_size=16_384) as form:
         sent = form.multi_items()
         heavy = any(not isinstance(v, str) and v.size for _, v in sent)
         return await anyio.to_thread.run_sync(_answer, slug, ip, sent, limiter=DECODING if heavy else None)  # database and picture work off the event loop

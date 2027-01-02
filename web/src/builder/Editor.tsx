@@ -98,7 +98,7 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
   const publish = async () => {
     if (busy) return
     const bad = unfinished(entry.h.now)
-    if (bad) { pick(bad.id); return toast.error(t(!bad.label.trim() ? S.needWords : crossed(bad) ? S.crossed : S.needOptions)) }
+    if (bad) { pick(bad.id); return toast.error(t(!bad.label.trim() ? S.needWords : crossed(bad) ? S.crossed : bad.many ? S.oneMany : S.needOptions)) }
     setBusy(true)
     try {
       if (!await entry.save.flush()) throw entry.save.error
@@ -250,6 +250,7 @@ function QuestionSettings({ q, edit, code, remove, duplicate }: { q: Question; c
     <Field label={t(S.label)}><textarea id="b-label" className="input py-2" rows={2} maxLength={200} value={q.label} onChange={e => edit({ label: e.target.value.replace(/\n/g, ' ') }, 'label')} /></Field>
     <Field label={t(S.help)}><textarea className="input py-2" rows={2} maxLength={300} value={q.help} onChange={e => edit({ help: e.target.value }, 'help')} /></Field>
     <Tick on={q.required} set={v => edit({ required: v })}>{t(S.required)}</Tick>
+    {q.type === 'product' && <div><Tick on={!!q.many} set={v => edit({ many: v })}>{t(S.many)}</Tick><p className="text-sm text-muted">{t(S.manyNote)}</p></div>}
     {hasOptions(q.type) && <Options label={t(S.options)} note={t(S.optionsNote)} value={q.options ?? []} onChange={options => edit({ options }, 'options')} />}
     {q.type === 'short' && <Field label={t(S.check)}><select className="input" value={q.check ?? ''} onChange={e => edit({ check: e.target.value as Check })}>{CHECKS.map(x => <option key={x} value={x}>{t(CHECK[x])}</option>)}</select></Field>}
     {q.check === 'phone' && code}

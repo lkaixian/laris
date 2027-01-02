@@ -45,6 +45,7 @@ const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
+const Community = lazyNamed(() => import('./Community'), 'Community')
 const Product = lazyNamed(() => import('./Product'), 'Product')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
@@ -785,6 +786,7 @@ function AppShell() {
   if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
+  if (route === 'community') return <Community dark={dark} setDark={setDark} />  // a draft: nothing links to it (docs/COMMUNITY.md)
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
   if (route === 'product') return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public: the other five products
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so

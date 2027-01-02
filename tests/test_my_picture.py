@@ -32,6 +32,15 @@ def test_a_picture_is_redrawn_small_and_shown(env):
     assert put(e, None).json()["photo"] is None and e.c.get("/api/me", headers=e.O).json()["photo"] is None
 
 
+def test_see_through_parts_turn_white(env):
+    out = io.BytesIO()
+    Image.new("RGBA", (300, 300), (0, 0, 0, 0)).save(out, "PNG")
+    r = put(env, "data:image/png;base64," + base64.b64encode(out.getvalue()).decode())
+    assert r.status_code == 200, r.text
+    im = Image.open(io.BytesIO(base64.b64decode(r.json()["photo"].partition(",")[2])))
+    assert min(im.getpixel((96, 96))) > 250
+
+
 def test_staff_set_their_own_and_other_files_are_refused(env):
     e = env
     assert put(e, url("PNG"), e.S).status_code == 200

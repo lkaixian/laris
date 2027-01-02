@@ -7,7 +7,7 @@ certifi==2026.10.23
 idna==3.20
 pyyaml==6.0.5
 pypdf==7.4.2
-pillow==13.0.0
+pillow==13.1.0
 pytesseract==0.3.13
 # reads the shop's bank QR from a photo (src/duitnow.py); Apache-2.0, abi3 wheels for Windows, Linux x64 and arm64
 zxing-cpp==3.2.2

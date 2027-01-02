@@ -204,7 +204,7 @@ def test_missing_assets_are_404_and_files_carry_cache_headers(tmp_path):
 def test_ci_uses_the_image_versions_and_still_runs_every_test():
     root = Path(__file__).resolve().parents[1]
     jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
-    assert set(jobs) == {"checks", "backend-pg", "web"}
+    assert set(jobs) == {"checks", "backend-pg", "web", "image-scan"}
     versions = {str(s["with"][k]) for j in jobs.values() for s in j["steps"] for k in ("python-version", "node-version") if k in s.get("with", {})}
     assert versions == {"3.13", "24"} and "python:3.13" in (root / "Dockerfile").read_text()
     groups = "".join(jobs["backend-pg"]["strategy"]["matrix"]["group"])

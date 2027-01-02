@@ -204,3 +204,14 @@ def test_late_counts_open_hours_and_whatsapp_has_its_24_hours(env, monkeypatch):
     assert e.c.post(f"/api/inbox/{eid}/reply", json={"text": "Hi"}, headers=e.O).json()["error"]["code"] == "window_closed"
     e.sql("update enquiries set channel='web' where id=%s", (eid,))
     assert e.c.post(f"/api/inbox/{eid}/reply", json={"text": "Hi"}, headers=e.O).json()["error"]["code"] == "no_chat"
+
+
+def test_no_page_reuses_the_names_of_the_menu_and_the_footer():
+    """A page's own styles come after the shared ones (src/sitepage.py): one shared name turned the lines of /status into dark boxes (2027-01-02)."""
+    import re
+    from src import downloadpage, sitepage, statuspage
+    shared = {n for n in re.findall(r"\.([a-z][\w-]*)", sitepage.CSS) if n.startswith(("foot", "sc-"))}
+    assert "foot" in shared
+    for css in (statuspage.CSS, downloadpage.CSS, downloadpage.ANDROID_CSS):
+        assert not shared & set(re.findall(r"\.([a-z][\w-]*)", css))
+    assert [statuspage._lasted(m) for m in (1, 59, 1373, 4000)] == ["1 min", "59 min", "22 h 53 min", "2 days 18 h"]

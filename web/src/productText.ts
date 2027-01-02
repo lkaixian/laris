@@ -1,8 +1,8 @@
 import type { Text } from './i18n'
 
-// Texts of the five product pages (Product.tsx). Every statement comes from the support guides (help/support.ts), the developer pages or src/downloadpage.py: change both together.
+// Texts of the product pages (Product.tsx). Every statement comes from the support guides (help/support.ts), the developer pages or src/downloadpage.py: change both together.
 export const x = (en: string, ms: string, zh: string, ta: string): Text => ({ en, ms, zh, ta })
-export type ProductId = 'web' | 'shop' | 'desktop' | 'android' | 'ai'
+export type ProductId = 'web' | 'shop' | 'forms' | 'desktop' | 'android' | 'ai'
 export interface Page { name: Text; h1: Text; lead: Text; acts: [Text, string][]; facts: Text[]; pic: string; cap: Text; endH: Text; endP: Text; endActs: [Text, string][]; know: Text[] }
 
 const make = x('Create an account', 'Buka akaun', '创建账户', 'கணக்கை உருவாக்கு')
@@ -44,6 +44,19 @@ export const S = {
   wayP: x('Both stand at the same address, so a printed QR code keeps working when you change from one to the other.', 'Kedua-duanya di alamat yang sama, jadi kod QR yang dicetak tetap berfungsi apabila anda bertukar.', '两者使用同一个地址，切换后已印出的二维码仍然有效。', 'இரண்டும் ஒரே முகவரியில் இருப்பதால், மாற்றினாலும் அச்சிட்ட QR குறியீடு தொடர்ந்து வேலை செய்யும்.'),
   builder: x('The page builder', 'Pembina halaman', '页面编辑器', 'பக்க உருவாக்கி'),
   own: x('Your own website', 'Laman web sendiri', '自己的网站', 'உங்கள் சொந்த இணையதளம்'),
+  // forms
+  tryH: x('Fill in the form, and watch your side', 'Isi borang, dan lihat pihak anda', '填写表单，看看您这边', 'படிவத்தை நிரப்பி, உங்கள் பக்கத்தைப் பாருங்கள்'),
+  tryP: x('Your customer picks from your shop and sees no price. LARIS makes the draft quote with the prices of your shop. This sample shop is made up.', 'Pelanggan memilih daripada kedai anda tanpa melihat harga. LARIS membuat draf sebut harga dengan harga kedai anda. Kedai contoh ini rekaan.', '顾客从您的店面挑选，看不到价格。LARIS 用您店里的价格生成报价草稿。此示例店为虚构。', 'வாடிக்கையாளர் உங்கள் கடையிலிருந்து தேர்ந்தெடுக்கிறார்; விலை தெரியாது. LARIS உங்கள் கடை விலைகளில் வரைவு விலைக்கூறலை உருவாக்குகிறது. இந்த மாதிரிக் கடை கற்பனையானது.'),
+  cust: x('Your customer fills in', 'Pelanggan anda mengisi', '顾客填写', 'உங்கள் வாடிக்கையாளர் நிரப்புவது'),
+  many: x('What would you like, and how many?', 'Apa yang anda mahu, dan berapa?', '您想要什么，要多少？', 'உங்களுக்கு என்ன வேண்டும், எத்தனை?'),
+  you: x('You get a draft quote', 'Anda mendapat draf sebut harga', '您得到一份报价草稿', 'உங்களுக்கு ஒரு வரைவு விலைக்கூறல்'),
+  noPrice: x('No price yet: you type it', 'Belum ada harga: anda yang taip', '尚无价格：由您填写', 'இன்னும் விலை இல்லை: நீங்கள் உள்ளிடுங்கள்'),
+  total: x('Total so far', 'Jumlah setakat ini', '目前合计', 'இதுவரை மொத்தம்'),
+  nothing: x('Nothing chosen yet.', 'Belum ada pilihan.', '尚未选择。', 'இன்னும் எதுவும் தேர்ந்தெடுக்கவில்லை.'),
+  draftOnly: x('It stays a draft until a person has checked it and sends it.', 'Ia kekal draf sehingga seseorang menyemak dan menghantarnya.', '在有人检查并发送之前，它一直是草稿。', 'ஒருவர் சரிபார்த்து அனுப்பும் வரை இது வரைவாகவே இருக்கும்.'),
+  formH: x('From an idea to the answer', 'Daripada idea kepada jawapan', '从想法到回复', 'யோசனையிலிருந்து பதில் வரை'),
+  knowsH: x('It knows your shop', 'Ia mengenali kedai anda', '它了解您的店', 'இது உங்கள் கடையை அறியும்'),
+  putH: x('Other ways to make and use a form', 'Cara lain membuat dan menggunakan borang', '制作和使用表单的其他方式', 'படிவத்தை உருவாக்க, பயன்படுத்த வேறு வழிகள்'),
   // desktop
   findH: x('Type two letters to open a page', 'Taip dua huruf untuk membuka halaman', '输入两个字即可打开页面', 'இரண்டு எழுத்துகளைத் தட்டச்சு செய்து பக்கத்தைத் திறக்கவும்'),
   findP: x('LARIS Desktop has more than a hundred pages, and Ctrl+K finds any of them. Try it with a few of the real names.', 'LARIS Desktop mempunyai lebih seratus halaman, dan Ctrl+K menemui mana-mana satu. Cuba dengan beberapa nama sebenar.', 'LARIS 桌面版有一百多个页面，按 Ctrl+K 都能找到。用部分真实名称试试看。', 'LARIS Desktop இல் நூற்றுக்கும் மேற்பட்ட பக்கங்கள் உள்ளன; Ctrl+K எதையும் கண்டுபிடிக்கும். சில உண்மையான பெயர்களுடன் முயன்று பாருங்கள்.'),
@@ -109,6 +122,22 @@ export const PAGES: Record<ProductId, Page> = {
       x('Prices are never shown on the page. Customers ask you.', 'Harga tidak pernah dipaparkan. Pelanggan bertanya anda.', '页面从不显示价格，由顾客向您询问。', 'பக்கத்தில் விலைகள் ஒருபோதும் காட்டப்படாது. வாடிக்கையாளர்கள் உங்களிடம் கேட்பார்கள்.'),
       x('It is not a checkout: nobody pays on this page.', 'Ini bukan halaman bayaran: tiada sesiapa membayar di sini.', '这不是结账页面，顾客不会在此付款。', 'இது பணம் செலுத்தும் பக்கம் அல்ல: இங்கு யாரும் பணம் செலுத்துவதில்லை.'),
       x('If you change the name in the address, old links and printed QR codes stop working.', 'Jika anda menukar nama dalam alamat, pautan lama dan kod QR yang dicetak tidak lagi berfungsi.', '更改网址中的名称后，旧链接和已印出的二维码会失效。', 'முகவரியில் உள்ள பெயரை மாற்றினால், பழைய இணைப்புகளும் அச்சிட்ட QR குறியீடுகளும் வேலை செய்யாது.'),
+    ],
+  },
+  forms: {
+    name: x('LARIS Forms', 'LARIS Forms', 'LARIS Forms', 'LARIS Forms'),
+    h1: x('Forms that end in a quote', 'Borang yang berakhir dengan sebut harga', '填完表单，报价就有了', 'விலைக்கூறலில் முடியும் படிவங்கள்'),
+    lead: x('Ask customers what they need, with a link, a QR code or on your own website. Their answer arrives in LARIS as an enquiry, and what they picked from your shop becomes a draft quote.', 'Tanya pelanggan apa yang mereka perlukan, melalui pautan, kod QR atau di laman web anda. Jawapan masuk ke LARIS sebagai pertanyaan, dan pilihan dari kedai anda menjadi draf sebut harga.', '用链接、二维码或在您的网站上询问顾客需要什么。回复以询价形式进入 LARIS，从店里挑选的产品会变成报价草稿。', 'இணைப்பு, QR குறியீடு அல்லது உங்கள் இணையதளம் மூலம் வாடிக்கையாளருக்கு என்ன தேவை என்று கேளுங்கள். பதில் LARIS இல் விசாரணையாக வரும்; கடையிலிருந்து தேர்ந்தெடுத்தவை வரைவு விலைக்கூறலாகும்.'),
+    acts: [[make, '#/register'], [x('How to make a form', 'Cara membuat borang', '制作方法', 'படிவம் உருவாக்கும் முறை'), '#/support/laris-forms']],
+    facts: [x('Part of every plan', 'Dalam setiap pelan', '每个套餐都包含', 'எல்லாத் திட்டங்களிலும் உண்டு'), x('Customers need no account', 'Pelanggan tidak perlu akaun', '顾客无需账户', 'வாடிக்கையாளருக்குக் கணக்கு தேவையில்லை'), x('Sizes and photos too', 'Termasuk saiz dan foto', '也可填写尺寸和上传照片', 'அளவுகளும் படங்களும் உண்டு')],
+    pic: 'form-editor', cap: x('The form editor, with the page your customers get.', 'Editor borang, dengan halaman yang pelanggan lihat.', '表单编辑器，以及顾客看到的页面。', 'படிவத் திருத்தி, வாடிக்கையாளர் காணும் பக்கத்துடன்.'),
+    endH: x('Make the form you need today', 'Buat borang yang anda perlukan hari ini', '今天就制作您需要的表单', 'இன்று தேவையான படிவத்தை உருவாக்குங்கள்'),
+    endP: x('Take a ready-made one, change the questions, and send the link to one customer first.', 'Ambil yang siap, ubah soalannya, dan hantar pautan kepada seorang pelanggan dahulu.', '选一张现成的，改好问题，先把链接发给一位顾客。', 'தயாரான ஒன்றை எடுத்து, கேள்விகளை மாற்றி, முதலில் ஒரு வாடிக்கையாளருக்கு இணைப்பை அனுப்புங்கள்.'),
+    endActs: [[make, '#/register'], [x('How to make a form', 'Cara membuat borang', '制作方法', 'படிவம் உருவாக்கும் முறை'), '#/support/laris-forms']],
+    know: [
+      x('You need a LARIS account to make forms. The free plan is enough.', 'Anda perlu akaun LARIS untuk membuat borang. Pelan percuma sudah memadai.', '制作表单需要 LARIS 账户，免费套餐即可。', 'படிவங்களை உருவாக்க LARIS கணக்கு தேவை. இலவசத் திட்டமே போதும்.'),
+      x('Up to 50 forms in a business, with up to 40 questions each.', 'Sehingga 50 borang bagi satu perniagaan, dengan sehingga 40 soalan setiap satu.', '每家商家最多 50 张表单，每张最多 40 个问题。', 'ஒரு வணிகத்திற்கு 50 படிவங்கள் வரை, ஒவ்வொன்றிலும் 40 கேள்விகள் வரை.'),
+      x('A form takes no payment, and it never shows your prices.', 'Borang tidak menerima bayaran, dan tidak pernah memaparkan harga anda.', '表单不收款，也从不显示您的价格。', 'படிவம் பணம் பெறாது; உங்கள் விலைகளை ஒருபோதும் காட்டாது.'),
     ],
   },
   desktop: {
@@ -291,4 +320,26 @@ export const GUARDS: { h: Text; p: Text }[] = [
   { h: x('Names and contacts', 'Nama dan kenalan', '姓名和联系方式', 'பெயர்களும் தொடர்புகளும்'), p: x('In search results, phone numbers, emails, ID and card numbers and the names in your address book are replaced by placeholders.', 'Dalam hasil carian, nombor telefon, e-mel, nombor IC dan kad serta nama dalam buku alamat diganti dengan penanda.', '搜索结果中的电话、电邮、证件和卡号以及通讯录里的姓名，都会换成占位符。', 'தேடல் முடிவுகளில் தொலைபேசி எண்கள், மின்னஞ்சல்கள், அடையாள, அட்டை எண்கள், முகவரிப் புத்தகப் பெயர்கள் குறியீடுகளால் மாற்றப்படும்.') },
   { h: x('Costs and suppliers', 'Kos dan pembekal', '成本和供应商', 'செலவுகளும் வழங்குநர்களும்'), p: x('Left out unless you tick them for an AI tool. The API never sends them.', 'Tidak disertakan melainkan anda menandakannya untuk alat AI. API tidak pernah menghantarnya.', '除非您为 AI 工具勾选，否则不包含。API 从不发送这些资料。', 'AI கருவிக்கு நீங்கள் குறித்தால் தவிர சேர்க்கப்படாது. API ஒருபோதும் அனுப்பாது.') },
   { h: x('Other businesses', 'Perniagaan lain', '其他商家', 'பிற வணிகங்கள்'), p: x('A connection belongs to the business whose owner allowed it. To add another, its owner must allow it too.', 'Sambungan dimiliki oleh perniagaan yang pemiliknya membenarkannya. Untuk menambah yang lain, pemiliknya juga perlu membenarkan.', '连接只属于老板已授权的商家。要添加另一家，也必须由其老板授权。', 'இணைப்பு, அதை அனுமதித்த உரிமையாளரின் வணிகத்திற்கே உரியது. இன்னொன்றைச் சேர்க்க அதன் உரிமையாளரும் அனுமதிக்க வேண்டும்.') },
+]
+
+export const MAKES: Pick[] = [
+  { pic: 'form-start', h: x('Start from a ready-made form', 'Mulakan daripada borang siap', '从现成表单开始', 'தயாரான படிவத்திலிருந்து தொடங்குங்கள்'), p: x('Orders from your shop, site measurements, artwork approval and more. Or start empty, or from a file.', 'Pesanan dari kedai, ukuran tapak, kelulusan reka bentuk dan lain-lain. Atau mula kosong, atau daripada fail.', '店内订购、现场测量、设计稿确认等。也可以从空白或文件开始。', 'கடை ஆர்டர்கள், இட அளவீடு, வடிவமைப்பு ஒப்புதல் மற்றும் பல. அல்லது வெறுமையாக, அல்லது கோப்பிலிருந்து தொடங்கலாம்.') },
+  { pic: 'form-editor', h: x('Change it and see it at once', 'Ubah dan lihat serta-merta', '修改后立即看到效果', 'மாற்றி உடனே பாருங்கள்'), p: x('The page beside the editor is the page your customers get. They see a change only after you publish.', 'Halaman di sebelah editor ialah halaman pelanggan anda. Mereka melihat perubahan hanya selepas anda terbitkan.', '编辑器旁边就是顾客看到的页面。发布之后他们才会看到更改。', 'பக்கத்தில் உள்ளதே வாடிக்கையாளர் காணும் பக்கம். வெளியிட்ட பிறகே அவர்கள் மாற்றத்தைப் பார்ப்பார்கள்.') },
+  { pic: 'form-answers', h: x('Read every answer', 'Baca setiap jawapan', '查看每份回复', 'ஒவ்வொரு பதிலையும் படியுங்கள்'), p: x('With its pictures. Keep them as Excel, CSV, PDF or JSON, and choose after how many days they are deleted.', 'Berserta gambar. Simpan sebagai Excel, CSV, PDF atau JSON, dan pilih selepas berapa hari ia dipadam.', '附带图片。可存为 Excel、CSV、PDF 或 JSON，并设定多少天后删除。', 'படங்களுடன். Excel, CSV, PDF அல்லது JSON ஆகச் சேமித்து, எத்தனை நாட்களில் நீக்க வேண்டும் என்று தேர்ந்தெடுக்கலாம்.') },
+]
+export const KNOWS: { h: Text; p: Text }[] = [
+  { h: x('Your products', 'Produk anda', '您的产品', 'உங்கள் பொருட்கள்'), p: x('A question can show what is in your online shop, with sizes and pictures. When the shop changes, the form does too.', 'Soalan boleh memaparkan isi kedai dalam talian anda, dengan saiz dan gambar. Apabila kedai berubah, borang turut berubah.', '问题可以显示您网上店面的产品、尺寸和图片。店面更改时，表单也随之更改。', 'ஒரு கேள்வி உங்கள் ஆன்லைன் கடையில் உள்ளவற்றை அளவு, படத்துடன் காட்டலாம். கடை மாறும்போது படிவமும் மாறும்.') },
+  { h: x('Your customers', 'Pelanggan anda', '您的顾客', 'உங்கள் வாடிக்கையாளர்கள்'), p: x('An answer becomes an enquiry of that customer. If you already have that phone number or email, LARIS asks whether it is the same person.', 'Jawapan menjadi pertanyaan pelanggan itu. Jika nombor telefon atau e-mel itu sudah ada, LARIS bertanya sama ada ia orang yang sama.', '回复会成为该顾客的询价。如果该电话或电邮已存在，LARIS 会询问是否为同一人。', 'பதில் அந்த வாடிக்கையாளரின் விசாரணையாகும். அந்தத் தொலைபேசி எண் அல்லது மின்னஞ்சல் ஏற்கனவே இருந்தால், அதே நபரா என்று LARIS கேட்கும்.') },
+  { h: x('What must not be asked', 'Apa yang tidak boleh ditanya', '不该问的内容', 'கேட்கக் கூடாதவை'), p: x('A form that asks for a password, a one-time code or a card number cannot be published.', 'Borang yang meminta kata laluan, kod sekali guna atau nombor kad tidak boleh diterbitkan.', '索要密码、一次性验证码或银行卡号的表单无法发布。', 'கடவுச்சொல், ஒருமுறைக் குறியீடு அல்லது அட்டை எண்ணைக் கேட்கும் படிவத்தை வெளியிட முடியாது.') },
+]
+export const PUTS: { h: Text; to: string; does: Text; needs: Text }[] = [
+  { h: x('Ask an AI tool', 'Minta alat AI', '请 AI 工具代劳', 'AI கருவியிடம் கேளுங்கள்'), to: '#/developers/ai', does: x('Claude or another tool writes the draft from what you tell it. You read it and publish.', 'Claude atau alat lain menulis draf daripada kata-kata anda. Anda baca dan terbitkan.', 'Claude 或其他工具根据您的描述写出草稿，由您查看并发布。', 'நீங்கள் சொல்வதிலிருந்து Claude அல்லது வேறு கருவி வரைவை எழுதும். நீங்கள் படித்து வெளியிடுவீர்கள்.'), needs: x('Your OK for forms, in LARIS', 'Kebenaran anda untuk borang, dalam LARIS', '在 LARIS 中勾选允许使用表单', 'LARIS இல் படிவங்களுக்கு உங்கள் அனுமதி') },
+  { h: x('From a file', 'Daripada fail', '从文件', 'கோப்பிலிருந்து'), to: '#/developers/form-files', does: x('One form or a list of them, out of Excel, JSON or YAML', 'Satu borang atau satu senarai, daripada Excel, JSON atau YAML', '从 Excel、JSON 或 YAML 导入一张或一批表单', 'Excel, JSON அல்லது YAML இலிருந்து ஒரு படிவம் அல்லது பட்டியல்'), needs: x('A file up to 1 MB. There are samples', 'Fail sehingga 1 MB. Ada contoh', '不超过 1 MB 的文件，提供示例', '1 MB வரையிலான கோப்பு. மாதிரிகள் உண்டு') },
+  { h: x('Answers into your own system', 'Jawapan ke sistem anda', '把回复送入您的系统', 'பதில்கள் உங்கள் அமைப்புக்கு'), to: '#/developers/read', does: x('Your program, or n8n, collects the answers', 'Program anda, atau n8n, mengambil jawapan', '由您的程序或 n8n 读取回复', 'உங்கள் நிரல் அல்லது n8n பதில்களைச் சேகரிக்கும்'), needs: x('A key with the form answers ticked', 'Kunci dengan jawapan borang ditandakan', '勾选了表单回复的密钥', 'படிவப் பதில்கள் குறிக்கப்பட்ட விசை') },
+]
+// The sample shop of the forms page: RM for one, none where the shop has not set a price
+export const PICKS: { h: Text; rm?: number }[] = [
+  { h: x('Banner, 3 x 1 m', 'Kain rentang, 3 x 1 m', '横幅，3 x 1 米', 'பதாகை, 3 x 1 மீ'), rm: 45 },
+  { h: x('Business cards, 100 pieces', 'Kad perniagaan, 100 keping', '名片，100 张', 'வணிக அட்டைகள், 100'), rm: 38 },
+  { h: x('Light box, 60 x 90 cm', 'Kotak lampu, 60 x 90 cm', '灯箱，60 x 90 厘米', 'ஒளிப்பெட்டி, 60 x 90 செ.மீ') },
 ]

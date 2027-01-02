@@ -1,4 +1,4 @@
-# LARIS Builder: Forms (version 1)
+# LARIS Forms
 
 A workspace of its own at `/builder`, in the same LARIS (same sign-in, database and update). Version 1 makes forms. The website and document builders come later.
 
@@ -13,6 +13,7 @@ Three rules, so that Builder can also be opened to people who use nothing else o
 | Address | What |
 |---|---|
 | `/builder` | the editor (`web/builder.html`, its own Vite entry), signed in |
+| `builder.<the site>` | the short address of the builder: put it in `OLD_ADDRESSES` (and in the tunnel) and a browser is sent on to `/builder`. Not a site of its own, or everybody would sign in twice |
 | `/f/<slug>` | the public form: HTML from the server, no script, may be framed by any website |
 | `/f/<slug>/item/<id>` | the picture of a product the form offers; only while the form is open and the product is in the online shop |
 | `POST /api/public/form/<slug>` | where the form is sent; answers with the same HTML page (thank you, or the form again with what is wrong) |

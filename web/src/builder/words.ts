@@ -1,11 +1,11 @@
 import type { Text } from '../i18n'
 
 export const S = {
-  product: { en: 'LARIS Builder', ms: 'LARIS Builder', zh: 'LARIS Builder', ta: 'LARIS Builder' },
+  product: { en: 'LARIS Forms', ms: 'LARIS Forms', zh: 'LARIS Forms', ta: 'LARIS Forms' },
   backLaris: { en: 'Back to LARIS', ms: 'Kembali ke LARIS', zh: '返回 LARIS', ta: 'LARIS க்குத் திரும்பு' },
   language: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
   // sign in and access
-  signInH: { en: 'Sign in to LARIS to use Builder', ms: 'Log masuk ke LARIS untuk guna Builder', zh: '请先登录 LARIS 才能使用 Builder', ta: 'Builder ஐப் பயன்படுத்த LARIS இல் உள்நுழையவும்' },
+  signInH: { en: 'Sign in to LARIS to use LARIS Forms', ms: 'Log masuk ke LARIS untuk guna LARIS Forms', zh: '请先登录 LARIS 才能使用 LARIS Forms', ta: 'LARIS Forms ஐப் பயன்படுத்த LARIS இல் உள்நுழையவும்' },
   signInP: { en: 'This page opens by itself once you have signed in. Anything not saved stays here.', ms: 'Halaman ini terbuka sendiri sebaik anda log masuk. Apa yang belum disimpan kekal di sini.', zh: '登录后此页面会自动打开。尚未保存的内容仍保留在这里。', ta: 'நீங்கள் உள்நுழைந்ததும் இந்தப் பக்கம் தானாகத் திறக்கும். சேமிக்காதவை இங்கேயே இருக்கும்.' },
   signIn: { en: 'Open LARIS sign-in in a new tab', ms: 'Buka log masuk LARIS di tab baharu', zh: '在新标签页打开 LARIS 登录', ta: 'LARIS உள்நுழைவைப் புதிய தாவலில் திற' },
   ownerOnly: { en: 'Only the owner makes forms.', ms: 'Hanya pemilik boleh membuat borang.', zh: '只有老板可以制作表单。', ta: 'உரிமையாளர் மட்டுமே படிவங்களை உருவாக்க முடியும்.' },

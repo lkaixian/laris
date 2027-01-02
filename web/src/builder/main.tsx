@@ -1,4 +1,4 @@
-// LARIS Builder (web/builder.html): its own full screen at /builder, without the staff app. docs/FORMS.md.
+// LARIS Forms (web/builder.html): its own full screen at /builder, without the staff app. docs/FORMS.md.
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import '../theme.css'

@@ -160,7 +160,7 @@ export function WebFormCard() {
     <section className="card mt-4 grid gap-3" aria-labelledby="wf-h">
       <h2 id="wf-h" className="text-lg font-semibold">{t(S.formH)}</h2>
       <p className="text-sm text-muted">{t(S.formHint)}</p>
-      <p className="text-sm">{t(S.builder)} <a className="link" href="/builder" target="_blank" rel="noopener">LARIS Builder</a></p>
+      <p className="text-sm">{t(S.builder)} <a className="link" href="/builder" target="_blank" rel="noopener">LARIS Forms</a></p>
       {d.url && <>
         <label className="grid gap-1 text-sm"><span>{t(S.link)}</span><input className="input" readOnly value={d.url} onFocus={e => e.target.select()} /></label>
         <label className="grid gap-1 text-sm"><span>{t(S.embed)}</span><textarea className="input font-mono" readOnly rows={3} value={d.embed ?? ''} onFocus={e => e.target.select()} /></label>

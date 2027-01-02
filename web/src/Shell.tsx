@@ -67,7 +67,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'contacts', label: 'Address book', icon: 'contacts' },
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
     { key: 'online-shop', label: 'Online shop', icon: 'camera' },
-    { key: 'forms', label: 'Forms', icon: 'tracker', href: '/builder' },  // LARIS Builder, a page of its own
+    { key: 'forms', label: 'Forms', icon: 'tracker', href: '/builder' },  // LARIS Forms, a page of its own
     { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
   ] },
   { label: 'Money', items: [

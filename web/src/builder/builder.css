@@ -1,4 +1,4 @@
-/* LARIS Builder. The look is LARIS's own (theme.css, glass.css, ocean.css); here is only what Builder adds. In a layer, so the utility classes still win. */
+/* LARIS Forms. The look is LARIS's own (theme.css, glass.css, ocean.css); here is only what Builder adds. In a layer, so the utility classes still win. */
 @layer components {
   .b-top > div { display: flex; align-items: center; gap: .6rem; min-height: 3.5rem; padding: .4rem 1rem; }
   .b-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-size: 1rem; }

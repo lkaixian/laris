@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
-import { APPROVE, approveMore, BUYS, DAY, DESK, FILES, FLOW, GOODS, GUARDS, INSTALL, KEYS, LOOKS, OFFLINE, OWNSITE, PAGES, S, SAFE, SCREENS, SEES, sendQ, TICKS, WAYS, WHICH } from './productText'
+import { APPROVE, approveMore, BUYS, DAY, DESK, FILES, FLOW, GOODS, GUARDS, INSTALL, KEYS, KNOWS, LOOKS, MAKES, OFFLINE, OWNSITE, PAGES, PICKS, PUTS, S, SAFE, SCREENS, SEES, sendQ, TICKS, WAYS, WHICH } from './productText'
 import type { Pick, ProductId } from './productText'
 
-// Public product pages (#/product/web, shop, desktop, android, ai), beside #/enterprise and in its style. They work signed out.
+// Public product pages (#/product/web, shop, forms, desktop, android, ai), beside #/enterprise and in its style. They work signed out.
 // Each page has one part to play with that shows what is special about that product; the rest is pictures of the real screens with sample data (public/shots/product-*).
 type Lang = ReturnType<typeof useLang>[0]
 const SIZE: Record<string, [number, number]> = { desk: [1182, 742], phone: [560, 1265] }
@@ -108,6 +108,35 @@ function Shop({ lang }: { lang: Lang }) {
   </>
 }
 
+const Ways = ({ items, lang }: { items: typeof WAYS; lang: Lang }) => <ul className="pr-ways">{items.map(k => <li key={k.h.en}><a className="link" href={k.to}>{t(k.h, lang)}</a><p>{t(k.does, lang)}</p><p className="ent-small"><b>{t(S.needs, lang)}: </b>{t(k.needs, lang)}</p></li>)}</ul>
+
+const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
+function Forms({ lang }: { lang: Lang }) {
+  const [n, setN] = useState([2, 1, 0])
+  const lines = PICKS.map((k, i) => ({ ...k, n: n[i] })).filter(k => k.n)
+  return <>
+    <section aria-labelledby="try">
+      <h2 id="try">{t(S.tryH, lang)}</h2><p className="ent-sub">{t(S.tryP, lang)}</p>
+      <div className="pr-form">
+        <fieldset><legend>{t(S.cust, lang)}</legend><p>{t(S.many, lang)}</p>
+          {PICKS.map((k, i) => <label key={k.h.en}><span>{t(k.h, lang)}</span>
+            <input type="number" inputMode="numeric" min={0} max={999} value={n[i] || ''} placeholder="0" onChange={e => setN(o => o.map((v, j) => j === i ? Math.min(999, Math.max(0, Math.floor(Number(e.target.value)) || 0)) : v))} /></label>)}
+        </fieldset>
+        <div className="pr-quote" aria-live="polite"><h3>{t(S.you, lang)}</h3>
+          {lines.length ? <dl>
+            {lines.map(k => <div key={k.h.en}><dt>{k.n} × {t(k.h, lang)}</dt><dd>{k.rm ? rm(k.n * k.rm) : t(S.noPrice, lang)}</dd></div>)}
+            <div><dt>{t(S.total, lang)}</dt><dd>{rm(lines.reduce((a, k) => a + k.n * (k.rm ?? 0), 0))}</dd></div>
+          </dl> : <p>{t(S.nothing, lang)}</p>}
+          <p>{t(S.draftOnly, lang)}</p>
+        </div>
+      </div>
+    </section>
+    <Tour id="make" h={S.formH} items={MAKES} lang={lang} />
+    <section aria-labelledby="knows"><h2 id="knows">{t(S.knowsH, lang)}</h2><Points items={KNOWS} lang={lang} /></section>
+    <section aria-labelledby="put"><h2 id="put">{t(S.putH, lang)}</h2><Ways items={PUTS} lang={lang} /></section>
+  </>
+}
+
 function Desktop({ lang }: { lang: Lang }) {
   const [q, setQ] = useState('cu')
   const w = q.trim().toLowerCase(), hits = SCREENS.filter(([s]) => t(s, lang).toLowerCase().includes(w) || s.en.toLowerCase().includes(w))
@@ -184,20 +213,20 @@ function Ai({ lang }: { lang: Lang }) {
     </section>
     <section aria-labelledby="ways">
       <h2 id="ways">{t(S.wayAiH, lang)}</h2><p className="ent-sub">{t(S.wayAiP, lang)}</p>
-      <ul className="pr-ways">{WAYS.map(k => <li key={k.to}><a className="link" href={k.to}>{t(k.h, lang)}</a><p>{t(k.does, lang)}</p><p className="ent-small"><b>{t(S.needs, lang)}: </b>{t(k.needs, lang)}</p></li>)}</ul>
+      <Ways items={WAYS} lang={lang} />
     </section>
     <section aria-labelledby="guard"><h2 id="guard">{t(S.guardH, lang)}</h2><Points items={GUARDS} lang={lang} /></section>
   </>
 }
 
-const BODY = { web: Web, shop: Shop, desktop: Desktop, android: Android, ai: Ai }
+const BODY = { web: Web, shop: Shop, forms: Forms, desktop: Desktop, android: Android, ai: Ai }
 const Acts = ({ acts, lang }: { acts: [Text, string][]; lang: Lang }) => <div className="mt-8 flex flex-wrap gap-3">{acts.map(([l, to], i) => <a key={to} className={`lp-btn ${i ? 'lp-btn-ghost' : 'lp-btn-white'}`} href={to}>{t(l, lang)}</a>)}</div>
 
 export function Product({ id: asked, dark, setDark }: { id?: string; dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
   const id: ProductId = asked && asked in PAGES ? asked as ProductId : 'web', p = PAGES[id], Body = BODY[id]
   useEffect(() => { document.title = p.name.en.includes('LARIS') ? t(p.name, lang) : `${t(p.name, lang)} · LARIS` }, [p, lang])
-  useEffect(() => { scrollTo(0, 0) }, [id])  // the app sees one route for all five, so it does not move to the top by itself
+  useEffect(() => { scrollTo(0, 0) }, [id])  // the app sees one route for all of them, so it does not move to the top by itself
   return (
     <div className="min-h-screen">
       <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="home" />

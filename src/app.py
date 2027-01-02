@@ -307,6 +307,8 @@ def _moved(request):
     p = request.url.path
     if request.method not in ("GET", "HEAD") or "text/html" not in request.headers.get("accept", "") or (p.startswith(("/api/", "/webhooks/")) and not p.startswith("/api/public/")):
         return None
+    if p == "/" and host.startswith("builder."):  # the short address of LARIS Builder: one sign-in, so it leads to the page on the main address
+        return RedirectResponse(home + "/builder", 302, headers={"Cache-Control": "no-store"})
     return RedirectResponse(_there(home, request.url), 302, headers={"Cache-Control": "no-store"})  # not for good: a move must be possible to undo
 
 

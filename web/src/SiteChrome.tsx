@@ -66,13 +66,14 @@ export const SITE_NAV: NavItem[] = [
 export const PRODUCTS: { icon: IconName; to: string; name: Text; line: Text }[] = [
   { icon: 'globe', to: '#/product/web', name: { en: 'LARIS on the web', ms: 'LARIS di web', zh: 'LARIS 网页版', ta: 'இணையத்தில் LARIS' }, line: { en: 'Quotes, orders, invoices and payments in your browser', ms: 'Sebut harga, pesanan, invois dan bayaran dalam pelayar anda', zh: '在浏览器中处理报价、订单、发票和付款', ta: 'மேற்கோள், ஆர்டர், விலைப்பட்டியல், கட்டணம்: உங்கள் உலாவியில்' } },
   { icon: 'store', to: '#/product/shop', name: { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'ஆன்லைன் கடை' }, line: { en: 'A page for your products, where customers ask for a price', ms: 'Halaman produk anda, tempat pelanggan bertanya harga', zh: '展示您的产品，顾客可在此询价', ta: 'உங்கள் பொருட்களுக்கான பக்கம்; வாடிக்கையாளர்கள் விலை கேட்கலாம்' } },
+  { icon: 'tracker', to: '#/product/forms', name: { en: 'LARIS Forms', ms: 'LARIS Forms', zh: 'LARIS Forms', ta: 'LARIS Forms' }, line: { en: 'Forms for customers; their picks become a quote', ms: 'Borang untuk pelanggan; pilihan mereka menjadi sebut harga', zh: '给顾客填写的表单，所选产品变成报价', ta: 'வாடிக்கையாளர் படிவங்கள்; தேர்வுகள் விலைக்கூறலாகும்' } },
   { icon: 'monitor', to: '#/product/desktop', name: { en: 'LARIS Desktop', ms: 'LARIS Desktop', zh: 'LARIS 桌面版', ta: 'LARIS Desktop' }, line: { en: 'The app for Windows and Linux', ms: 'Aplikasi untuk Windows dan Linux', zh: '适用于 Windows 和 Linux 的应用', ta: 'Windows, Linux க்கான செயலி' } },
   { icon: 'phone', to: '#/product/android', name: { en: 'LARIS for Android', ms: 'LARIS untuk Android', zh: 'LARIS 安卓版', ta: 'Android க்கான LARIS' }, line: { en: 'Jobs, deliveries and customers on your phone', ms: 'Kerja, penghantaran dan pelanggan di telefon anda', zh: '在手机上处理工作、送货和客户', ta: 'வேலைகள், விநியோகம், வாடிக்கையாளர்கள்: உங்கள் தொலைபேசியில்' } },
   { icon: 'server', to: '#/enterprise', name: { en: 'LARIS Enterprise', ms: 'LARIS Enterprise', zh: 'LARIS 企业版', ta: 'LARIS Enterprise' }, line: { en: 'All of LARIS on a server you own', ms: 'Seluruh LARIS pada pelayan milik anda', zh: '在您自己的服务器上运行完整的 LARIS', ta: 'உங்கள் சொந்த சர்வரில் முழு LARIS' } },
   { icon: 'assistant', to: '#/product/ai', name: { en: 'AI tools and API', ms: 'Alat AI dan API', zh: 'AI 工具和 API', ta: 'AI கருவிகள், API' }, line: { en: 'Connect Claude, ChatGPT or your own program', ms: 'Sambungkan Claude, ChatGPT atau program anda sendiri', zh: '连接 Claude、ChatGPT 或您自己的程序', ta: 'Claude, ChatGPT அல்லது உங்கள் சொந்த நிரலை இணைக்கவும்' } },
 ]
 
-// Six products under one button: opens on hover with a mouse, on a press or Enter otherwise; Escape or leaving it closes it.
+// The products under one button: opens on hover with a mouse, on a press or Enter otherwise; Escape or leaving it closes it.
 function ProductMenu({ x, on }: { x: NavItem; on: boolean }) {
   const [open, setOpen] = useState(false)
   return (

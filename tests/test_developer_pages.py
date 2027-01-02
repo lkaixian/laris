@@ -182,7 +182,7 @@ def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
     server = [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.NAV]
     assert nav == server and len(nav) == 6 and "/status" in nav and "/privacy" not in nav
     products = re.findall(r"to: '([^']+)', name: \{ en: '([^']+)'.*?line: \{ en: '([^']+)'", chrome.split("PRODUCTS: ", 1)[1].split("\n]", 1)[0])
-    assert len(products) == 6 and products == [(h.removeprefix("/") if h.startswith("/#") else h, n, x) for h, n, x, _ in sitepage.PRODUCTS]
+    assert len(products) == 7 and products == [(h.removeprefix("/") if h.startswith("/#") else h, n, x) for h, n, x, _ in sitepage.PRODUCTS]
     foot = chrome.split("const FOOT", 1)[1].split("\n]\n", 1)[0]
     assert re.findall(r"\n    \['([^']+)', ", foot) == [h.removeprefix("/") if h.startswith("/#") else h for _, links in sitepage.FOOT for h, _ in links]
     assert re.findall(r"\n  \[\{ en: '([^']+)'", foot) == [t for t, _ in sitepage.FOOT] and f"SALES = '{sitepage.SALES}'" in (WEB / "ContactUs.tsx").read_text(encoding="utf-8")
@@ -256,4 +256,4 @@ def test_the_product_pages_show_real_looks_pictures_and_links():
     assert links and links <= guides, links - guides
     menu = (WEB / "SiteChrome.tsx").read_text(encoding="utf-8")
     ids = re.findall(r"^  (\w+): \{\n    name:", text.replace("\r", "").split("PAGES", 1)[1], re.M)
-    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 5
+    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 6

@@ -24,7 +24,7 @@ export function Top({ start, children }: { start?: ReactNode; children?: ReactNo
   return (
     <header className="glass-pane sticky top-0 z-30 b-top">
       <div>
-        {start ?? <a href="/#/home" className="b-brand" aria-label={t(S.backLaris)}><img src="/brand/laris-mark.png" alt="" width={30} height={30} /><span><b>LARIS</b> Builder</span></a>}
+        {start ?? <a href="/#/home" className="b-brand" aria-label={t(S.backLaris)}><img src="/brand/laris-mark.png" alt="" width={30} height={30} /><span><b>LARIS</b> Forms</span></a>}
         <span className="flex-1" />
         {children}
         {me && <a href="/#/account" className="b-me" title={t(S.signedInAs).replace('{0}', me.name).replace('{1}', me.org.name)}>

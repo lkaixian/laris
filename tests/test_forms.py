@@ -407,3 +407,20 @@ def test_how_many_of_each_product_becomes_a_quote_without_a_model(env, monkeypat
     assert "Only one question" in e.c.post(f"/api/forms/{two['id']}/publish", headers=e.O).json()["error"]["message"]
     e.sql("update listing_items set in_shop=false returning id")
     assert 'name="q_prod"' in e.c.get(f"/f/{f['slug']}").text and send(e, f, {**who, "q_prod": "two flags"}).status_code == 200
+
+
+def test_the_enquiry_and_its_quote_show_the_answer_and_its_pictures(env, monkeypatch):
+    e = env
+    f = make(e, title="Banner", questions=[q("note", "short", "What for?"), q("pics", "photo", "Your idea")])
+    assert send(e, f, {"name": "Aina", "phone": "012-345 6789", "q_note": "opening"}, {"q_pics": ("a.jpg", jpeg(), "image/jpeg")}).status_code == 200
+    plain = e.sql("insert into enquiries(tenant_id, party_id, channel) select tenant_id, party_id, 'web' from enquiries limit 1 returning id")[0]["id"]
+    rows = {x["id"]: x for x in e.c.get("/api/inbox", headers=e.S).json()["enquiries"]}
+    a = e.sql("select enquiry_id, id from form_answers")[0]
+    row = rows[str(a["enquiry_id"])]
+    assert row["form"] == "Banner" and row["form_items"] == [{"label": "What for?", "value": "opening"}] and row["form_photos"][0]["label"] == "Your idea"
+    assert e.c.get(f"/api/forms/files/{row['form_photos'][0]['id']}", headers=e.S).status_code == 200 and "form" not in rows[str(plain)]
+    doc = e.sql("""insert into documents(tenant_id, direction, kind, party_id, doc_no, status, currency, enquiry_id)
+                   select tenant_id, 'out', 'quotation', party_id, 'QT-T-1', 'draft', 'MYR', id from enquiries where id=%s returning id""", (a["enquiry_id"],))[0]["id"]
+    assert e.c.get(f"/api/documents/{doc}", headers=e.S).json()["form_items"] == row["form_items"]
+    nobody = member(e, role(e, "Delivery", ["issue_delivery"]))
+    assert "form" not in e.c.get(f"/api/documents/{doc}", headers=nobody).json()

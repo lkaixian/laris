@@ -86,6 +86,12 @@ class Desk extends ChangeNotifier {
     }
   }
 
+  Future<Uint8List> picture(String path) {
+    final t = _token;
+    if (t == null) throw ApiError('locked', tr('Unlock first.', 'Buka kunci dahulu.', '请先解锁。', 'முதலில் திறக்கவும்.'), 401);
+    return api.picture(path, t);
+  }
+
   void lock() { _token = null; me = null; waiting = 0; seen.clear(); notifyListeners(); }
 
   void away(bool gone) {

@@ -77,6 +77,18 @@ class Api {
 
   Future<Map<String, dynamic>> get(String path, String token) => _send(_go(_req('GET', path), token));
 
+  /// A picture that needs the sign-in.
+  Future<Uint8List> picture(String path, String token) async {
+    final http.Response r;
+    try {
+      r = await _go(_req('GET', path), token).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw ApiError('network', 'Cannot reach the server.');
+    }
+    if (r.statusCode != 200) throw ApiError('error', 'Request failed (${r.statusCode})', r.statusCode);
+    return r.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> post(String path, String token, Map<String, dynamic> body) =>
       _send(_go(_req('POST', path, body), token), 60); // drafting asks the AI
 

@@ -82,6 +82,41 @@ class _Said extends StatelessWidget {
   }
 }
 
+/// What the customer filled in on a LARIS form, question by question with the pictures.
+class _Form extends StatefulWidget {
+  const _Form(this.desk, this.e);
+  final Desk desk;
+  final Map<String, dynamic> e;
+  @override
+  State<_Form> createState() => _FormState();
+}
+
+class _FormState extends State<_Form> {
+  late final _pictures = [for (final p in ((widget.e['form_photos'] ?? []) as List).cast<Map<String, dynamic>>()) ('${p['label']}', widget.desk.picture('/api/forms/files/${p['id']}'))]; // asked for once
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('${widget.e['form']}', style: t.titleMedium),
+      for (final i in ((widget.e['form_items'] ?? []) as List).cast<Map<String, dynamic>>()) ...[
+        const SizedBox(height: 12),
+        Text('${i['label']}', style: t.labelLarge),
+        SelectableText('${i['value']}'.isEmpty ? tr('Not filled in', 'Tidak diisi', '未填写', 'நிரப்பப்படவில்லை') : '${i['value']}', style: t.bodyLarge),
+      ],
+      for (final (label, bytes) in _pictures) ...[
+        const SizedBox(height: 12),
+        Text(label, style: t.labelLarge),
+        const SizedBox(height: 6),
+        FutureBuilder(future: bytes, builder: (_, s) => s.hasData
+          ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(s.data!, height: 260, fit: BoxFit.contain, semanticLabel: label))
+          : s.hasError ? Text(tr('The picture did not load. Open this enquiry again.', 'Gambar tidak dimuatkan. Buka pertanyaan ini semula.', '图片未能加载，请重新打开此询价。', 'படம் ஏற்றப்படவில்லை. இந்த விசாரணையை மீண்டும் திறக்கவும்.'))
+          : const LinearProgressIndicator()),
+      ],
+    ])));
+  }
+}
+
 class EnquiryPage extends StatefulWidget {
   const EnquiryPage({super.key, required this.desk, required this.e});
   final Desk desk;
@@ -153,7 +188,8 @@ class _EnquiryPageState extends State<EnquiryPage> {
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(18), children: [
         Text('${channel(e['channel'])} · ${open ? tr('waiting $wait', 'menunggu $wait', '已等 $wait', '$wait காத்திருக்கிறார்') : tr('answered after $wait', 'dijawab selepas $wait', '$wait 后已回复', '$wait கழித்து பதிலளிக்கப்பட்டது')}', style: t.textTheme.bodyMedium?.copyWith(color: e['late'] == true ? t.colorScheme.error : null)),
         const SizedBox(height: 12),
-        Card(child: Padding(padding: const EdgeInsets.all(18), child: SelectableText('${e['text'] ?? tr('No text in this enquiry.', 'Tiada teks dalam pertanyaan ini.', '此询价没有文字内容。', 'இந்த விசாரணையில் உரை இல்லை.')}', style: t.textTheme.bodyLarge))),
+        if (e['form'] != null) _Form(widget.desk, e)
+        else Card(child: Padding(padding: const EdgeInsets.all(18), child: SelectableText('${e['text'] ?? tr('No text in this enquiry.', 'Tiada teks dalam pertanyaan ini.', '此询价没有文字内容。', 'இந்த விசாரணையில் உரை இல்லை.')}', style: t.textTheme.bodyLarge))),
         for (final m in ((e['thread'] ?? []) as List).cast<Map<String, dynamic>>()) _Said(m, '${e['customer']}'),
         if (e['can_reply'] == true) ...[
           const SizedBox(height: 8),

@@ -129,6 +129,16 @@ def tracker(ctx: Ctx = Depends(read_ctx)):
                        "sent": [summary(ctx, d) for d in rows if d["direction"] == "out"]})
 
 
+def form_answers(c, tid, enquiries: list) -> dict:
+    """What customers filled in on a form (src/api/forms.py), by enquiry: flat lists, so that every app can show them as they are."""
+    out = {}
+    for a in c.execute("""select a.enquiry_id, a.answers, coalesce(f.draft->>'title', '') as title from form_answers a join forms f on f.id=a.form_id
+                          where a.tenant_id=%s and a.enquiry_id = any(%s::uuid[]) order by a.at""", (tid, enquiries)).fetchall():
+        out.setdefault(a["enquiry_id"], {"form": a["title"], "form_items": [{"label": i["label"], "value": i["value"]} for i in a["answers"] if i["type"] != "photo" and i["id"] not in ("phone", "email")],  # the contact stands beside it already
+                                         "form_photos": [{"id": x, "label": i["label"]} for i in a["answers"] for x in i["files"]]})
+    return out
+
+
 @r.get("/documents/{doc_id}")
 def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = get_doc(ctx, doc_id)
@@ -152,6 +162,9 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
             """select created_at, first_viewed_at, expires_at from quote_accept_links
                where quote_id=%s and tenant_id=%s and revoked_at is null and decided_at is null and expires_at > now() order by created_at desc limit 1""",
             (doc_id, ctx.tenant_id)).fetchone()
+    if d["direction"] == "out" and "manage_contacts" in ctx.perms:  # beside the quote, so that whoever checks it sees what was asked for
+        e = ctx.conn.execute("select enquiry_id from documents where id=%s", (doc_id,)).fetchone()["enquiry_id"]
+        out.update(form_answers(ctx.conn, ctx.tenant_id, [e]).get(e, {}) if e else {})
     if d["direction"] == "out" and "record_payments" in ctx.perms:  # who may open the order page
         out["job_id"] = (ctx.conn.execute("select id from jobs where quote_id=%s and tenant_id=%s limit 1", (doc_id, ctx.tenant_id)).fetchone() or {}).get("id")
     if ctx.costs and d["direction"] == "out":

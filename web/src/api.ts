@@ -37,6 +37,7 @@ export interface DocDetail {
   lines: Line[]
   job_id?: string | null; provenance?: Provenance[]
   messages: { direction: string; channel: string; body: string; at: string }[]
+  form?: string; form_items?: { label: string; value: string }[]; form_photos?: { id: string; label: string }[]  // the customer's form, src/api/routes.py
 }
 export interface Tracker { received: DocSummary[]; sent: DocSummary[] }
 export interface Alert {

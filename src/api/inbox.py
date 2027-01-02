@@ -21,7 +21,7 @@ from ..quote_send import chat_to
 from ..tabular import sniff
 from ..errors import ApiError
 from .bot_text import bot_settings, hours_of
-from .routes import MAX_UPLOAD, read_capped
+from .routes import MAX_UPLOAD, form_answers, read_capped
 from .deps import Depends, Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -224,8 +224,9 @@ def inbox(ctx: Ctx = Depends(read_ctx)):
     for m in c.execute("""select enquiry_id, direction, coalesce(transcript, body) as text, created_at from messages
                           where enquiry_id = any(%s) order by created_at, id""", ([x["id"] for x in rows],)).fetchall():
         said.setdefault(m.pop("enquiry_id"), []).append(m)
-    hours = hours_of(bot_settings(c, ctx.tenant_id))
+    hours, filled = hours_of(bot_settings(c, ctx.tenant_id)), form_answers(c, ctx.tenant_id, [x["id"] for x in rows])
     for x in rows:
+        x.update(filled.get(x["id"], {}))
         talk = said.get(x["id"], [])
         first = next((i for i, m in enumerate(talk) if m["direction"] == "in"), -1)
         x["thread"] = (talk[:first] + talk[first + 1:] if first >= 0 else talk)[-20:]  # the first message is in `text`

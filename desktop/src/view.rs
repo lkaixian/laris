@@ -1030,6 +1030,9 @@ impl Subs {
     /// `record` is the merged row; lists without their own GET are read from it.
     pub fn show(&self, ui: &mut egui::Ui, me: &Value, record: &Value, clicks: &mut Vec<Click>) {
         for (i, (sub, load)) in self.list.iter().enumerate() {
+            if sub.get.is_empty() && sub.rows.starts_with("form_") && record.get(sub.rows).is_none() {
+                continue; // this enquiry did not come from a form
+            }
             let title = t(sub.title);
             let id = format!("sub{i}{title}");
             let mut body = |ui: &mut egui::Ui, v: &Value| {

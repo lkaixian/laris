@@ -1,3 +1,4 @@
+import { FormAnswer } from './FormAnswer'
 import { QuoteOptions } from './QuoteOptions'
 import { DiscountPanel } from './Discount'
 import { Revisions } from './Revisions'
@@ -228,6 +229,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
             {d.doc.direction === 'out' && !MOCK && <Revisions key={`rev-${id}-${d.doc.status}`} id={id} status={d.doc.status} owner={owner} lines={d.lines} />}
             {d.doc.direction === 'out' && !MOCK && <QuoteOptions key={`opt-${id}`} id={id} editable={owner && d.doc.status === 'draft'} saved={d.doc.options ?? []} onSaved={s.reload} />}
             </PageSetup>}
+            <FormAnswer x={d} />
             <Messages list={d.messages} />
             </div>
   )

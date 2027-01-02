@@ -170,14 +170,22 @@ def test_a_stranger_cannot_plant_a_key_and_people_who_leave_lose_theirs(cloud):
     assert not stores.opened() and boss.get("/api/me").status_code == 200
 
 
+def confirmed(st):
+    """Every sign-in there has just passed "confirm it's you" (tests/test_account.py)."""
+    with db.within(st), db.tx("owner", "test", tenant=db.ALL_TENANTS) as c:
+        c.execute("update sessions set confirmed_at=now()")
+
+
 def test_a_new_password_opens_it_and_the_old_one_no_longer(cloud):
     a = cloud["a"]
     boss = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
+    confirmed(a)
     assert boss.post("/api/me/password", json={"current": PW, "new": "kedai-baru-2027"}).status_code == 200
     stores.shut_all()
     assert sign_in(a.slug, "ali@example.test", PW).status_code == 401 and not stores.opened()
     r = sign_in(a.slug, "ali@example.test", "kedai-baru-2027")
     assert r.status_code == 200
+    confirmed(a)
     assert client(a.slug, r.json()["token"]).post("/api/me/password", json={"current": "kedai-baru-2027", "new": PW}).status_code == 200
 
 

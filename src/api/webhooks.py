@@ -11,7 +11,7 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime
+from datetime import date, datetime
 from typing import NamedTuple
 
 import psycopg
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, availability, db, pipeline, push, tgbots, tgpoll
+from .. import ai_quota, availability, db, mailer, pipeline, push, tgbots, tgpoll, worktime
 from .. import license as lic
 from ..channels import telegram, whatsapp
 from ..errors import ApiError
@@ -28,7 +28,7 @@ from ..tabular import sniff
 from ..templates import load_template
 from ..vision import VisionError
 from . import chat_check, listings, privacy
-from .bot_text import CHECK, HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, notice_text  # noqa: F401  (re-exported)
+from .bot_text import CHECK, HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, hours_of, notice_text  # noqa: F401  (re-exported)
 from .deps import JR, hit, throttle
 
 log = logging.getLogger("laris")
@@ -41,6 +41,17 @@ MAX_BODY = 1_000_000  # webhook payloads are a few KB; refuse bulk before hashin
 CATALOG = re.compile(r"\s*/?catalog\b", re.I)
 HELP_CMD = re.compile(r"\s*/(start|help)(@\w+)?\s*$", re.I)
 RIGHTS_CMD = re.compile(r"\s*/(privacy|mydata|forget)(@\w+)?\s*$", re.I)  # a customer's PDPA commands
+# a whole message that only asks for a person; "3 signs, and can I talk to someone?" stays an enquiry
+_ASK = r"(?:(?:i )?(?:want|need|would like) to |(?:can|may) i |let me |please |(?:saya )?(?:nak|mahu|ingin) |boleh(?: saya)? )?"
+PERSON = re.compile(r"\s*(?:/(?:person|human|agent)(?:@\w+)?"
+                    rf"|{_ASK}(?:(?:talk|speak|chat)(?: to| with)|(?:ber)?cakap(?: dengan)?) (?:a |an |the |your )?(?:real |live )?"
+                    r"(?:person|human|someone|staff|agent|orang(?: sebenar)?|manusia|staf|pekerja|wakil)(?: please)?"
+                    r"|human|agent|real person|live agent|customer service|khidmat pelanggan"
+                    r"|(?:我想?要?|请)?(?:转|找|跟|和|接)?(?:人工|真人)(?:客服|服务)?(?:说话|聊|沟通)?|(?:转|找)客服"
+                    r"|(?:மனிதருடன்|மனிதரிடம்|ஊழியருடன்|ஊழியரிடம்|ஒருவருடன்) பேச(?: வேண்டும்)?)[\s.!?。！？]*$", re.I)
+# a whole message that only greets: the welcome text answers it, no model call and no "we could not tell what you need"
+GREET = re.compile(r"\s*(?:hi+|hey+|hello+|helo+|hai+|salam|ass?alamu ?'?alaikum|good (?:morning|afternoon|evening)|selamat (?:pagi|tengah ?hari|petang|malam)"
+                   r"|你好|您好|嗨|வணக்கம்)(?: there| boss)?[\s!.,~]*$", re.I)
 RIGHTS_LIMIT = 5  # rights commands per (business, sender) per 10 minutes
 CHECK_LIMIT = 40  # JS-SEZ readiness check messages per (business, sender) per 10 minutes: 12 make one check, no model call
 YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the reply that agrees to the notice when the owner requires it
@@ -51,7 +62,7 @@ YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the re
 
 
 def _now() -> datetime:
-    return datetime.now(pipeline.MY)
+    return datetime.now(db.tz())
 
 
 
@@ -98,13 +109,15 @@ def _rights(conn, tid, pid, m, cfg, digits):
 
 
 def _closed(cfg, lang) -> str:
-    """The after-hours note to append to a confirmation, or "" (open, or the owner switched it off). A day not ticked counts as closed."""
-    ah, now = cfg["after_hours"], _now()
-    if not ah["enabled"]:
+    """The note to append to a confirmation while the shop is closed or on holiday, or "" when it is open."""
+    now, hours = _now(), hours_of(cfg)
+    if worktime.is_open(now, hours):
         return ""
-    t = now.strftime("%H:%M")
-    inside = ah["open"] <= t < ah["close"] if ah["open"] <= ah["close"] else t >= ah["open"] or t < ah["close"]  # open after close = overnight
-    return "" if inside and now.isoweekday() in ah["days"] else "\n\n" + (ah["message"] or T[lang]["after"])
+    if h := worktime.holiday(now.date(), hours):
+        return "\n\n" + (h.get("message") or T[lang]["holiday"].format(to=mailer.day(date.fromisoformat(h["to"]), lang)))
+    return "\n\n" + (cfg["after_hours"]["message"] or T[lang]["after"])
+
+
 TG_ACK = os.environ.get("TELEGRAM_ACK", "1") != "0"  # "0" switches the Telegram reactions and typing indicator off
 
 
@@ -140,6 +153,7 @@ STAFF_Q = r"""select id, tenant_id from users
               where active and ((%(ch)s = 'whatsapp' and coalesce(channel_handle,'') !~* '^\s*(tg|telegram):'
                                  and regexp_replace(coalesce(channel_handle,''), '\D', '', 'g') = %(d)s)
                                 or (%(ch)s = 'telegram' and lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s)))
+                and (%(ch)s <> 'telegram' or telegram_until is null or telegram_until > now())
                 and (%(scope)s::uuid is null or tenant_id = %(scope)s)"""
 # a `tg:<chat id>` contact belongs to that exact Telegram chat only (never read as a phone number)
 PARTY_Q = r"""select id, tenant_id, role from parties
@@ -182,7 +196,7 @@ def _profile_answer(conn, tid, pid, text, lang):
             new = f"{name} {secrets.token_hex(2)}"
         # the contact (the chat id) stays the routing key; the name and number are for people
         conn.execute("update parties set phone=%s, name=%s, pending_enquiry=null where id=%s", (phone, new, pid))
-        return None, (pe["text"], pe["ext"], T[lang]["profile_ok"].format(name=name) + " " if name else "")
+        return None, (pe["text"], pe["ext"], T[lang]["profile_ok"].format(name=name) + "\n" if name else "")
     if row["n"] + 1 < PROFILE_TRIES:
         conn.execute("update parties set profile_tries=profile_tries+1 where id=%s", (pid,))
         return T[lang]["ask_profile_again"], None
@@ -215,6 +229,14 @@ def resolve_tenant(conn, m, digits):
     return (hit.pop(), None) if len(hit) == 1 else (None, "ambiguous_sender" if hit else "unknown_sender")
 
 
+def _customers_only(m) -> bool:
+    """A shop's Telegram bot is for its customers wherever the LARIS bot takes the staff's photos and price lists: an owner who tries the shop's bot
+    is answered like a customer, and not told that "hi" is no price list. A photo with the caption /catalog is staff work wherever it is sent."""
+    if m.media_kind == "image" and CATALOG.match(m.text or ""):
+        return False
+    return m.channel == "telegram" and bool(tgbots.helper()) and m.to != tgbots.helper() and not tgpoll.on()
+
+
 def _dl(s, m):
     """Download the message's media; a Telegram message from a business or helper bot is fetched with that bot's token."""
     return s.download(m.channel, m.media_ref, m.media_kind, *((m.to,) if m.to and (m.channel == "telegram" or getattr(m.to, "token", None)) else ()))
@@ -226,6 +248,43 @@ def _hold(conn, tid, p, m):
     enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'new') returning id", (tid, pid, m.channel)).fetchone()["id"]
     push.notify(tid, "enquiry", name=p.get("name") or "")
     return pipeline._record_message(conn, enq, None, "in", m.channel, (m.text or f"[{m.media_kind}]")[:2000], m.external_id)
+
+
+def _chat(conn, pid):
+    """The open enquiry in which people, not the program, answer this customer now, or None. It ends when the enquiry is closed or marked as answered,
+    when the customer sends /start, or a day after the last message."""
+    return conn.execute("""select id, status from enquiries where party_id=%s and status<>'closed' and person_at > now() - interval '24 hours'
+                           order by person_at desc limit 1""", (pid,)).fetchone()
+
+
+def _to_person(conn, tid, p, m, words):
+    """A new enquiry that waits for a person: in the inbox, with an alert, and the program stays out of this chat."""
+    eid = conn.execute("insert into enquiries(tenant_id,party_id,channel,status,person_at) values (%s,%s,%s,'new',now()) returning id", (tid, p["id"], m.channel)).fetchone()["id"]
+    pipeline._record_message(conn, eid, None, "in", m.channel, words, m.external_id)
+    push.notify(tid, "enquiry", name=p.get("name") or "")
+
+
+def _person(conn, tid, p, m, chat, cfg):
+    """The customer asks for a person, or is already talking to one: the message goes to the enquiry inbox and no model reads it. -> reply, or None to carry on."""
+    asks = bool(m.text and not m.media_kind and PERSON.match(m.text))
+    if not chat and not asks:
+        return None
+    lang, words = _lang(cfg, m.text), " ".join(x for x in (f"[{m.media_kind}]" if m.media_kind else "", m.text) if x)[:2000]
+    if chat:
+        if chat["status"] == "quoted" and m.text and not m.media_kind and pipeline.classify_reply(m.text) and (hit_ := pipeline.record_reply(conn, p["id"], m.channel, m.text, m.external_id)):
+            return T[lang]["noted"].format(doc=hit_["doc_no"]) + _closed(cfg, lang)
+        conn.execute("update enquiries set person_at=now() where id=%s", (chat["id"],))
+        pipeline._record_message(conn, chat["id"], None, "in", m.channel, words, m.external_id)
+        if hit(f"person:{p['id']}", 1, WINDOW, _HITS):  # one alert in 10 minutes, not one for each line they type
+            push.notify(tid, "enquiry", name=p.get("name") or "")
+    else:  # what the program was still asking about goes along, so the customer need not repeat it
+        was = conn.execute("select coalesce(pending_enquiry, pending_info)->>'text' t from parties where id=%s for update", (p["id"],)).fetchone()["t"]
+        conn.execute("update parties set pending_enquiry=null, pending_info=null, pending_info_at=null where id=%s", (p["id"],))
+        _to_person(conn, tid, p, m, f"{was}\n{words}"[:4000] if was else words)
+    away = _closed(cfg, lang)
+    if asks:
+        return T[lang]["person"] + away
+    return away.strip() if away and hit(f"away:{p['id']}", 1, 12 * 3600, _HITS) else ""  # "" = nothing to send: a person answers
 
 
 def _trace(conn, m, what: str):
@@ -270,32 +329,44 @@ def _handle(conn, s, m):
     if tid is None:  # fail closed: no reply, no processing, no number or text in the log; 200 so the provider does not retry
         log.warning("inbound from %s dropped: %s", _h(digits), why)
         return None
-    cfg = bot_settings(conn, tid) if m.channel == "telegram" else NO_ROW  # the customisation is for the Telegram bots only; WhatsApp follows the customer's language
+    db.zone(conn, tid)
+    cfg = bot_settings(conn, tid, m.bot_id)
+    if m.channel != "telegram":  # the bot's own words are for Telegram; the opening hours are the shop's, so they count on WhatsApp too
+        cfg = {**NO_ROW, "after_hours": cfg["after_hours"]}
+    args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
     if m.text and not m.media_kind and (cmd := HELP_CMD.match(m.text)):  # /start and /help: no record, no model call
         start, lang = cmd.group(1).lower() == "start", _lang(cfg, None)
         chat_check.drop(tid, m)  # /start and /help always leave a check
-        out = Reply(cfg["welcome" if start else "help"] or T[lang]["welcome" if start else "help"])
+        if start and (who := conn.execute(PARTY_Q + " limit 1", args).fetchone()):  # back to automatic answers
+            conn.execute("update enquiries set person_at=null where party_id=%s and person_at is not null", (who["id"],))
+        std = T[lang]["welcome" if start else "help"]
+        out = Reply(cfg["welcome" if start else "help"] or (std.split("\n\n")[0] if _customers_only(m) else std))  # its last part is for staff
         if start and m.channel == "telegram":  # a tap on a button sends its label as text: no callback handling. The last button starts the readiness check
             out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]] + [[{"text": CHECK["ms" if lang == "ms" else "en"]["button"]}]],
                           "resize_keyboard": True, "is_persistent": True}
         return out
-    args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
-    u = conn.execute(STAFF_Q + " limit 1", args).fetchone()
+    u = None if _customers_only(m) else conn.execute(STAFF_Q + " limit 1", args).fetchone()
     p = None
     if u:  # our own staff/owner forwarding a supplier document
+        m.staff = True
         actor, p = u["id"], {"id": None, "role": "supplier"}
     else:
         actor, p = None, conn.execute(PARTY_Q + " limit 1", args).fetchone()
+    chat = _chat(conn, p["id"]) if p and p["role"] == "customer" else None
     if p and p["role"] == "supplier":
         if _limited(f"sup:{tid}:{m.channel}:{digits}", SENDER_LIMIT):
             log.warning("inbound from %s rate-limited (supplier/staff)", _h(digits))
             return None
     elif p and p["role"] == "contractor":  # contacts we record, not people who order
         return None
+    elif chat:  # no model reads these, so a longer talk is fine
+        if _limited(f"chat:{tid}:{m.channel}:{digits}", SENDER_LIMIT):
+            log.warning("inbound from %s rate-limited (talking to a person)", _h(digits))
+            return None
     elif _limited(f"chk:{tid}:{digits}", CHECK_LIMIT) if m.channel == "telegram" and chat_check.wants(tid, m) else _limited(digits):
         log.warning("inbound from %s rate-limited", _h(digits))
         return None
-    if lic.configured() and lic.status(conn, tid)["read_only"]:
+    if lic.configured() and lic.status(conn, tid)["quiet"]:
         log.warning("licence blocks inbound processing (sender %s)", _h(digits))
         _hold(conn, tid, p or {"id": None}, m)
         return None
@@ -305,12 +376,18 @@ def _handle(conn, s, m):
         conn.execute("update parties set tg_username=%s where id=%s and tg_username is distinct from %s", (m.username, p["id"], m.username))
     if p["role"] == "customer" and (out := _rights(conn, tid, p["id"], m, cfg, digits)) is not None:  # never staff or suppliers
         return out
+    if p["role"] == "customer" and (out := _person(conn, tid, p, m, chat, cfg)) is not None:
+        chat_check.drop(tid, m)
+        return out
     if m.channel == "telegram" and (out := chat_check.step(conn, tid, m)) is not None:  # after the consent notice; anyone may run it
         return out
+    if p["role"] == "customer" and m.text and not m.media_kind and GREET.match(m.text) \
+            and not conn.execute("select 1 from parties where id=%s and (pending_enquiry is not null or pending_info is not null)", (p["id"],)).fetchone():
+        return cfg["welcome"] or T[_lang(cfg, m.text)]["welcome"].split("\n\n")[0]
     if p["role"] == "supplier":
         if actor is None and (send := pipeline.rfq_send_for(conn, p["id"], m.reply_to, m.media_kind)) and send["tenant_id"] == tid:
             pipeline.record_rfq_reply(conn, send, m, s.ilmu)  # an answer to "how much for this photo?", not a document
-            return "Thanks, we have your reply."
+            return "👍 Thanks, we have your reply."
         if m.media_kind == "image" and CATALOG.match(m.text or ""):  # a caption "/catalog" or "catalog": a many-product photo, not a document
             try:
                 ai_quota.check(conn, tid, "photos")
@@ -326,6 +403,8 @@ def _handle(conn, s, m):
             res = pipeline.ingest_supplier_document(conn, tid, data=data, mime=mime, party_id=p["id"], channel=m.channel, actor=actor,
                                                     external_id=m.external_id, ilmu_client=s.ilmu, ocr=s.ocr)
         elif m.text and not m.media_kind:
+            if actor and not any(c.isdigit() for c in m.text):
+                raise ApiError(422, "no_lines", "no line items found; key the lines in manually")  # no model call for "hi"
             res = pipeline.ingest_supplier_document(conn, tid, text=m.text, party_id=p["id"], channel=m.channel, actor=actor,
                                                     external_id=m.external_id, ilmu_client=s.ilmu)
         else:
@@ -335,8 +414,17 @@ def _handle(conn, s, m):
     text = m.text if not m.media_kind else None
     if m.media_kind == "audio":
         try:
+            ai_quota.check(conn, tid, "voice")
+        except ApiError:
+            if hit(f"voice:{tid}", 1, 86400, _HITS):
+                push.notify(tid, "voice_full")
+            return T[_lang(cfg, None)]["voice_full"]
+        try:
             data, mime = _dl(s, m)
+            if (secs := ai_quota.voice_seconds(data)) > ai_quota.VOICE_MAX:
+                return T[_lang(cfg, None)]["voice_long"]
             text = pipeline.transcribe(data, mime or "audio/ogg", s.ilmu)
+            m.heard = (tid, secs)  # counted in _process, so that it stays when the rest of this message fails
         except Exception as e:  # a voice note we cannot hear is the customer's to resend, not a silent failure
             log.warning("inbound %s voice note failed: %s", _h(m.external_id), type(e).__name__)
         if not text:
@@ -363,8 +451,8 @@ def _handle(conn, s, m):
         text, ext, thanks = kept
     elif not from_file and (r := availability.answer(conn, tid, p["id"], text, s.ilmu, channel=m.channel, external_id=m.external_id)) is not None:
         return r
-    if not from_file and pipeline.classify_reply(text) and (hit := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
-        return T[lang]["noted"].format(doc=hit["doc_no"]) + _closed(cfg, lang)  # the owner records accept or decline
+    if not from_file and pipeline.classify_reply(text) and (hit_ := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
+        return T[lang]["noted"].format(doc=hit_["doc_no"]) + _closed(cfg, lang)  # the owner records accept or decline
     if _profile_on(m) and not held:  # a new Telegram customer: name and number first, then the quote
         who = conn.execute("select phone, profile_tries n from parties where id=%s", (p["id"],)).fetchone()
         if not who["phone"] and who["n"] < PROFILE_TRIES:
@@ -379,8 +467,9 @@ def _handle(conn, s, m):
     try:
         res = pipeline.handle_enquiry(conn, tid, p["id"], m.channel, text, external_id=ext, ilmu_client=s.ilmu)
     except ApiError as e:
-        if e.code == "ai_limit":
-            return T[lang]["limit"]
+        if e.code == "ai_limit":  # we promise that a person answers, so a person must see it
+            _to_person(conn, tid, p, m, text[:4000])
+            return T[lang]["limit"] + _closed(cfg, lang)
         if e.code == "missing_info" and (pend or {}).get("tries", 0) < INFO_TRIES:
             conn.execute("update parties set pending_info=%s, pending_info_at=now() where id=%s",
                          (Jsonb({"text": text, "ext": ext, "tries": (pend or {}).get("tries", 0) + 1}), p["id"]))
@@ -398,7 +487,7 @@ def _ask_text(lang: str, missing: list[dict]) -> str:
     """The question for what the enquiry left out: the size, the details a recipe asks for, or both."""
     sizes = [g["name"] for g in missing if g["needs"] == "size"]
     details = [f'{g["name"]}: {", ".join(g["details"])}' for g in missing if g["needs"] == "detail"]
-    return " ".join(([T[lang]["ask_info"].format(items=", ".join(sizes))] if sizes else []) + ([T[lang]["ask_detail"].format(items="; ".join(details))] if details else []))
+    return "\n\n".join(([T[lang]["ask_info"].format(items=", ".join(sizes))] if sizes else []) + ([T[lang]["ask_detail"].format(items="; ".join(details))] if details else []))
 
 
 def _catalog(s, j: Catalog) -> str | None:
@@ -407,7 +496,7 @@ def _catalog(s, j: Catalog) -> str | None:
         d = listings.describe(j.data, http=getattr(s, "vision", None), ocr=s.ocr)
         with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
             res = listings.store(conn, j.tid, j.actor, d, party_id=j.party_id, note=j.m.text.strip()[:300], channel=j.m.channel)
-        return f"Received your catalog photo: {res['item_count']} product(s) are queued for review."
+        return f"📸 Received your catalog photo: {res['item_count']} product(s) are queued for review."
     except Exception as e:
         what = e.code if isinstance(e, ApiError) else "vision_unavailable" if isinstance(e, VisionError) else type(e).__name__
         if isinstance(e, (ApiError, VisionError)):
@@ -419,12 +508,19 @@ def _catalog(s, j: Catalog) -> str | None:
         return SORRY
 
 
+def _no_prices(conn, m) -> str:
+    from . import tickets  # here, not at the top: only this needs it
+    tid, _ = resolve_tenant(conn, m, "".join(c for c in m.sender if c.isdigit()))
+    t = T[_lang(bot_settings(conn, tid, m.bot_id) if m.channel == "telegram" else NO_ROW, m.text)]
+    return t["no_prices"] + (t["ask_laris"] if m.to and m.to == tgbots.helper() and tickets._team() else "")
+
+
 def _sorry(conn, m) -> str:
     """The apology in the business's language (English if anything about that cannot be looked up)."""
     try:
         with conn.transaction():
             tid, _ = resolve_tenant(conn, m, "".join(c for c in m.sender if c.isdigit()))
-            return T[_lang(bot_settings(conn, tid) if tid and m.channel == "telegram" else NO_ROW, m.text)]["sorry"]
+            return T[_lang(bot_settings(conn, tid, m.bot_id) if tid and m.channel == "telegram" else NO_ROW, m.text)]["sorry"]
     except Exception:
         return SORRY
 
@@ -440,14 +536,19 @@ def _process(s, msgs, statuses=(), only=None):
                              (at, wamid, only, only))
         for m in msgs:
             failed, note = False, None
+            if m.bot_id:  # outside the savepoint: a message we could not read is the one a person answers
+                tgbots.heard(conn, m.tenant_id, m.sender, m.bot_id)
             try:
                 with conn.transaction():  # savepoint per message
                     text = _handle(conn, s, m)
                 note = getattr(m, "notice", None)  # only when the consent row was kept
             except ApiError as e:
                 log.warning("inbound %s rejected: %s", _h(m.external_id), e.message)
-                text = _sorry(conn, m)
-                _trace(conn, m, e.code)
+                if getattr(m, "staff", False) and e.code in ("no_lines", "unsupported_media"):  # our own people: say what fits here; no enquiry in the inbox
+                    text = _no_prices(conn, m)
+                else:
+                    text = _sorry(conn, m)
+                    _trace(conn, m, e.code)
             except psycopg.errors.UniqueViolation:  # a replay that raced past the duplicate check: the first copy won
                 log.info("inbound %s is a duplicate", _h(m.external_id))
                 text = None
@@ -455,6 +556,8 @@ def _process(s, msgs, statuses=(), only=None):
                 log.exception("inbound %s failed", _h(m.external_id))
                 text, failed = None, True
                 _trace(conn, m, type(e).__name__)
+            if m.heard:
+                ai_quota.add_voice(conn, *m.heard)
             if note:
                 replies.append((m.channel, m.sender, note, m.to))
             if isinstance(text, Catalog):
@@ -501,8 +604,36 @@ def wa_verify(request: Request):
 @r.post("/whatsapp")
 async def wa_inbound(request: Request):
     payload = await _wa_payload(request, os.environ.get("WHATSAPP_APP_SECRET", ""))
-    await run_in_threadpool(_process, request.app.state.svc, whatsapp.parse_inbound(payload), whatsapp.parse_status(payload))
+    msgs = whatsapp.parse_inbound(payload)
+    if gone := whatsapp.parse_gone(payload):
+        await run_in_threadpool(_gone, gone)
+    if msgs:
+        await run_in_threadpool(_through_us, msgs)
+    await run_in_threadpool(_process, request.app.state.svc, msgs, whatsapp.parse_status(payload))
     return JR({"ok": True})
+
+
+def _through_us(msgs):
+    """Numbers their owners connected through LARIS (src/api/whatsapp_account.py): the message is for that business, and answered with its own token."""
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        for a in conn.execute("select tenant_id, phone_number_id from tenant_whatsapp where waba_id is not null and phone_number_id = any(%s)", ([m.to for m in msgs if m.to],)).fetchall():
+            conn.execute("update tenant_whatsapp set heard_at=now() where tenant_id=%s", (a["tenant_id"],))
+            try:
+                number = tgbots.number_for(conn, a["tenant_id"])
+            except Exception as e:  # noqa: BLE001  SECRET_KEY changed: the message is kept, only the answer cannot leave
+                log.warning("whatsapp token cannot be read: %s", type(e).__name__)
+                number = a["phone_number_id"]
+            for m in msgs:
+                if m.to == a["phone_number_id"]:
+                    m.tenant_id, m.to = a["tenant_id"], number
+
+
+def _gone(wabas):
+    """The owner took our app away at Meta, or the account is no more: the token is worth nothing now."""
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        for a in conn.execute("delete from tenant_whatsapp where waba_id = any(%s) returning tenant_id, phone_number_id", (wabas,)).fetchall():
+            conn.execute("update tenants set wa_phone_number_id=null where id=%s and wa_phone_number_id=%s", (a["tenant_id"], a["phone_number_id"]))
+            conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:webhook','tenants',%s,'whatsapp account disconnected at Meta')", (a["tenant_id"], a["tenant_id"]))
 
 
 async def _wa_payload(request: Request, secret: str) -> dict:
@@ -626,7 +757,7 @@ async def tg_inbound(request: Request):
 
 def _bot(key):
     with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
-        return conn.execute("select tenant_id, bot_id, token_enc, secret_enc from tenant_telegram_bots where bot_key=%s", (key,)).fetchone()
+        return conn.execute(f"select tenant_id, bot_id, token_enc, secret_enc from {tgbots.EVERY} where bot_key=%s", (key,)).fetchone()
 
 
 @r.post("/telegram/b/{bot_key}")
@@ -645,10 +776,16 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
     from . import helper_bot  # here, not at the top: helper_bot imports this module
     if kind == "helper" and isinstance(upd, dict) and "managed_bot" in upd:
         return await run_in_threadpool(helper_bot._managed_bot, s, upd["managed_bot"], token)
+    if kind == "helper" and isinstance(upd, dict) and "callback_query" in upd:
+        return await run_in_threadpool(helper_bot.pressed, s, upd["callback_query"], token)
     if not (m := _tg_message(upd)):
         return
-    if kind == "helper" or bot and tgpoll.on() and (LINK_CMD.match(m.text or "") or UNLINK_CMD.match(m.text or "")):  # an own server's one bot links its staff too
+    if kind == "helper":
         return await _tg_run(s, m, token, lambda: helper_bot._helper(s, m, token))
+    if (tgpoll.on() or not tgbots.helper()) and (LINK_CMD.match(m.text or "") or UNLINK_CMD.match(m.text or "")):  # no helper bot: a business's own bot links its staff, and only its staff
+        own, tok = (bot["tenant_id"], token) if bot else (os.environ.get("TELEGRAM_TENANT_ID", "").strip(), os.environ.get("TELEGRAM_BOT_TOKEN", "").strip())
+        if own and tok:
+            return await _tg_run(s, m, tok, lambda: helper_bot._helper(s, m, tok, own))
     if bot:
         m.tenant_id, m.to, m.bot_id = bot["tenant_id"], token, bot["bot_id"]
         m.external_id = f"b{bot['bot_id']}:{m.external_id}"  # another bot's chat with the same person reuses chat and message numbers
@@ -656,20 +793,21 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
 
 
 # ---- the LARIS helper bot: owners and staff link their Telegram account here and send /catalog photos and supplier documents
+LINK_HOW = re.compile(r"\s*/(?:start(?:@\w+)?\s+)?/?(?:link|login)(?:@\w+)?\s*$", re.I)
 LINK_CMD = re.compile(r"\s*/(?:start(?:@\w+)?\s+link_|link(?:@\w+)?\s+)(\S{1,64})\s*$", re.I)
 UNLINK_CMD = re.compile(r"\s*/unlink(@\w+)?\s*$", re.I)
-BAD_CODE = "That link did not work. Ask for a new one in the LARIS dashboard (Team, Link Telegram)."
-NOT_LINKED = "Ask your business owner to send you a link from the LARIS dashboard."
-HELPER_HELP = ("You are linked to LARIS. Send a product photo with the caption /catalog, or forward a supplier price list or PDF "
+BAD_CODE = "⚠️ That link did not work. Ask for a new one in the LARIS dashboard (Team, Link Telegram)."
+NOT_LINKED = "🔗 Ask your business owner to send you a link from the LARIS dashboard."
+HELPER_HELP = ("✅ You are linked to LARIS. Send a product photo with the caption /catalog, or forward a supplier price list or PDF "
                "to record its prices. Send /unlink to disconnect.")
-HANDLE_Q = "lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s)"
+HANDLE_Q = "(lower(btrim(coalesce(channel_handle,''))) in ('tg:' || %(s)s, 'telegram:' || %(s)s) and (telegram_until is null or telegram_until > now()))"
 
 
 
 
 
 
-NOT_OWNER = ("We could not connect your new bot. Link your Telegram as the business owner from the LARIS dashboard (Team, Link Telegram), "
+NOT_OWNER = ("⚠️ We could not connect your new bot. Link your Telegram as the business owner from the LARIS dashboard (Team, Link Telegram), "
              "then create the bot again.")
 
 
@@ -677,8 +815,8 @@ NOT_OWNER = ("We could not connect your new bot. Link your Telegram as the busin
 
 @r.post("/telegram/helper")
 async def tg_helper(request: Request):
-    _tg_check(request, os.environ.get("LARIS_HELPER_WEBHOOK_SECRET", ""))
-    token = os.environ.get("LARIS_HELPER_BOT_TOKEN", "")
+    _tg_check(request, tgbots.helper_secret())
+    token = tgbots.helper()
     if token:
         await telegram_update(request.app.state.svc, await _json(request), "helper", token=token)
     return JR({"ok": True})

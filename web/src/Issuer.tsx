@@ -4,6 +4,7 @@ import { Async, EmptyState, PageHeader, Skeleton, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import { Licences } from './IssuerLicences'
+import { RefundsToPay } from './Refund'
 import { FunnelCard } from './Funnel'
 import { BadgeSettings, planName } from './PlanBadge'
 import type { PlanLook } from './PlanBadge'
@@ -15,7 +16,7 @@ import { buildPayload, ed25519Supported, fingerprint, fromPem, generateKeys, pub
 */
 interface Config { public_key: string | null; source: 'environment' | 'dashboard' | null; enforced: boolean; features?: string[]; badges?: Record<string, PlanLook> }
 interface Request { id: string; org: string; email: string; plan: string; seats: number; note?: string; requested_at: string; status: 'pending' | 'issued'; offer_expires_at: string | null }
-interface Plan { key: string; name: string; seats: number }
+interface Plan { key: string; name: string; seats: number | null }
 export interface Key { pkcs8: ArrayBuffer; pub: string }
 
 const date = (s: string) => new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
@@ -141,7 +142,7 @@ function KeyStep({ cfg, key_, setKey, reload }: { cfg: Config; key_: Key | null;
 function RequestCard({ r, plans, key_, ready, onIssued }: { r: Request; plans: Plan[]; key_: Key | null; ready: boolean; onIssued: () => void }) {
   useLang()
   const asked = plans.find(p => p.key === r.plan)
-  const options = [...new Set([r.plan, ...plans.filter(p => asked && p.seats <= asked.seats).map(p => p.key)])]  // never above what was asked
+  const options = [...new Set([r.plan, ...plans.filter(p => asked && (p.seats ?? Infinity) <= (asked.seats ?? Infinity)).map(p => p.key)])]  // never above what was asked
   const [plan, setPlan] = useState(r.plan)
   const [seats, setSeats] = useState(String(r.seats))
   const [days, setDays] = useState('365')
@@ -228,6 +229,7 @@ export function IssuerView() {
   return (
     <>
       {header}
+      <RefundsToPay />
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
       <Licences changed={cfg.reload} features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />

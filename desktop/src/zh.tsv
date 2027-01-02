@@ -7,6 +7,7 @@ A heading or paragraph is still empty.	有标题或段落还是空的。
 A newer LARIS is installed	已安装更新的 LARIS
 A newer version is available:	有新版本可用：
 A page that shows buyers who you are.	向买家介绍你是谁的页面。
+A security update in the part that talks to the Linux desktop	更新了与 Linux 桌面通信的部分，修复安全问题
 A simple online shop page.	一个简单的网店页面。
 A summary sent to you each morning.	每天早上发给你的摘要。
 A supplier cost has changed since pricing.	报价后供应商成本有变动。
@@ -78,7 +79,7 @@ Amount or days	金额或天数
 An enquiry form for your website.	放在你网站上的询价表单。
 Another action uses the default keys. Change that one first, or reset all.	另一个操作用了默认按键。请先改那一个，或全部重置。
 Answer a customer	回复客户
-Apache License 2.0. Made by SPARK SURGE.	Apache License 2.0。由 SPARK SURGE 制作。
+Apache License 2.0. Made by Solventure Technologies.	Apache License 2.0。由 Solventure Technologies 制作。
 Appearance	外观
 Approvals	审批
 Approve	批准
@@ -242,6 +243,7 @@ Customer replies	客户回复
 Customers	客户
 Customers asking to be deleted.	要求删除资料的客户。
 Customers to follow up	待跟进客户
+Customers waiting for an answer	等待回复的客户
 Customers who have not answered. Send a polite reminder.	还没回复的客户。发一条礼貌的提醒。
 DPO email	数据保护官电邮
 DPO name	数据保护官姓名
@@ -264,7 +266,6 @@ Decision	决定
 Defective	有缺陷
 Delete	删除
 Deliveries still waiting for a signature.	仍在等待签收的送货。
-Delivery order starts with	送货单编号开头
 Delivery route	送货路线
 Delivery sign link	送货签收链接
 Deposit (%)	订金 (%)
@@ -381,7 +382,6 @@ How to fix:	解决方法：
 How your quotes and invoices look.	你的报价单和发票的样式。
 I agree my questions go to the AI provider	我同意把我的提问发送给 AI 服务商
 ID	编号
-ILMU (messages, voice)	ILMU（消息、语音）
 If you did not just try to sign in, choose No in the app.	如果不是您本人在登录，请在应用中选择“否”。
 Import a sent quote	导入已发送的报价
 In cost book	已在成本册
@@ -397,7 +397,6 @@ Invite by email	用电邮邀请
 Invite someone to join.	邀请他人加入。
 Invited by	邀请人
 Invoice	发票
-Invoice number starts with	发票编号开头
 Invoices overdue	逾期发票
 Is everything working.	一切是否正常。
 Issue invoice	开具发票
@@ -482,7 +481,6 @@ Margin change	利润率变化
 Margin floor (%)	最低利润率 (%)
 Margin report	利润率报表
 Margin you want %	期望利润率 %
-Margin, validity, wording and document numbers.	利润率、有效期、措辞和文件编号。
 Mark answered	标为已回复
 Mark done	标为完成
 Mark parsed	标为已读取
@@ -604,7 +602,8 @@ Phone / chat	电话 / 聊天
 Phone on quotes	报价单上的电话
 Photo	照片
 Photo or image file	照片或图片文件
-Photo reading (RunPod)	照片识别 (RunPod)
+Photo reading	照片识别
+Reading messages and voice	消息和语音识别
 Picture saved	图片已保存
 Pictures printed on your quotes and invoices.	印在报价单和发票上的图片。
 Piece	件
@@ -635,7 +634,6 @@ Problems	问题
 Product	产品
 Products	产品
 Profile	资料
-Proforma number starts with	形式发票编号开头
 Purchases	采购
 Put a shortcut on the desktop	在桌面创建快捷方式
 Quality check	质检
@@ -645,12 +643,11 @@ Quiet customers	久未联系的客户
 Quote	报价单
 Quote currency	报价货币
 Quote customers in another currency.	用另一种货币向客户报价。
-Quote number starts with	报价单编号开头
-Quote rules and numbering	报价规则与编号
 Quotes	报价
 Quotes and bills from suppliers. Check what was read before using it.	供应商的报价和账单。使用前请核对读取的内容。
 Quotes not finished	未完成的报价
 Quotes stay valid (days)	报价有效期（天）
+Quotes to approve	待批准的报价
 Quotes to reprice	待重新报价
 Quotes waiting for the customer	等待客户回复的报价
 Removing LARIS	正在移除 LARIS
@@ -663,7 +660,6 @@ Read a photo file	读取照片文件
 Ready	就绪
 Ready, but not tested yet. Press Check now.	已就绪，但还没测试。请按“立即检查”。
 Reason	原因
-Receipt number starts with	收据编号开头
 Receive goods	收货
 Receive, use, count or move	入库、领用、盘点或调拨
 Received	已收到
@@ -1373,6 +1369,7 @@ When it is ready, make the delivery order	货品准备好后，开送货单
 Waiting for the customer to sign for the delivery	等待客户签收
 Everything has arrived. Issue the invoice	货品已全部送达，请开发票
 Check your bank, then record the payment that is left	核对银行账户，然后登记余款
+Home shows customers waiting for an answer, and quotes waiting for your approval	首页显示等待回复的客户，以及等待您批准的报价
 This order is finished	此订单已完成
 Open the documents below	请打开下方的单据
 Delivery	送货
@@ -1990,6 +1987,7 @@ Changes pause on	暂停更改日期
 Paused, only reading works	已暂停，仅可查看
 Quotes approved	已批准报价
 Free quotes a month	每月免费报价
+Phone numbers written as 0060 or +60 (0) open the right WhatsApp chat	写成 0060 或 +60 (0) 的电话号码会打开正确的 WhatsApp 聊天
 Requests from other software	其他软件的请求
 What the AI may do	AI 可以做什么
 AI provider	AI 供应商
@@ -2102,7 +2100,7 @@ Verify token, for Meta	Verify token（填到 Meta）
 App secret	应用密钥
 Token	令牌
 Scan with your phone	用手机扫描
-Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.	将手机相机对准二维码，打开识别出的页面，点击“打开 LARIS 应用”，再用指纹或屏幕锁确认。
+Open the LARIS app on your phone, press Scan QR code and point it at this code. Then confirm with your fingerprint or screen lock.	在手机上打开 LARIS 应用，点击 Scan QR code 并对准此二维码，再用指纹或屏幕锁确认。
 QR code to sign in	登录二维码
 The code works for two minutes.	二维码两分钟内有效。
 Scan with the LARIS app	用 LARIS 应用扫码登录
@@ -2133,3 +2131,32 @@ Asked of everybody	要求所有人
 You have it on	您已开启
 People who sign in with a password	用密码登录的人数
 Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it	可同时使用多种两步登录方式，登录时任选一种，并可要求全公司使用
+Open LARIS by itself	自动打开 LARIS
+When you sign in to Windows	登录 Windows 时
+Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on	登录 Windows 时自动打开 LARIS（设置 > 通用）。默认关闭，由您开启
+Dates follow the time zone of your business	日期以您企业的时区为准
+Time zone, for example Asia/Singapore	时区，例如 Asia/Singapore
+Quote rules	报价规则
+Numbers on your papers	单据编号
+Margin, validity and wording.	利润率、有效期和措辞。
+Your own number format for every paper.	每种单据使用您自己的编号格式。
+Change how it is numbered	更改编号方式
+Format: {0000} is the running number, {YYYY} {YY} {MM} {DD} the date	格式：{0000} 是流水号，{YYYY} {YY} {MM} {DD} 是日期
+Start again at 1	重新从 1 开始
+Next running number	下一个流水号
+Next paper	下一张单据
+Could not be reached	未能送达
+Last asked	最近一次邀请
+Number each paper your own way, and carry on from your last number	按自己的方式给每种单据编号，并从上一个号码接着编
+Asked so far	已邀请
+Approve, accept, reject and send quotes	批准、接受、拒绝和发送报价
+Issue a proforma invoice and set its deposit	开具形式发票并设定订金
+Issue the invoice for an order	开具订单发票
+Void an order document or reverse a payment	作废订单单据或冲销付款
+Accept supplier prices into the cost book	把供应商价格收入成本册
+Erase a customer's personal data	删除客户的个人数据
+Approve or ignore proposed extra fields	批准或忽略建议的额外字段
+Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner	把单项店主权限（如批准报价或开具发票）授予某个角色，而无需让对方成为店主
+When only Telegram or the AI does not answer, the message says so and LARIS goes on working	如果只是 Telegram 或 AI 没有回应，消息会说明，LARIS 仍可继续使用
+The LARIS team has put a notice on this account.	LARIS 团队已对此账户发出通知。
+Owner: open Licence to read the reason, put it right or appeal.	负责人：打开“许可证”查看原因，纠正问题或提出申诉。

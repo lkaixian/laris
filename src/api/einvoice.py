@@ -24,12 +24,12 @@ log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")
 _ENV_CLIENTS: dict[tuple, mi.Client] = {}
 STATUS = {"Submitted": "submitted", "Valid": "valid", "Invalid": "invalid", "Cancelled": "cancelled"}
-HTTP = {"unreachable": 502, "login_refused": 422, "login_failed": 502, "rate_limited": 429, "rejected": 422, "submit_failed": 502, "status_failed": 502, "not_found": 404,
+HTTP = {"unreachable": 503, "login_refused": 422, "login_failed": 503, "rate_limited": 429, "rejected": 422, "submit_failed": 503, "status_failed": 503, "not_found": 404,
         "cancel_failed": 422, "too_big": 422, "no_original": 409, "no_lines": 409}
 
 
 def _fail(e: mi.EInvoiceError):
-    raise ApiError(HTTP.get(e.code, 502), "einvoice_" + e.code, str(e)) from None
+    raise ApiError(HTTP.get(e.code, 503), "einvoice_" + e.code, str(e)) from None
 
 
 def _client(request: Request, production: bool) -> mi.Client:
@@ -282,7 +282,7 @@ class ConsolidatedIn(BaseModel, extra="forbid"):
 
 
 def walk_in_invoices(conn, tid, month: str) -> list[dict]:
-    """Invoices issued in the month (Malaysia time) to customers with no TIN, not void, not already sent on their own or in another consolidated document,
+    """Invoices issued in the month (the business's own time) to customers with no TIN, not void, not already sent on their own or in another consolidated document,
     with credit notes against them taken off. Returns [{id, doc_no, net, tax}] with a positive net."""
     first = date.fromisoformat(month + "-01")
     nxt = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
@@ -292,7 +292,7 @@ def walk_in_invoices(conn, tid, month: str) -> list[dict]:
                            from deal_docs i join jobs j on j.id=i.job_id and j.tenant_id=i.tenant_id
                            left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
                            where i.tenant_id=%s and i.kind='invoice' and i.status<>'void' and p.tin is null
-                             and (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date >= %s and (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date < %s
+                             and (i.issued_at at time zone current_setting('TimeZone'))::date >= %s and (i.issued_at at time zone current_setting('TimeZone'))::date < %s
                              and not exists (select 1 from einvoice_submissions s where s.deal_doc_id=i.id and s.status in ('submitted','valid'))
                              and not exists (select 1 from einvoice_submissions s where s.kind='consolidated' and s.tenant_id=i.tenant_id and s.status in ('submitted','valid') and s.covers ? i.id::text)
                            order by i.issued_at, i.doc_no""", (tid, first, nxt)).fetchall()

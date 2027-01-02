@@ -6,13 +6,12 @@ import type { Settings } from './api'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
-type K = 'quote_validity_days' | 'quote_prefix' | 'quote_payment_terms' | 'quote_terms_text' | 'issuer_email' | 'issuer_phone'
+type K = 'quote_validity_days' | 'quote_payment_terms' | 'quote_terms_text' | 'issuer_email' | 'issuer_phone'
 type Form = Record<K, string>
-const KEYS: K[] = ['quote_validity_days', 'quote_prefix', 'quote_payment_terms', 'quote_terms_text', 'issuer_email', 'issuer_phone']
+const KEYS: K[] = ['quote_validity_days', 'quote_payment_terms', 'quote_terms_text', 'issuer_email', 'issuer_phone']
 const toForm = (s: Settings): Form => Object.fromEntries(KEYS.map(k => [k, s[k] == null ? '' : String(s[k])])) as Form
 const LABEL: Record<K, Text> = {
   quote_validity_days: { en: 'Valid for (days)', ms: 'Sah selama (hari)', zh: '有效期（天）', ta: 'செல்லுபடியாகும் காலம் (நாட்கள்)' },
-  quote_prefix: { en: 'Quote number prefix', ms: 'Awalan nombor sebut harga', zh: '报价单编号前缀', ta: 'விலைப்பட்டியல் எண் முன்னொட்டு' },
   quote_payment_terms: { en: 'Payment terms', ms: 'Terma pembayaran', zh: '付款条款', ta: 'பணம் செலுத்தும் விதிமுறைகள்' },
   quote_terms_text: { en: 'Terms and conditions', ms: 'Terma dan syarat', zh: '条款与条件', ta: 'விதிமுறைகளும் நிபந்தனைகளும்' },
   issuer_email: { en: 'Email on the quote', ms: 'E-mel pada sebut harga', zh: '报价单上的电子邮件', ta: 'விலைப்பட்டியலில் மின்னஞ்சல்' },
@@ -23,7 +22,6 @@ function check(f: Form): Partial<Record<K, string>> {
   const e: Partial<Record<K, string>> = {}
   const d = f.quote_validity_days.trim()
   if (d && !(/^\d+$/.test(d) && +d >= 1 && +d <= 365)) e.quote_validity_days = t({ en: 'Use a whole number from 1 to 365.', ms: 'Gunakan nombor bulat dari 1 hingga 365.', zh: '请输入 1 到 365 之间的整数。', ta: '1 முதல் 365 வரையிலான முழு எண்ணை உள்ளிடவும்.' })
-  if (f.quote_prefix && !/^[A-Z0-9-]{1,8}$/.test(f.quote_prefix)) e.quote_prefix = t({ en: 'Use 1 to 8 letters, digits or dashes.', ms: 'Gunakan 1 hingga 8 huruf, digit atau sengkang.', zh: '请使用 1 到 8 个字母、数字或连字符。', ta: '1 முதல் 8 எழுத்துகள், எண்கள் அல்லது கோடுகளைப் பயன்படுத்தவும்.' })
   if (f.issuer_email.trim() && (f.issuer_email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.issuer_email.trim()))) e.issuer_email = t({ en: 'Enter an email address like name@company.com.', ms: 'Masukkan alamat e-mel seperti name@company.com.', zh: '请输入类似 name@company.com 的电子邮件地址。', ta: 'name@company.com போன்ற மின்னஞ்சல் முகவரியை உள்ளிடவும்.' })
   return e
 }
@@ -59,11 +57,10 @@ export function QuoteSettingsCard() {
       if (Object.keys(fe).length) { setErrs(fe); setErr(t({ en: 'Fix the fields marked below.', ms: 'Betulkan medan yang ditandakan di bawah.', zh: '请修正下方标记的字段。', ta: 'கீழே குறிக்கப்பட்ட புலங்களைச் சரிசெய்யவும்.' })) } else setErr(msg(x))
     } finally { setBusy(false) }
   }
-  const year = new Date().getFullYear()
   const field = (k: K, help: string, o: { area?: number; max: number; type?: string; ph?: string; mode?: 'numeric' | 'email' | 'tel' | 'text'; w?: string; extra?: string }) => {
     const v = f![k], bad = errs[k]
     const p = { id: `qs-${k}`, className: `input font-normal ${o.w ?? ''}`, value: v, maxLength: o.max, placeholder: o.ph, 'aria-invalid': !!bad || undefined, 'aria-describedby': `qs-${k}-h${bad ? ` qs-${k}-e` : ''}`,
-      onChange: (ev: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => set(k, k === 'quote_prefix' ? ev.target.value.toUpperCase() : ev.target.value) }
+      onChange: (ev: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => set(k, ev.target.value) }
     return (
       <div className="grid gap-1" key={k}>
         <label htmlFor={p.id} className="text-sm font-semibold">{t(LABEL[k])}</label>
@@ -81,8 +78,6 @@ export function QuoteSettingsCard() {
         : !f ? <div role="status" aria-busy="true" className="skeleton h-24"><span className="sr-only">{t({ en: 'Loading...', ms: 'Memuatkan...', zh: '加载中...', ta: 'ஏற்றுகிறது...' })}</span></div>
         : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); save() }} noValidate>
           {field('quote_validity_days', t({ en: 'How long a quote stays open. Leave empty for 30 days.', ms: 'Tempoh sebut harga kekal terbuka. Biarkan kosong untuk 30 hari.', zh: '报价单保持有效的时长。留空则为 30 天。', ta: 'விலைப்பட்டியல் எவ்வளவு காலம் திறந்திருக்கும். 30 நாட்களுக்கு காலியாக விடவும்.' }), { max: 3, mode: 'numeric', w: 'w-32', ph: '30' })}
-          {field('quote_prefix', t({ en: 'Capital letters, digits and dashes, up to 8. Leave empty for QT.', ms: 'Huruf besar, digit dan sengkang, sehingga 8. Biarkan kosong untuk QT.', zh: '大写字母、数字和连字符，最多 8 个。留空则为 QT。', ta: 'பெரிய எழுத்துகள், எண்கள், கோடுகள், அதிகபட்சம் 8. QT க்கு காலியாக விடவும்.' }), { max: 8, w: 'w-40', ph: 'QT' })}
-          <p aria-live="polite" className="-mt-1 text-sm">{t({ en: 'Example', ms: 'Contoh', zh: '示例', ta: 'எடுத்துக்காட்டு' })}: <strong>{f.quote_prefix || 'QT'}-{year}-0001</strong></p>
           {field('quote_payment_terms', t({ en: 'Printed under the totals, for example "50% deposit, balance on delivery".', ms: 'Dicetak di bawah jumlah, contohnya "deposit 50%, baki semasa penghantaran".', zh: '印在合计下方，例如“预付 50%，余款货到付清”。', ta: 'மொத்தங்களுக்குக் கீழே அச்சிடப்படும், எ.கா. "50% முன்பணம், மீதி டெலிவரியின்போது".' }), { area: 3, max: 500 })}
           {field('quote_terms_text', t({ en: 'Your standard terms and conditions, printed at the end of the quote.', ms: 'Terma dan syarat standard anda, dicetak di hujung sebut harga.', zh: '你的标准条款与条件，印在报价单末尾。', ta: 'உங்கள் நிலையான விதிமுறைகளும் நிபந்தனைகளும், விலைப்பட்டியலின் இறுதியில் அச்சிடப்படும்.' }), { area: 5, max: 2000 })}
           {field('issuer_email', t({ en: 'Shown on the quote, and where replies to your quote emails go. Leave empty to hide: replies then reach nobody.', ms: 'Dipaparkan pada sebut harga, dan ke sinilah balasan e-mel sebut harga dihantar. Biarkan kosong untuk menyembunyikan: balasan tidak akan sampai kepada sesiapa.', zh: '显示在报价单上，客户回复报价邮件时也会发到这里。留空则不显示，回复也无人收到。', ta: 'விலைப்பட்டியலில் காட்டப்படும்; உங்கள் விலைப்பட்டியல் மின்னஞ்சல்களுக்கான பதில்களும் இங்கே வரும். மறைக்க காலியாக விடவும்: அப்போது பதில்கள் யாரையும் அடையாது.' }), { max: 254, type: 'email', mode: 'email' })}

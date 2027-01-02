@@ -34,6 +34,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aitools  # noqa: E402
 import backups as places  # noqa: E402
 from backups import Problem  # noqa: E402
 
@@ -153,6 +154,18 @@ def app_env(extra: dict | None = None) -> dict[str, str]:
 
 def python(*a: str, windowless: bool = False) -> list[str]:
     return [str(live() / "runtime" / ("pythonw.exe" if windowless else "python.exe")), "-X", "utf8", *a]
+
+
+def script_shown(*a: str) -> bool:
+    """The same, with what it says shown at once: for one that waits for a person."""
+    p = subprocess.Popen(python(*a), cwd=live(), env=app_env(None), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDE)
+    try:
+        while t := p.stdout.read(1):
+            print(t, end="", flush=True)
+    except KeyboardInterrupt:
+        p.kill()
+        raise
+    return p.wait() == 0
 
 
 def script(*a: str, env: dict | None = None, quiet: bool = False) -> tuple[bool, str]:
@@ -498,6 +511,8 @@ def serve() -> int:
     if time.time() - seen < 600 and seen > boot_time().timestamp():  # not in the morning, after the computer was off (with "fast startup" Windows does not count that as a restart)
         note_restart("LARIS had ended without being stopped (somebody signed out of Windows, or it was ended by force).")
     (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+    if DONE.exists() and not has_task(TASK):
+        autostart(True)  # an update is finished by the old version, and an early one does not know this task
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
     s = settings()
@@ -779,7 +794,7 @@ def cmd_install(a) -> None:
     key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "") or me.get("public_key") or ""
     key = "".join(key.split())
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
-        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
+        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larisniagaofficial@gmail.com")
     base64.b64decode(key, validate=True)
     if a.domain:
         assert_domain(a.domain)
@@ -980,7 +995,8 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "startup": startup() if ENV.exists() else "", "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
+    s |= {"channel": channel(), "release": n["version"] if channel() == "release" and n.get("version") and newer(s["version"], n["version"]) else ""}  # release: an older one, that `channel release --now` goes back to
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "auto_at": update_at(), "clock": clock(), "path": on_path(), "startup": startup() if ENV.exists() else "", "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
     if a.json:
         say(json.dumps(s))
         return
@@ -1174,7 +1190,7 @@ def cmd_stop(a) -> None:
     step("Stopping LARIS")
     autostart(False)
     stop("owner")
-    say("Stopped. Your data is kept.")
+    say(f"Stopped, also after the computer restarts, until you start it again: Start in the window, or {TOOL} start. Your data is kept.")
 
 
 def cmd_restart(a=None) -> None:
@@ -1355,8 +1371,10 @@ def cmd_chats(a) -> int:
         os.environ["LARIS_VALUE"] = asked("LARIS_VALUE", "The token @BotFather gave you" if a.what == "telegram" else "The access token of your app at Meta", hide=True)
         if a.what == "whatsapp":
             os.environ["LARIS_VALUE2"] = asked("LARIS_VALUE2", "The app secret, from App settings, Basic", hide=True)
-    for k in ("number", "business"):
+    for k in ("bot", "number", "business"):
         w += [f"--{k}", getattr(a, k)] if getattr(a, k) else []
+    if a.off == "new":
+        return 0 if script_shown("scripts/chats.py", *w) else 1
     return 0 if script("scripts/chats.py", *w, *(["--json"] if a.json else []))[0] else 1
 
 
@@ -1364,6 +1382,23 @@ def cmd_devices(a) -> int:
     """Which devices may sign in, when only approved ones may (scripts/devices.py): the way back in when none is left."""
     assert_installed()
     return 0 if script("scripts/devices.py", *(x for x in (a.what, a.code) if x), *(["--business", a.business] if a.business else []))[0] else 1
+
+
+def ai_control() -> aitools.Control:
+    return aitools.Control(HOME, aitools.runner(lambda: python(str(live() / "enterprise" / "win.py"))), settings, TOOL)
+
+
+def cmd_aitools(a) -> int:
+    """What an AI tool on this computer may do with this server (aitools.py)."""
+    assert_installed()
+    CONFIG.mkdir(exist_ok=True)
+    protect(CONFIG)
+    return aitools.cli(ai_control(), a.words, ["cmd", "/c", str(HOME / TOOL), "mcp"], say)
+
+
+def cmd_mcp(a) -> int:
+    assert_installed()
+    return aitools.mcp(ai_control())
 
 
 def cmd_offsite(a) -> None:
@@ -1432,8 +1467,9 @@ def put_back(file: Path) -> None:
         say(f"The data as it is now was saved to {safety}")
         places.load(pg, file, "laris_new")
         pg.sql("drop database if exists laris_old", "postgres")
-        pg.sql("alter database laris rename to laris_old", "postgres")
-        pg.sql("alter database laris_new rename to laris", "postgres")
+        # LARIS is off: a connection that is still there is a leftover, and would refuse the rename. Both renames in one go, or none
+        pg.sql("select pg_terminate_backend(pid) from pg_stat_activity where datname in ('laris', 'laris_new')", "postgres")
+        pg.sql("alter database laris rename to laris_old; alter database laris_new rename to laris", "postgres")
         pg.sql("drop database laris_old", "postgres")
     say(f"Restored from {file}")
 
@@ -1463,6 +1499,7 @@ def cmd_restore(a) -> None:
 
 # ---------------------------------------------------------------- versions: update over the internet or from a file, and roll back
 SITE = "https://larisniaga.com"
+OLD_SITE = "https://laris.larmkx.com"  # until 2026-12-26
 
 
 def site(path: str, have: int = 0):
@@ -1476,9 +1513,14 @@ def site(path: str, have: int = 0):
         raise Problem("The LARIS download service could not be reached. Is this computer online?") from None
 
 
+def channel() -> str:
+    """release: versions that were on nightly first. nightly: each new version at once. The same signed files, only earlier."""
+    return "nightly" if settings().get("CHANNEL") == "nightly" else "release"
+
+
 def offered() -> dict:
-    """The newest Windows setup file: {version, name, size, sha256, sig}."""
-    with site("latest.json") as r:
+    """The newest Windows setup file of this server's channel: {version, name, size, sha256, sig}."""
+    with site("latest.json" + ("?channel=nightly" if channel() == "nightly" else "")) as r:
         try:
             m = json.loads(r.read(100_000))
             f = next(f for f in m["files"] if f["name"] == f"LARIS-Enterprise-{m['version']}.exe")
@@ -1537,8 +1579,37 @@ def fetch(f: dict) -> Path:
     return exe
 
 
+def wall() -> datetime:
+    """The clock of this computer. From Windows itself: a program that keeps running does not notice by itself that somebody changed the time zone."""
+    if os.name != "nt":
+        return datetime.now()
+    t = (ctypes.c_uint16 * 8)()
+    ctypes.windll.kernel32.GetLocalTime(t)
+    return datetime(t[0], t[1], t[3], t[4], t[5], t[6])
+
+
+def clock() -> str:
+    """This computer's time and its distance to world time, as a person reads it."""
+    z = f"{datetime.now().astimezone():%z}"
+    return f"{wall():%H:%M} (UTC{z[:3]}:{z[3:5]})"
+
+
+def update_at() -> str:
+    s = settings().get("UPDATE_AT", "")
+    return s if AT.fullmatch(s) else "02:00"
+
+
+AT = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+
+def update_time(at: str) -> bool:
+    """From the chosen time on, for three hours: long enough for a computer that was off or busy, short enough not to surprise anybody in the day."""
+    now = wall()
+    return (now.hour * 60 + now.minute - int(at[:2]) * 60 - int(at[3:])) % 1440 < 180
+
+
 def look_for_update() -> None:
-    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed the same night, between 2 and 5, once: a version that failed is not tried again."""
+    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed at the owner's time, by the clock of this computer, once: a version that failed is not tried again."""
     s, n = settings(), noted()
     if not s.get("LARIS_CLOUD_URL"):
         return  # an offline installation contacts nobody by itself
@@ -1547,7 +1618,7 @@ def look_for_update() -> None:
         offered()
         n = noted()
     v = n.get("version") or "0.0"
-    if s.get("AUTO_UPDATE") == "1" and 2 <= datetime.now().hour < 5 and newer(v, current()) and n.get("tried") != v:
+    if s.get("AUTO_UPDATE") == "1" and update_time(update_at()) and newer(v, current()) and n.get("tried") != v:
         (RUN / "update.json").write_text(json.dumps(n | {"tried": v}), encoding="utf-8")
         with open(LOGS / "update.log", "ab") as out:
             subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=GROUP | HIDE)
@@ -1574,24 +1645,30 @@ def cmd_update(a) -> None:
     """Without a file: the newest version from our site. With one: a signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without the signature check: Windows has already run it then."""
     assert_installed()
     if a.auto:
-        if a.auto not in ("on", "off"):
-            raise Problem("update --auto takes on or off")
-        save({"AUTO_UPDATE": "1" if a.auto == "on" else None})
-        say("New versions are installed by themselves at night, between 2 and 5, when this computer is on. Your data is backed up first." if a.auto == "on" else "New versions are installed only when you say so.")
+        at = "0" + a.auto if re.fullmatch(r"[0-9]:[0-5][0-9]", a.auto) else a.auto
+        if at not in ("on", "off") and not AT.fullmatch(at):
+            raise Problem("update --auto takes on, off, or a time such as 03:30 (24 hours, by the clock of this computer)")
+        save({"AUTO_UPDATE": None if at == "off" else "1"} | ({"UPDATE_AT": at} if AT.fullmatch(at) else {}))
+        say("New versions are installed only when you say so." if at == "off" else
+            f"New versions are installed by themselves at {update_at()}, by the clock of this computer: it is {clock()} here now. When it is off then, up to three hours later, or the next day. Your data is backed up first.")
         return
     if not a.file:
         f = offered()
         new = newer(f["version"], current())
-        if a.json:
+        if a.json and not a.download:
             say(json.dumps({"version": f["version"], "newer": new, "mb": round(f["size"] / 1e6), "signed": bool(f["sig"])}))
             return
         if not new:
-            say(f"You run {current()}, the newest version.")
+            say(f"You run {current()}, the newest version." if not newer(current(), f["version"]) else
+                f"You run {current()}. The newest release is {f['version']}, which is older: LARIS updates again when a release is newer than yours. To go back now: {TOOL} channel release --now")
             return
         say(f"Version {f['version']} is out ({f['size'] / 1e6:.0f} MB). You run {current()}.")
         if a.check:
             return
         a.file, a.sig = str(fetch(f)), ""
+        if a.download:
+            say(f"FILE {a.file}")
+            return
     step("1/4 Checking the signature")
     exe, new = genuine(a.file, a.sig)
     if not newer(new, current()):
@@ -1612,13 +1689,46 @@ def cmd_switch(a) -> None:
     switch(new, 0)
 
 
-def switch(new: str, done: int) -> None:
-    old = current()
-    step(f"{done + 1}/{done + 2} Backing up")
+def copy_data(new: str) -> None:
+    """LARIS must be off. A second database in the layout of version `new`, filled with everything it has a place for, takes the place of the first, which is kept as laris_ahead (scripts/convert_db.py)."""
+    with database() as pg:
+        pg.sql("drop database if exists laris_new", "postgres")
+        pg.sql("create database laris_new", "postgres")
+        r = subprocess.run([str(folder(new) / "runtime" / "python.exe"), "-X", "utf8", str(CODE / "scripts" / "convert_db.py"), "--code", str(folder(new)), "--to", "laris_new"],
+                           cwd=folder(new), env=app_env({"LARIS_APP_PASSWORD": ""}), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDE)
+        rows = r.stdout.strip().splitlines()
+        if r.returncode:
+            pg.sql("drop database if exists laris_new", "postgres")
+            raise Problem(next((x[7:] for x in rows if x.startswith("ERROR: ")), "your data could not be copied for that version, so nothing was changed."))
+        left = [x[13:] for x in rows if x.startswith("STAYS BEHIND ")]
+        say("Your data was copied and compared. " + ("That version has no place for these, so they stay in the backup only: " + "; ".join(left) if left else "Nothing stays behind."))
+        pg.sql("drop database if exists laris_ahead", "postgres")
+        swap(pg, "laris_ahead", "laris_new")
+
+
+def swap(pg: Pg, aside: str, into: str) -> None:
+    """The database `into` becomes laris, and laris becomes `aside`: both or none."""
+    pg.sql("select pg_terminate_backend(pid) from pg_stat_activity where datname in ('laris', 'laris_new', 'laris_ahead')", "postgres")
+    pg.sql(f"alter database laris rename to {aside}; alter database {into} rename to laris", "postgres")
+
+
+def switch(new: str, done: int, copy: bool = False) -> None:
+    old, all_ = current(), done + 2 + copy
+    step(f"{done + 1}/{all_} Backing up")
     with database() as pg:
         dump = backups(pg).local()
     say(f"Backed up to {dump}")
-    step(f"{done + 2}/{done + 2} Starting version {new}")
+    if copy:
+        step(f"{done + 2}/{all_} Copying your data for version {new}")
+        stop()
+        try:
+            with database() as pg:
+                dump = backups(pg).local()  # again, now that nobody can write any more
+            copy_data(new)
+        except Problem as e:
+            start()
+            raise Problem(f"{str(e)[:1].upper()}{str(e)[1:]} Version {old} runs as before.") from None
+    step(f"{all_}/{all_} Starting version {new}")
     stop()
     CURRENT.write_text(new, encoding="utf-8")
     try:
@@ -1627,6 +1737,10 @@ def switch(new: str, done: int) -> None:
         say("The new version did not start. Going back to the version before.")
         stop()
         CURRENT.write_text(old, encoding="utf-8")
+        if copy:
+            with database() as pg:
+                swap(pg, "laris_new", "laris_ahead")
+                pg.sql("drop database if exists laris_new", "postgres")
         start()
         raise Problem(f"The update was undone. LARIS runs version {old} as before.") from None
     PREVIOUS.write_text(json.dumps({"version": old, "dump": str(dump)}), encoding="utf-8")
@@ -1634,7 +1748,44 @@ def switch(new: str, done: int) -> None:
     for d in (HOME / "versions").iterdir():  # one version to go back to is kept
         if d.name not in (new, old):
             shutil.rmtree(d, ignore_errors=True)
+    if copy:
+        with database() as pg:
+            pg.sql("drop database if exists laris_ahead", "postgres")  # the backup from before holds all of it
+        say(f"The full data of version {old} is in {dump}. To go back to it: {TOOL} rollback --with-data")
     say(f"LARIS is now {new}.")
+
+
+def cmd_channel(a) -> None:
+    """Which versions this server gets. Changing it installs nothing by itself. From nightly to a release that is older, LARIS stays where it is until a release is newer, or goes back at once with --now."""
+    assert_installed()
+    if a.name:
+        save({"CHANNEL": "nightly" if a.name == "nightly" else None})
+        (RUN / "update.json").write_text(json.dumps({k: v for k, v in noted().items() if k not in ("version", "tried")}), encoding="utf-8")  # what the other channel had
+    if a.now and channel() != "release":
+        raise Problem(f"--now goes back to the newest release: {TOOL} channel release --now")
+    try:
+        f = offered()
+    except Problem as e:
+        if a.now:
+            raise
+        say(f"This server gets {channel()} versions. {e}")
+        return
+    if a.now and newer(current(), f["version"]):
+        file = fetch(f)
+        step("2/6 Checking the signature")
+        exe, new = genuine(str(file), "")
+        if new != f["version"]:
+            raise Problem("The signature names another version, so nothing was changed.")
+        step(f"3/6 Unpacking version {new}")
+        r = subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HOME}"])
+        if r.returncode or version_of(folder(new)) != new:
+            raise Problem("That version could not be unpacked, so nothing was changed. Is the disk full?")
+        switch(new, 3, copy=True)
+        shutil.rmtree(HOME / "updates", ignore_errors=True)
+        return
+    v, me = f["version"], current()
+    say(f"This server gets {channel()} versions. " + (f"Version {v} is out. You run {me}. Install it with: {TOOL} update" if newer(v, me) else f"You run {me}, the newest one." if not newer(me, v) else
+        f"You run {me}, and the newest release is {v}. LARIS updates again when a release is newer than yours. To go back to {v} now: {TOOL} channel release --now"))
 
 
 def cmd_rollback(a) -> None:
@@ -1905,8 +2056,10 @@ def parser() -> argparse.ArgumentParser:
     add("signin", cmd_signin, "sign in with your LARIS account in the browser: finds your licence key and puts it in", "--json", ("--site", opt))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "the AI services LARIS asks, in your order: list them, or cloud, own KEY (ILMU), add, change, remove, test, models; ai add --help says more", ("words", {"nargs": argparse.REMAINDER}))
-    add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp, and off after either one",
-        ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off"]}), ("--number", opt), ("--business", opt), "--json")
+    add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one, chats telegram and chats whatsapp take a token, and off after either one (--bot NAME when you have several)",
+        ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off", "new"]}), ("--bot", opt), ("--number", opt), ("--business", opt), "--json")
+    add("aitools", cmd_aitools, "AI control, what an AI tool on this computer may do with this server: on, off, add NAME, change, remove, yes NUMBER, no NUMBER, log; aitools add --help says more", ("words", {"nargs": argparse.REMAINDER}))
+    add("mcp", cmd_mcp, "(used by an AI tool) the program it talks to")
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1916,7 +2069,9 @@ def parser() -> argparse.ArgumentParser:
     add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
     add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
     add("update", cmd_update, "install the newest version from our site, or from a file; backs up first, undoes itself if it does not start", ("file", maybe), ("--sig", opt),
-        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
+        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), ("--download", {"action": "store_true", "help": "only fetch it, and say where it is"}), "--json", ("--auto", {"default": "", "metavar": "on|off|TIME", "help": "install new versions by itself, at 02:00 or the time you give, by the clock of this computer"}))
+    add("channel", cmd_channel, "which versions this server gets: release, or nightly for each new version at once; channel release --now goes back to the newest release and copies your data into its layout",
+        ("name", {"nargs": "?", "default": "", "choices": ["", "release", "nightly"]}), ("--now", {"action": "store_true", "help": "go back to an older release at once"}))
     add("switch", cmd_switch, "(used by the window) change to the version this program belongs to")
     add("rollback", cmd_rollback, "roll back to the version from before the last update", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
     add("repair", cmd_repair, "replace damaged program files and put folders, shortcuts and the database right; your data stays", ("file", maybe), ("--sig", opt),
@@ -1931,8 +2086,8 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats limits reset-owner devices", "Data": "usage backup places restore offsite drill",
-          "Versions": "update rollback", "Mend or remove": "repair uninstall"}
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai aitools chats limits reset-owner devices", "Data": "usage backup places restore offsite drill",
+          "Versions": "update channel rollback", "Mend or remove": "repair uninstall"}
 
 
 def overview(commands) -> str:
@@ -1954,12 +2109,14 @@ def main(argv=None) -> int:
         near = difflib.get_close_matches(argv[0], p.commands, 1)
         say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
         return 2
-    if argv[0] in ("places", "ai", "limits") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py, ai.py and limits.py; argparse would stop at one that starts with a hyphen
+    if argv[0] in ("places", "ai", "limits", "aitools") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py, ai.py and limits.py; argparse would stop at one that starts with a hyphen
         a = p.parse_args(argv[:1])
         a.words = argv[1:]
     else:
         a = p.parse_args(argv)
     try:
+        if settings().get("LARIS_CLOUD_URL", "").rstrip("/") == OLD_SITE:  # set up before we moved: the same service, at its new address
+            save({"LARIS_CLOUD_URL": SITE})
         return a.run(a) or 0
     except KeyboardInterrupt:
         say("Stopped.")

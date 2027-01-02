@@ -133,3 +133,30 @@ def test_the_owner_asks_everybody(env):
     _email_on(e, ali)
     assert e.c.post("/api/me/2fa/disable", json={"password": PW}, headers=ali).status_code == 200, "with another way on it may go"
     assert e.c.put(S, json={"required": False}, headers=h).json()["required"] is False
+
+
+def test_the_business_that_issues_licences_always_asks(env, monkeypatch):
+    """That account reaches every other one: a start of LARIS switches the rule on, and nobody can switch it off. Other businesses choose."""
+    from src import db
+    from src.api import auth_routes
+    e = env
+    h, S = _ready(e), "/api/settings/two-step"
+
+    def start():
+        with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:
+            return auth_routes.team_needs_two_step(c)
+    asked = lambda: e.c.get("/api/me", headers=h).json().get("two_step_needed", False)
+    monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
+    assert start() is False and not asked()
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "somebody.else@example.com")
+    assert start() is False and not asked()
+    with db.tx("owner", "test", tenant=db.ALL_TENANTS) as c:
+        mail = c.execute("select email from users where role='owner' and email_verified_at is not null limit 1").fetchone()["email"]
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", f" {mail.upper()} ")
+    assert start() is True and asked() and start() is False
+    assert _err(e.c.get("/api/tracker", headers=h))["code"] == "two_step_needed"
+    _totp_on(e, h)
+    assert e.c.get("/api/tracker", headers=h).status_code == 200
+    assert _err(e.c.put(S, json={"required": False}, headers=h))["code"] == "team_two_step" and e.c.get(S, headers=h).json()["required"] is True
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "somebody.else@example.com")
+    assert e.c.put(S, json={"required": False}, headers=h).json()["required"] is False

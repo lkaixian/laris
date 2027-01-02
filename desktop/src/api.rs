@@ -6,11 +6,18 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 pub const DEFAULT_SERVER: &str = "https://larisniaga.com";
+/// Our address until 2026-12-26. Saved settings and sign-ins that still have it move to the new one by themselves: it is the same server.
+const OLD_SERVER: &str = "https://laris.larmkx.com";
 /// A response bigger than this is refused (exports are far smaller).
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Normalise what the person typed. https is required except for this computer.
 pub fn base_url(input: &str) -> Result<String, &'static str> {
+    let url = checked(input)?;
+    Ok(if url.eq_ignore_ascii_case(OLD_SERVER) { DEFAULT_SERVER.into() } else { url })
+}
+
+fn checked(input: &str) -> Result<String, &'static str> {
     let s = input.trim();
     let (scheme, host) = match s.split_once("://") {
         Some(x) => x,
@@ -103,7 +110,8 @@ impl ApiError {
             0 if self.code == "network" || self.code == "timeout" => Some(Trouble::Unreachable),
             502 | 504 => Some(Trouble::Unreachable),
             503 if self.code.is_empty() || self.code == "http_error" => Some(Trouble::Unreachable), // a proxy's own page, not ours
-            503 => Some(Trouble::Unavailable),
+            503 if self.code == "db_unavailable" => Some(Trouble::Unavailable),
+            503 => None, // LARIS answers; one other service (Telegram, the AI) does not, and the message says which
             500..=599 => Some(Trouble::ServerError),
             _ => None,
         }
@@ -469,6 +477,7 @@ mod tests {
         assert_eq!(e(502, "").trouble(), Some(Trouble::Unreachable));
         assert_eq!(e(503, "").trouble(), Some(Trouble::Unreachable), "a proxy's own page");
         assert_eq!(e(503, "db_unavailable").trouble(), Some(Trouble::Unavailable));
+        assert_eq!(e(503, "telegram_unreachable").trouble(), None);
         assert_eq!(e(500, "internal").trouble(), Some(Trouble::ServerError));
         assert_eq!(e(401, "unauthorized").trouble(), None);
         assert_eq!(e(422, "invalid").trouble(), None);
@@ -502,6 +511,8 @@ mod tests {
     #[test]
     fn server_url() {
         assert_eq!(base_url(" https://larisniaga.com/ ").unwrap(), "https://larisniaga.com");
+        assert_eq!(base_url("https://LARIS.larmkx.com/").unwrap(), DEFAULT_SERVER);
+        assert_eq!(base_url("laris.larmkx.com").unwrap(), DEFAULT_SERVER);
         assert_eq!(base_url("laris.example.my:8443").unwrap(), "https://laris.example.my:8443");
         for ok in ["http://localhost:8000", "http://127.0.0.1", "http://[::1]:5000"] {
             assert_eq!(base_url(ok).unwrap(), ok);

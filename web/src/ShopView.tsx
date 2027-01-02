@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { publicApi } from './api'
+import { ApiError, publicApi } from './api'
+import { LinkMiss } from './CustomerFrame'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { blockItems, DEFAULT_COLORS, matching, waNumber } from './shopLogic'
@@ -37,7 +38,7 @@ export function ShopView({ d, Img, edit }: { d: ShopPageData; Img: ShopImg; edit
   const contact = blocks.find(b => b.type === 'contact')
   const phone = contact?.type === 'contact' ? contact.phone : ''
   const wa = (about?: string) => `https://wa.me/${waNumber(phone)}${about ? `?text=${encodeURIComponent(`${t(S.hello)} ${about}`)}` : ''}`
-  const ask = (about?: string) => `${d.enquiry_url}${about ? `?about=${encodeURIComponent(about.slice(0, 200))}` : ''}`
+  const ask = (about?: string) => `${d.enquiry_url}?lang=${lang}${about ? `&about=${encodeURIComponent(about.slice(0, 200))}` : ''}`
   const cover = d.look.header === 'cover' && d.banner
   const firstProducts = blocks.findIndex(b => b.type === 'products')
   const style = { '--shop-bg': c.background, '--shop-ink': c.text, '--shop-accent': c.accent, '--accent': c.accent } as React.CSSProperties
@@ -137,8 +138,12 @@ export function ShopPage({ token }: { token: string }) {
   useLang()
   const base = `/public/shop/${encodeURIComponent(token)}`
   const [d, setD] = useState<ShopPageData>()
-  const [error, setError] = useState('')
-  useEffect(() => { publicApi<ShopPageData>('GET', base).then(v => { setD(v); document.title = v.business }, e => setError(msg(e))) }, [base])
-  if (!d) return <main className="mx-auto grid max-w-2xl gap-4 p-4">{error ? <p role="alert">{error}</p> : <p role="status">{t(S.loading)}</p>}</main>
+  const [error, setError] = useState<unknown>()
+  useEffect(() => { publicApi<ShopPageData | { site: string }>('GET', base).then(v => {
+    if ('site' in v) return location.replace(v.site)  // the business shows a website of its own at /shop/<name>/
+    setD(v); document.title = v.business
+  }, setError) }, [base])
+  if (error instanceof ApiError && error.status === 404) return <LinkMiss shop />
+  if (!d) return <main className="mx-auto grid max-w-2xl gap-4 p-4">{error ? <p role="alert">{msg(error)}</p> : <p role="status">{t(S.loading)}</p>}</main>
   return <ShopView d={d} Img={({ kind, id, alt }) => <img src={`/api${base}/${kind === 'item' ? 'image' : 'picture'}/${id}`} alt={alt} loading="lazy" />} />
 }

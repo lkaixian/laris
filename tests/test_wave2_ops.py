@@ -1,4 +1,5 @@
 """LARIS 2.0 wave 2 operations records over the API, against a real (PGlite) database."""
+import json
 from datetime import timedelta
 
 from src import db, pipeline, scheduler
@@ -152,12 +153,16 @@ def test_calendar_feed_needs_the_secret_address(env):
     e = env
     j = hand_job(e, "10.00", title="Fit, sign")
     e.sql("update jobs set due_on='2026-03-05' where id=%s", (j,))
+    state = lambda: e.c.get("/api/settings/calendar-feed", headers=e.O).json()  # noqa: E731
+    assert state() == {"on": False, "made_at": None, "read_at": None} and e.c.get("/api/settings/calendar-feed", headers=e.S).status_code == 403
     path = e.c.post("/api/settings/calendar-feed", headers=e.O).json()["path"]
+    assert state()["on"] and state()["made_at"] and not state()["read_at"]
     r = e.c.get(path)
     assert r.status_code == 200 and "DTSTART;VALUE=DATE:20260305" in r.text and "Fit\\, sign" in r.text
+    assert state()["read_at"]
     assert e.c.get("/api/public/calendar/wrong.ics").status_code == 404
     assert e.c.delete("/api/settings/calendar-feed", headers=e.O).status_code == 200
-    assert e.c.get(path).status_code == 404
+    assert e.c.get(path).status_code == 404 and state() == {"on": False, "made_at": None, "read_at": None}
 
 
 def test_webhooks_refuse_private_addresses():
@@ -195,6 +200,23 @@ def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
     body, headers = got[0]
     assert b"job.created" in body and headers["X-Laris-Signature"] == "sha256=" + hmac.new(r["secret"].encode(), body, hashlib.sha256).hexdigest()
     assert run(lambda *a: got.append(a)) == 0
+    pid = e.sql("select id from parties where role='customer' limit 1")[0]["id"]
+    e.sql("insert into enquiries(tenant_id, party_id, channel) values (%s,%s,'telegram')", (tid, pid))
+    got.clear()
+    assert run(lambda url, body, headers: got.append(json.loads(body))) == 1
+    assert (got[0]["event"], got[0]["ref"], set(got[0])) == ("enquiry.created", "telegram", {"event", "id", "ref", "at"})
+    # saved in one moment, so with one time: a failure between them, or a full round, skips none and repeats none
+    e.sql("insert into enquiries(tenant_id, party_id, channel) select %s,%s,'telegram' from generate_series(1,5)", (tid, pid))
+    want, got = {str(x["id"]) for x in e.sql("select id from enquiries order by created_at desc limit 5")}, []
+
+    def second_fails(url, body, headers):
+        if len(got) == 1:
+            raise RuntimeError("the receiver answered 500")
+        got.append(json.loads(body)["id"])
+    assert run(second_fails) == 1
+    monkeypatch.setattr(outbound, "BATCH", 2)
+    assert [run(lambda url, body, headers: got.append(json.loads(body)["id"])) for _ in range(3)] == [2, 2, 0]
+    assert len(got) == 5 and set(got) == want
 
 
 def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
@@ -223,7 +245,38 @@ def test_public_status_page_says_only_working_or_not(env):
     statuspage.sample(t - timedelta(minutes=30))
     statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
     r = env.c.get("/status")
-    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "sc-bar" in r.text
+    assert "LARIS could not be reached" in r.text and "Resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "sc-bar" in r.text
+
+
+def test_status_page_names_an_elevated_error_rate(env, monkeypatch):
+    from datetime import datetime, timedelta
+    from src import ai_services, pipeline, statuspage
+    monkeypatch.setattr(ai_services, "listed", lambda: [{"text": True}])
+    statuspage._minutes.clear(), statuspage._elevated.clear(), statuspage._now.__setitem__(slice(None), [0, 0])
+    t = datetime.now(pipeline.MY)
+    try:
+        for _ in range(100):
+            statuspage.count("/api/me", 200)
+        for _ in range(4):
+            statuspage.count("/api/me", 500)
+        statuspage.count("/status", 500), statuspage.count("/api/me", 404)  # not the API, and not our fault
+        statuspage.sample(t)
+        assert "All services are working" in env.c.get("/status").text
+        for _ in range(3):
+            statuspage.count("/api/me", 503)
+        tid = env.sql("select id from tenants")[0]["id"]
+        for ok in (True, False, False, False):
+            env.sql("insert into ai_calls(tenant_id, kind, provider, ok, ms) values (%s, 'guide', 'x', %s, 1)", (tid, ok))
+        statuspage.sample(t + timedelta(minutes=1))
+        page = env.c.get("/status").text
+        assert page.count("Elevated error rate on the website and API") == 2 and "Elevated error rate in AI features" in page and "Many errors" in page and "could not be reached" not in page
+        env.sql("delete from ai_calls")
+        for n in range(2, 7):  # five quiet minutes later it is over
+            statuspage.sample(t + timedelta(minutes=n))
+        page = env.c.get("/status").text
+        assert "All services are working" in page and "No current incidents" in page and page.count("Resolved") == 2
+    finally:
+        statuspage._minutes.clear(), statuspage._elevated.clear()
 
 
 def test_two_step_sign_in(env, monkeypatch):
@@ -384,7 +437,8 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     import json
     from src import downloadpage as d
     monkeypatch.setattr(d, "DIR", tmp_path)
-    get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
+    monkeypatch.setattr(d, "releases", lambda: [])  # GitHub does not answer: what lies on this server is still listed
+    get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text.split("<main", 1)[1]  # noqa: E731  the page itself: the menu has pictures too
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
     assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
@@ -395,6 +449,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     (box / "other.apk").write_bytes(b"no")
     (box / "latest.json").write_text(json.dumps({"version": "2026.3.BETA", "name": "LARIS-Android-2026.3.BETA.apk", "size": 10, "sha256": "ab" * 32}))
     assert 'href="/download/android/LARIS-Android-2026.3.BETA.apk?v=abababababab"' in get("phone") and "ab" * 32 in get()
+    assert 'href="/download/android/LARIS-Android-2026.3.BETA.apk?v=abababababab" aria-label="Download: LARIS for Android"' in env.c.get("/download", headers={"user-agent": UA["windows"]}).text
     r = env.c.get("/download/android/LARIS-Android-2026.3.BETA.apk")
     assert r.content == b"PK" * 5 and r.headers["content-type"] == "application/vnd.android.package-archive"
     assert env.c.get("/download/android/other.apk").status_code == 404 and env.c.get("/download/android/latest.json").status_code == 404
@@ -433,6 +488,17 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     assert latest["version"] == "2026.0.4.ALPHA" and [(f["name"], bool(f["sig"])) for f in latest["files"]] == [(names[0], False), (names[1], True)]
     (tmp_path / "secret.exe").write_bytes(b"no")
     assert env.c.get("/download/enterprise/..%2Fsecret.exe").content != b"no"
+    offered = lambda q="": env.c.get("/download/enterprise/latest.json" + q).json()["version"]  # noqa: E731
+    now = offered()
+    assert offered("?channel=nightly") == now  # nothing on nightly: the release
+    new = "LARIS-Enterprise-2026.0.10.BETA.exe"
+    (box / new).write_bytes(b"NN")
+    (box / "nightly.json").write_text(json.dumps({"version": "2026.0.10.BETA", "files": [{"name": new, "size": 2, "sha256": "ab" * 32}]}))
+    assert offered("?channel=nightly") == "2026.0.10.BETA" and offered() == now and "2026.0.10.BETA" not in get()
+    assert env.c.get(f"/download/enterprise/{new}").content == b"NN"
+    (box / "nightly.json").write_text(json.dumps({"version": "2026.0.1.ALPHA", "files": [{"name": new, "size": 2, "sha256": "ab" * 32}]}))
+    assert offered("?channel=nightly") == now  # an old nightly never holds anybody back
+    assert d._rank("2026.0.10.ALPHA") > d._rank("2026.0.9") > d._rank("2026.0.9.RC") > d._rank("2026.0.9.BETA")
     assert 'href="/download/enterprise"' in d.render([]) and 'href="/download/android"' in d.render([])
 
 

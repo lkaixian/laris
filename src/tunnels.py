@@ -14,7 +14,7 @@ from .errors import ApiError
 
 log = logging.getLogger("laris")
 API = "https://api.cloudflare.com/client/v4"
-AWAY = ApiError(502, "address_service", "The address could not be set up just now. Try again in a few minutes.")
+AWAY = ApiError(503, "address_service", "The address could not be set up just now. Try again in a few minutes.")
 LOCK = 7412340004
 
 

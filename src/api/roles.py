@@ -1,5 +1,6 @@
-"""Custom roles (owner only). Every role is class owner or staff; custom ones are always staff, so the owner-only actions that the
-database guard protects (approving quotes, promoting to the cost book) can never be handed out. Catalog: src/perms.py."""
+"""Custom roles (owner only). Every role is class owner or staff; custom ones are always staff. Single owner powers can be switched
+on for a role; for approving quotes and promoting to the cost book the database guard reads the role row itself. Team, roles and settings stay with the
+owner. Catalog: src/perms.py."""
 import re
 from typing import Literal
 from uuid import UUID

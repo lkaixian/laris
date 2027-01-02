@@ -80,7 +80,7 @@ def test_the_phone_approves_a_sign_in_once(env):
     ask = _ask(e)
     assert _poll(e, ask).json() == {"status": "pending"}
     wait = phone.waiting().json()["challenges"]
-    assert len(wait) == 1 and set(wait[0]) == {"id", "ip", "agent", "seconds"}, "the phone is never told the number"
+    assert len(wait) == 1 and set(wait[0]) == {"id", "ip", "agent", "seconds", "purpose"}, "the phone is never told the number"
     assert phone.answer(wait[0]["id"], ask["number"]).json() == {"status": "approved"}
     done = _poll(e, ask).json()
     assert done["status"] == "approved"
@@ -215,6 +215,7 @@ def test_a_new_password_ends_what_was_waiting_and_drops_a_phone_that_approves_no
     assert phone.answer(phone.waiting().json()["challenges"][0]["id"], ask["number"]).json() == {"status": "approved"}
     code = e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]
     new = "another good passphrase"
+    e.confirmed()
     assert e.c.post("/api/me/password", json={"current": PW, "new": new}, headers=H).status_code == 200
     assert _poll(e, ask).status_code == 403, "approved before the change, collected after it"
     assert Phone(e).pair(code).status_code == 404
@@ -244,6 +245,7 @@ def test_the_owner_resets_a_staff_member_and_the_lost_phone_goes(env):
     H = _ready(e)
     staff = e.sql("insert into users(tenant_id, name, role, active, app_2fa) values ((select tenant_id from users where id=%s), 'Siti', 'staff', true, true) returning id, tenant_id", (e.owner,))[0]
     e.sql("insert into app_devices(tenant_id, user_id, name, public_key, approval_key) values (%s, %s, 'lost', %s, %s)", (staff["tenant_id"], staff["id"], b"k" * 91, b"k" * 91))
+    e.confirmed()
     assert e.c.delete(f"/api/users/{staff['id']}/2fa", headers=H).status_code == 200
     assert e.sql("select count(*) n from app_devices where user_id=%s", (staff["id"],))[0]["n"] == 0
 

@@ -50,7 +50,7 @@ def test_paid_checkout_issues_an_offer_once(pay):
     assert hook(e, rid, paid="unpaid").status_code == 200 and status(e)["offer"] is None
     assert hook(e, rid).status_code == 200
     offer = status(e)["offer"]
-    assert offer["plan"] == "standard" and offer["seats"] == 10
+    assert offer["plan"] == "standard" and offer["seats"] == 15
     assert hook(e, rid).status_code == 200  # Stripe retry: still one licence
     assert e.sql("select count(*) n from license_requests where status='issued'")[0]["n"] == 1
     assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200

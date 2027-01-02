@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockItems, stopsSave, cleanSlug, contrast, inLanguage, LEAST, matching, missing, moved, readable, slugOk, waNumber } from './shopLogic.ts'
+import { blockItems, canReach, stopsSave, cleanSlug, contrast, inLanguage, LEAST, matching, missing, moved, readable, slugOk, waNumber } from './shopLogic.ts'
 import type { ShopBlock } from './shopLogic.ts'
 
 const item = (id: string, description: string, category: string | null, sizes: string[] = []) => ({ id, description, category, sizes })
@@ -36,11 +36,17 @@ test('an unfinished section is named, and only a real gap stops the save', () =>
   assert.equal(stopsSave('text'), true)
 })
 
+test('a shop nobody can ask anything is noticed', () => {
+  const c = { type: 'contact', phone: '', email: '', address: '', hours: '9 to 5' } as ShopBlock
+  assert.deepEqual([canReach(false, []), canReach(false, [c]), canReach(true, []), canReach(false, [{ ...c, phone: '012-345 6789' } as ShopBlock])], [false, false, true, true])
+})
+
 test('moving, addresses, phone numbers and starter texts', () => {
   assert.deepEqual(moved(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a'])
   assert.equal(cleanSlug('Ali Printing@gmail.com'), 'ali-printing')
   assert.deepEqual(['', 'ali-printing', 'ab', 'a--'].map(slugOk), [true, true, false, false])
   assert.equal(waNumber('012-345 6789'), '60123456789')
-  assert.equal(waNumber('+60 12-345 6789'), '60123456789')
+  for (const n of ['+60 12-345 6789', '+60 (0)12-345 6789', '0060 12-345 6789', '60123456789']) assert.equal(waNumber(n), '60123456789')
+  assert.equal(waNumber('+65 8123 4567'), '6581234567')
   assert.deepEqual(inLanguage([{ type: 'heading', text: { en: 'About us', ms: 'Tentang kami' } }, { items: [{ q: '' }] }], x => x.ms), [{ type: 'heading', text: 'Tentang kami' }, { items: [{ q: '' }] }])
 })

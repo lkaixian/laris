@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import ai_log, ai_quota, doc_layout, ilmu, myinvois, pipeline, push, quote_doc, quote_pdf, vision
+from .. import ai_log, ai_quota, db, doc_layout, ilmu, myinvois, numbering, pipeline, push, quote_doc, quote_pdf, vision
 from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
@@ -42,16 +42,6 @@ def money(x) -> Decimal:
 
 def _json(o) -> Jsonb:
     return Jsonb(o, dumps=lambda x: json.dumps(x, default=str))
-
-
-def next_doc_no(c, tenant_id, kind: str) -> str:
-    """<prefix>-<year>-NNNN, one counter per tenant, kind and year; the advisory lock serialises concurrent issues (unique index behind it)."""
-    c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"deal-no:{tenant_id}:{kind}",))
-    prefix = "CN" if kind == "credit_note" else c.execute(f"select {kind}_prefix as p from tenants where id=%s", (tenant_id,)).fetchone()["p"]  # kind is one of the five fixed names; credit notes use CN
-    year = pipeline.today_my().year
-    n = c.execute("""select coalesce(max(substring(doc_no from '[0-9]+$')::int), 0) as n from deal_docs
-                     where tenant_id=%s and kind=%s and doc_no ~ %s""", (tenant_id, kind, f"-{year}-[0-9]+$")).fetchone()["n"]
-    return f"{prefix}-{year}-{n + 1:04d}"
 
 
 def stage(total, paid, dep_due, dep_paid, invoice: bool, delivered: bool) -> str:
@@ -134,7 +124,7 @@ def _issue(ctx: Ctx, job_id, kind: str, m: dict, extra: dict, payment_id=None) -
         """insert into deal_docs(tenant_id, job_id, kind, doc_no, lines, subtotal, tax_total, total, extra, layout_snapshot, issued_by, payment_id)
            values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            returning id, job_id, kind, doc_no, status, subtotal, tax_total, total, extra, issued_at, payment_id""",
-        (ctx.tenant_id, job_id, kind, next_doc_no(c, ctx.tenant_id, kind), _json(m["lines"]), m["subtotal"], m["tax_total"], m["total"], _json(extra),
+        (ctx.tenant_id, job_id, kind, numbering.next_no(c, ctx.tenant_id, kind), _json(m["lines"]), m["subtotal"], m["tax_total"], m["total"], _json(extra),
          _json(_spec(c, ctx.tenant_id, kind)), ctx.user_id, payment_id)).fetchone()
 
 
@@ -151,7 +141,7 @@ class ProformaIn(BaseModel, extra="forbid"):
 def issue_proforma(job_id: UUID, request: Request, body: ProformaIn = ProformaIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into a proforma. Deposit = pct of the order total, rounded half up to the cent. Owner only; one live proforma per order.
     The proforma then goes to the customer on Telegram, with a payment link for the deposit when the business has connected Billplz."""
-    require_owner(ctx)
+    require_perm(ctx, "issue_proforma")
     d = make_proforma(ctx, job_id, body.deposit_pct)
     from . import deposits  # local: deposits imports this module
     deposits.after_proforma(ctx, svc(request), d)  # never raises: the proforma is issued whatever happens to the message
@@ -186,7 +176,7 @@ class VoidIn(BaseModel, extra="forbid"):
 @r.post("/deal-docs/{doc_id}/void")
 def void_doc(doc_id: UUID, body: VoidIn, ctx: Ctx = Depends(write_ctx)):
     """Void a proforma, delivery order, invoice or credit note (owner). A receipt is voided by reversing its payment; an invoice with money on it needs a credit note."""
-    require_owner(ctx)
+    require_perm(ctx, "void_documents")
     c = ctx.conn
     d = c.execute("select id, job_id, kind, doc_no, status from deal_docs where id=%s and tenant_id=%s for update", (doc_id, ctx.tenant_id)).fetchone()
     if not d:
@@ -227,7 +217,7 @@ def _due(terms: str | None, today: date) -> date | None:
 def issue_invoice(job_id: UUID, body: InvoiceIn = InvoiceIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into the invoice (owner). Amount due = order total minus the payments received (the deposit shows as already paid);
     a Tax Invoice only when the business is SST-registered. One live invoice per order. Needs a signed delivery order, or override_reason (stored, audited)."""
-    require_owner(ctx)
+    require_perm(ctx, "issue_invoice")
     c = ctx.conn
     j = _job(ctx, job_id, lock=True)
     if c.execute("select 1 from deal_docs where job_id=%s and kind='invoice' and status <> 'void'", (job_id,)).fetchone():
@@ -393,7 +383,7 @@ class ReverseIn(BaseModel, extra="forbid"):
 @r.post("/payments/{pid}/reverse")
 def reverse_payment(pid: UUID, body: ReverseIn, ctx: Ctx = Depends(write_ctx)):
     """Undo a whole payment with a reversing row (owner); the payment's receipt is voided. Payments are never edited or deleted."""
-    require_owner(ctx)
+    require_perm(ctx, "void_documents")
     c = ctx.conn
     p = c.execute("select * from payments where id=%s and tenant_id=%s", (pid, ctx.tenant_id)).fetchone()
     if not p:
@@ -527,7 +517,7 @@ def deal_doc_model(ctx: Ctx, d: dict) -> dict:
         m.update(deposit={"paid": Decimal(d["extra"]["deposit_paid"])}, balance_due=Decimal(d["extra"]["balance_due"]), due_on=d["extra"].get("due_on"))
     elif d["kind"] == "delivery_order" and d["status"] == "signed":
         s = c.execute("select signer_name, signed_at, mark, problems_note from delivery_signatures where deal_doc_id=%s", (d["id"],)).fetchone()
-        m["signature"] = {"name": s["signer_name"], "at": s["signed_at"].astimezone(pipeline.MY), "mark": s["mark"], "problems": s["problems_note"]}
+        m["signature"] = {"name": s["signer_name"], "at": s["signed_at"].astimezone(db.tz()), "mark": s["mark"], "problems": s["problems_note"]}
     if d["kind"] in ("invoice", "credit_note"):
         s = c.execute("""select doc_uuid, long_id from einvoice_submissions where deal_doc_id=%s and tenant_id=%s and status='valid' and production and long_id is not null
                          order by created_at desc limit 1""", (d["id"], ctx.tenant_id)).fetchone()   # a trial document in the sandbox is not a tax record: never printed
@@ -584,7 +574,7 @@ def match_layout(kind: str, request: Request, image: UploadFile = File(...)):
         found = vision.describe_layout(data, blocks=doc_layout.BLOCKS, columns=doc_layout.COLS, styles=doc_layout.STYLES,
                                        client=getattr(svc(request), "vision", None))
     except vision.VisionError as e:
-        raise ApiError(502, "vision_unavailable", str(e))
+        raise ApiError(503, "vision_unavailable", str(e))
     with open_write(request) as ctx:
         audit(ctx, "tenants", ctx.tenant_id, ai_quota.PAPER_READ, None, {"kind": kind})  # counts towards the photo allowance
         return reply(ctx, doc_layout.merge(_spec(ctx.conn, ctx.tenant_id, kind), found))

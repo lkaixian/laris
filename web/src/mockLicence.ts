@@ -14,12 +14,24 @@ const reqs: Req[] = mode === 'empty' ? [] : [
 ]
 let offer: { plan: string; seats: number; expires_at: string } | null = Q.get('offer') === '1' ? { plan: 'standard', seats: 10, expires_at: day(365) } : null
 
+const firms: { id: string; standing: unknown; notices: number; [k: string]: unknown }[] = [
+  { id: 'f1', org: 'Acme Printing', email: 'owner@acme.test', seats_used: 4, status: 'active', plan: 'standard', seats: 15, expires_at: day(200), revoke_reason: null, standing: null, notices: 0, unpaid_days: 0 },
+  { id: 'f2', org: 'Bright Catering', email: 'hello@bright.test', seats_used: 2, status: 'expiring', plan: 'starter', seats: 3, expires_at: day(4), revoke_reason: null, standing: { level: 'warning', reason: 'People who never asked for it got messages from your bot. Please write only to your own customers.', since: day(-3) }, notices: 1, unpaid_days: 6 },
+]
 // `base(method, path)` answers the existing mock for the plain licence status.
 export function mockLicence(method: string, p: string, body: any, base: (m: string, p: string) => unknown): unknown {  // eslint-disable-line @typescript-eslint/no-explicit-any
   if (p.startsWith('/license/admin')) {
     if (mode === '0') throw new ApiError(404, 'not_found', 'Not found')
     if (method === 'GET' && p === '/license/admin/config') return cfg
     if (method === 'GET' && p === '/license/admin/requests') return reqs
+    if (method === 'GET' && p === '/license/admin/licences') return firms
+    const who = /licences\/(\w+)\/standing$/.exec(p)
+    if (method === 'PUT' && who) {
+      const f = firms.find(x => x.id === who[1])!
+      if ((body.level === 'limited' || body.level === 'suspended') && !f.standing && !body.urgent) throw new ApiError(409, 'warn_first', 'Warn the owner first and give 7 days to put it right, as our terms say. If people are in danger or the law requires it now, tick Urgent.')
+      Object.assign(f, { standing: body.level === 'good' ? null : { level: body.level, reason: body.reason, since: day(0) }, notices: f.notices + (body.level === 'good' ? 0 : 1) })
+      return { ok: true, emailed: mode !== 'noemail' }
+    }
     if (method === 'POST' && p === '/license/admin/public-key') {
       if (cfg.source === 'environment') throw new ApiError(409, 'key_from_environment', 'The public key is set in the server environment.')
       const k = String(body.public_key ?? '').trim()

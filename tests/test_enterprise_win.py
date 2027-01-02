@@ -32,6 +32,16 @@ def home(tmp_path, monkeypatch):
 
 
 @windows
+def test_a_server_set_up_before_we_moved_uses_the_new_address(home):
+    win.save({"LARIS_CLOUD_URL": win.OLD_SITE, "A": "1"})
+    win.main(["config", "get", "A"])
+    assert win.settings()["LARIS_CLOUD_URL"] == win.SITE
+    win.save({"LARIS_CLOUD_URL": "https://elsewhere.test"})  # anybody else's choice stays
+    win.main(["config", "get", "A"])
+    assert win.settings()["LARIS_CLOUD_URL"] == "https://elsewhere.test"
+
+
+@windows
 def test_settings_are_private_and_survive_a_change(home):
     win.save({"A_KEY": "x$y \"z\" #1", "B": "2"})
     win.save({"A_KEY": "new=1", "C": "明", "B": None})
@@ -144,7 +154,7 @@ def shop(home, monkeypatch):
     import http.server
     import threading
     exe = bytes(range(256)) * 9000
-    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": []}
+    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": [], "lists": []}
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -152,7 +162,8 @@ def shop(home, monkeypatch):
 
         def do_GET(self):
             at = int((self.headers.get("Range") or "bytes=0-")[6:-1])
-            if self.path.endswith("latest.json"):
+            if "latest.json" in self.path:
+                s["lists"].append(self.path)
                 f = {"name": "LARIS-Enterprise-2026.0.9.exe", "size": len(exe), "sha256": s["sha256"], "sig": s["sig"]}
                 body, at = json.dumps({"version": "2026.0.9", "files": [{"name": "LARIS-Enterprise-Docker-2026.0.9.exe"}, f]}).encode(), 0
             else:
@@ -195,6 +206,82 @@ def test_a_damaged_or_unsigned_download_is_not_used(home, shop):
         win.fetch(win.offered())
 
 
+@pytest.fixture
+def ahead(home, shop, monkeypatch):
+    """A nightly server that is ahead of the release 2026.0.9, with stand-ins for the database and Setup."""
+    did = []
+
+    class Box:
+        def local(self):
+            did.append("backup")
+            return home / "backups" / f"d{did.count('backup')}.sql.gz"
+
+    class Pg:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def sql(self, q, db="laris"):
+            if "alter database" in q or "drop database" in q:
+                did.append(q.replace("alter database ", "").replace(" rename to ", ">"))
+    (home / "current").write_text("2026.0.12.ALPHA")
+    for v in "2026.0.12.ALPHA", "2026.0.9":
+        (home / "versions" / v).mkdir(parents=True)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "save", lambda d: shop.setdefault("set", {}).update({k: v or "" for k, v in d.items()}))
+    monkeypatch.setattr(win, "database", Pg)
+    monkeypatch.setattr(win, "backups", lambda pg: Box())
+    monkeypatch.setattr(win, "genuine", lambda f, s: (Path(f), "2026.0.9"))
+    monkeypatch.setattr(win, "version_of", lambda f: f.name)
+    monkeypatch.setattr(win, "app_env", lambda *a: {})
+    monkeypatch.setattr(win, "stop", lambda *a: did.append("stop"))
+    monkeypatch.setattr(win, "start", lambda *a: did.append("start " + win.current()))
+    shop["copy"] = (0, "9 tables copied and compared.\nSTAYS BEHIND tenants.new: 3 values\n")
+
+    def run(a, **k):
+        did.append("copy" if "--to" in a else "unpack")
+        return subprocess.CompletedProcess(a, *(shop["copy"] if "--to" in a else (0, "")))
+    monkeypatch.setattr(win.subprocess, "run", run)
+    return did
+
+
+def test_a_channel_is_chosen_and_nothing_is_installed(home, shop, ahead, capsys):
+    assert win.main(["channel", "nightly"]) == 0
+    assert win.channel() == "nightly" and shop["lists"][-1].endswith("latest.json?channel=nightly")
+    assert win.main(["channel", "--now"]) != 0  # only back to the release
+    assert win.main(["channel", "release"]) == 0
+    assert shop["lists"][-1].endswith("latest.json") and "channel release --now" in capsys.readouterr().out and not ahead
+
+
+def test_going_back_to_the_release_takes_the_data_along(home, shop, ahead, capsys):
+    assert win.main(["channel", "release", "--now"]) == 0
+    out = capsys.readouterr().out
+    assert "tenants.new: 3 values" in out and "LARIS is now 2026.0.9." in out and win.current() == "2026.0.9"
+    order = [x for x in ahead if "drop" not in x]
+    assert order == ["unpack", "backup", "stop", "backup", "copy", "laris>laris_ahead; laris_new>laris", "stop", "start 2026.0.9"]
+    assert json.loads((home / "previous").read_text()) == {"version": "2026.0.12.ALPHA", "dump": str(home / "backups" / "d2.sql.gz")}  # rollback --with-data has all of it
+
+
+def test_data_that_does_not_fit_changes_nothing(home, shop, ahead, capsys):
+    shop["copy"] = (1, "ERROR: users holds something that version does not know (users_check). Nothing was changed.\n")
+    assert win.main(["channel", "release", "--now"]) != 0
+    said = capsys.readouterr()
+    assert "Users holds something" in said.out + said.err and win.current() == "2026.0.12.ALPHA" and ahead[-1] == "start 2026.0.12.ALPHA" and not [x for x in ahead if ">" in x]
+
+
+def test_a_release_that_does_not_start_gives_the_old_database_back(home, shop, ahead, monkeypatch):
+    def start(*a):
+        ahead.append("start " + win.current())
+        if win.current() == "2026.0.9":
+            raise wb.Problem("no")
+    monkeypatch.setattr(win, "start", start)
+    assert win.main(["channel", "release", "--now"]) != 0
+    assert [x for x in ahead if ">" in x] == ["laris>laris_ahead; laris_new>laris", "laris>laris_new; laris_ahead>laris"]
+    assert win.current() == "2026.0.12.ALPHA" and ahead[-1] == "start 2026.0.12.ALPHA"
+
+
 def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monkeypatch):
     ran, hour = [], [3]
 
@@ -204,6 +291,7 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
             return cls(2026, 12, 25, hour[0])
     win.LOGS.mkdir()
     monkeypatch.setattr(win, "datetime", Now)
+    monkeypatch.setattr(win, "wall", Now.now)
     monkeypatch.setattr(win.subprocess, "Popen", lambda a, **k: ran.append(a[-1]))
     win.look_for_update()
     assert not ran and win.noted()["version"] == "2026.0.9"
@@ -214,10 +302,30 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
     win.look_for_update()
     win.look_for_update()
     assert ran == ["update"]
+    base = shop["set"]
+    for at, h, runs in (("22:30", 4, False), ("22:30", 23, True), ("22:30", 1, True), ("22:30", 2, False), ("99:99", 3, True)):  # the owner's time, also past midnight
+        shop["set"], hour[0] = base | {"UPDATE_AT": at}, h
+        (win.RUN / "update.json").write_text(json.dumps({k: v for k, v in win.noted().items() if k != "tried"}))
+        ran.clear()
+        win.look_for_update()
+        assert bool(ran) is runs, (at, h)
     shop["set"] = {"AUTO_UPDATE": "1", "LARIS_CLOUD_URL": ""}
     (win.RUN / "update.json").unlink()
     win.look_for_update()
     assert not win.noted()  # offline: nobody is contacted
+
+
+@windows
+def test_the_owner_chooses_the_time_of_updates(home, monkeypatch, capsys):
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    (home / ".env").write_text("A=1\n")
+    assert win.main(["update", "--auto", "3:30"]) == 0
+    said = capsys.readouterr().out
+    assert "at 03:30, by the clock of this computer" in said and "UTC" in said and win.settings()["UPDATE_AT"] == "03:30" and win.settings()["AUTO_UPDATE"] == "1"
+    assert win.main(["update", "--auto", "25:00"]) != 0 and win.settings()["UPDATE_AT"] == "03:30"
+    win.main(["update", "--auto", "off"])
+    assert "AUTO_UPDATE" not in win.settings() and win.update_at() == "03:30"  # kept for the next time
+    assert abs((win.wall() - datetime.now()).total_seconds()) < 5
 
 
 @windows
@@ -443,7 +551,7 @@ def test_backup_places_have_their_own_times_contents_and_turn(tmp_path, monkeypa
         wb.cli(b, ["add", "folder", "Full", "--path", str(tmp_path)])
     monkeypatch.undo()
     dumps[0], n = 2, dumps
-    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n" + os.urandom(1500))), out)[2])
+    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n-- " + os.urandom(1500).hex().encode())), out)[2])
     assert len(b.load()) == 3
     # what is in a copy: encrypted, and the settings only where they were asked for
     assert not [f for f in [*usb.iterdir(), *nas.iterdir()] if b"CREATE TABLE" in f.read_bytes()] and not list(nas.glob("*.zip*"))
@@ -772,6 +880,12 @@ def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
     assert win.main(["chats", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"]) == 0
     assert calls[-1] == (("scripts/chats.py", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"), "one-secret", "two-secret")
     assert win.main(["chats", "telegram", "off"]) == 1 and "secret" not in capsys.readouterr().out
+    assert win.main(["chats", "telegram", "off", "--bot", "ali_bot"]) == 1 and calls[-1][0] == ("scripts/chats.py", "telegram", "off", "--bot", "ali_bot")
+    # making one waits for a person, so what it says is shown as it comes, and no token is asked for
+    monkeypatch.setattr(win, "python", lambda *a: [win.sys.executable, "-c", f"print('OPEN', {a!r})"])
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "app_env", lambda env: None)
+    assert win.main(["chats", "telegram", "new"]) == 0 and "OPEN ('scripts/chats.py', 'telegram', 'new')" in capsys.readouterr().out
 
 
 def test_limits_are_saved_and_kept_by_windows(home, monkeypatch, capsys):
@@ -802,3 +916,14 @@ print(bin(m.value).count('1'), got, a[0] > 0, 5 << 20 < a[1] < 1 << 30)"""
     code = f"import subprocess, sys; sys.path.insert(0, 'enterprise'); import win; assert win.box_in(1, 1); subprocess.run([sys.executable, '-c', {child!r}])"
     r = subprocess.run([sys.executable, "-c", code], cwd=Path(win.__file__).parent.parent, env={**os.environ, "PYTHONPATH": "."}, capture_output=True, text=True)
     assert r.stdout.split() == ["1", "refused", "True", "True"], r.stdout + r.stderr
+
+
+def test_every_command_in_the_support_guides_exists():
+    """The samples and tables of web/src/help/support.ts against both tools: the Windows one by its parser, the Linux one by its list."""
+    import re
+    root = Path(__file__).resolve().parent.parent
+    ts = (root / "web/src/help/support.ts").read_text(encoding="utf-8").replace("\\n", "\n").replace("\\\\", "\\")
+    linux = set(re.findall(r"(?:^|;;)\s*([a-z-]+)\)", (root / "enterprise/laris.sh").read_text(encoding="utf-8").partition('case "$c" in')[2], re.M))
+    subs = {c for a in win.parser()._actions if a.dest == "command" or getattr(a, "choices", None) for c in (a.choices or ())}
+    used = set(re.findall(r"(?:^|['\n]|sudo )laris ([a-z-]+)(?= [-a-zA-Z0-9]|['\n])", ts[ts.index("art('enterprise-choose'"):]))
+    assert len(used) > 20 and used - subs <= {"security", "help"} and used - linux <= {"help"}, (used - subs, used - linux)

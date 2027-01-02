@@ -10,7 +10,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import pipeline
+from .. import numbering, pipeline
 from ..errors import ApiError
 from ..pricing import PriceInjection
 from ..print3d import pricing as engine
@@ -110,7 +110,7 @@ def draft(file: UploadFile = File(...), unit: str = Form("mm"), spec: str = Form
     c = ctx.conn
     t = c.execute("select * from tenants where id=%s", (ctx.tenant_id,)).fetchone()
     party = pipeline.party(c, ctx.tenant_id, "customer", customer.strip())
-    no = pipeline.next_quote_no(c, ctx.tenant_id, t["quote_prefix"])
+    no = numbering.next_no(c, ctx.tenant_id, "quote")
     doc = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,created_by,
                                              payment_terms,terms_text,lead_time_days)
                        values (%s,'out','quotation',%s,%s,'draft',%s,%s,'upload',%s,%s,%s,%s) returning id""",

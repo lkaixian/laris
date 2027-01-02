@@ -12,4 +12,5 @@ CREATE TABLE IF NOT EXISTS status_incidents (
   started_at timestamptz NOT NULL,
   resolved_at timestamptz
 );
+ALTER TABLE status_incidents ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'down' CHECK (kind IN ('down', 'errors'));  -- errors: it works, but too many requests fail
 CREATE TABLE IF NOT EXISTS status_beat (id boolean PRIMARY KEY DEFAULT true CHECK (id), at timestamptz NOT NULL);

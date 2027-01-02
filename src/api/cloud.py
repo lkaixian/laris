@@ -3,6 +3,7 @@
   POST /api/cloud/v1/chat/completions  AI, forwarded to our providers with our keys, counted against the plan's monthly numbers
   POST /api/cloud/v1/audio/transcriptions, GET /api/cloud/v1/models
   GET, POST /api/cloud/backups, GET, DELETE /api/cloud/backups/{box}/{name}  its encrypted backup copies, 1 GB for nothing (src/bucket.py)
+  POST /api/cloud/telegram/new, /result, /bots  a Telegram bot for that own server, made by the LARIS bot (src/own_bots.py)
   GET, PUT, DELETE /api/cloud/address  an address of ours that leads to that own server from anywhere (src/tunnels.py)
 The self-hosted copy needs no special code for AI: it sets ILMU_BASE_URL / RUNPOD_VISION_URL to .../api/cloud/v1 and uses the licence key as the API key.
 Text it sends is already masked by its own src/ilmu.py. Nothing sent here is stored or logged; only a count."""
@@ -16,9 +17,9 @@ from fastapi import APIRouter, BackgroundTasks, File, Path, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import ai_services, bucket, db, ilmu, license as lic, stores, tunnels
+from .. import ai_quota, ai_services, bucket, db, ilmu, license as lic, own_bots, stores, tunnels
 from ..errors import ApiError
-from .deps import throttle
+from .deps import svc, throttle
 
 r = APIRouter(prefix="/api/cloud")
 
@@ -40,6 +41,15 @@ def _licence(request: Request) -> tuple[dict, bool]:
         return p, lic.revoked(c, p["lid"])
 
 
+def _saved(c, p: dict, cap: int) -> int:
+    """Photo reads this licence did not use in its earlier months, up to half the monthly number (as on the website, src/ai_quota.py)."""
+    saved = 0
+    for x in c.execute("""select coalesce(u.calls, 0) n from generate_series(date_trunc('month', to_timestamp(%s)), date_trunc('month', now()) - interval '1 month', interval '1 month') g
+                          left join cloud_usage u on u.license_id=%s and u.kind='photo' and u.month=g::date order by g""", (p["issued_at"], p["lid"])).fetchall():
+        saved, _ = ai_quota.close_month(cap, saved, 0, x["n"])
+    return saved
+
+
 def _spend(request: Request, kind: str) -> None:
     """Refuse a withdrawn or expired key, then count one call of this kind against this month. kind: ai | photo."""
     p, withdrawn = _licence(request)
@@ -51,6 +61,8 @@ def _spend(request: Request, kind: str) -> None:
     cap = (lic.limits(p) or {}).get("ai_month" if kind == "ai" else "photos_month", 0)
     cap = 10**9 if cap is None else cap  # a custom key without a limit
     with db.tx(tenant=db.ALL_TENANTS) as c:
+        if kind == "photo":
+            cap += _saved(c, p, cap)
         got = cap and c.execute("""insert into cloud_usage(license_id, month, kind, calls) values (%s, date_trunc('month', now())::date, %s, 1)
                                    on conflict (license_id, month, kind) do update set calls = cloud_usage.calls + 1 where cloud_usage.calls < %s
                                    returning calls""", (p["lid"], kind, cap)).fetchone()
@@ -68,9 +80,9 @@ def _forward(x: dict, path: str, **kw) -> Response:
     try:
         res = httpx.post(ai_services.address(x) + path, headers=ai_services.headers(x), timeout=httpx.Timeout(150, connect=15), **kw)
     except httpx.HTTPError:
-        raise ApiError(502, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
+        raise ApiError(503, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
     if res.status_code >= 400:  # their error text can name our account: not passed on
-        raise ApiError(502, "cloud_unavailable", "The AI service refused the request.")
+        raise ApiError(503, "cloud_unavailable", "The AI service refused the request.")
     return Response(res.content, media_type="application/json")
 
 
@@ -117,8 +129,62 @@ def address_back(request: Request):
     return {"ok": tunnels.on() and tunnels.take_back(p["lid"])}
 
 
+# ---- Telegram bots for an own server
+def _bots(request: Request) -> dict:
+    p, withdrawn = _licence(request)
+    if withdrawn or p["expires_at"] <= time.time():
+        raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if not lic.own_server(p):
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
+    return p
+
+
+class Have(BaseModel, extra="forbid"):
+    have: list[int] = Field(max_length=100)
+
+
+@r.post("/telegram/bots")
+def bots_kept(body: Have, request: Request):
+    p = _bots(request)
+    throttle(f"cloudbots:{p['lid']}", 60, 3600, "Too many tries. Wait an hour and try again.")
+    own_bots.keep(p["lid"], body.have)
+    return {"ok": True}
+
+
+@r.post("/telegram/new")
+def bot_new(body: Have, request: Request):
+    from . import telegram_bots  # here, not at the top: it imports much of the rest
+    p = _bots(request)
+    throttle(f"cloudbot:{p['lid']}", 20, 3600, "Too many tries. Wait an hour and try again.")
+    if not (name := telegram_bots._manager(svc(request).http)):
+        raise ApiError(409, "bots_off", "The LARIS bot cannot make bots right now. Make one in BotFather and paste its token.")
+    own_bots.keep(p["lid"], body.have)
+    code = own_bots.begin(p["lid"], p["org"])
+    return Response(json.dumps({"link": f"https://t.me/{name}?start=own_{code}", "code": code}), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+class Code(BaseModel, extra="forbid"):
+    code: str = Field(min_length=6, max_length=40)
+
+
+@r.post("/telegram/result")
+def bot_result(body: Code, request: Request):
+    p = _bots(request)
+    throttle(f"cloudbotres:{p['lid']}", 900, 3600, "Too many tries. Wait an hour and try again.")
+    return Response(json.dumps(own_bots.result(p["lid"], body.code, svc(request).http)), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
 # ---- backup copies of an own server. They belong to the address of the licence, not to the licence: a renewal has a new number and must find the old copies.
 BOX, COPY = r"^[0-9a-f]{12}$", r"^laris-\d{8}-\d{6}\.(sql\.gz|extra\.zip)\.enc$"  # box = one server's copies, named after its backup key, which we never see
+
+
+def _first_email(now: str) -> str:
+    """The first address this owner had: after a change of address (account.py) the next key carries the new one and must still find the old copies.
+    ponytail: by address alone; if two owners ever had the same one, the older account counts."""
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        u = c.execute("""select past_emails[1] as first from users where role='owner' and past_emails <> '{}'
+                         and ((lower(email)=%s and email_verified_at is not null) or %s = any(past_emails)) order by created_at limit 1""", (now, now)).fetchone()
+    return u["first"] if u else now
 
 
 def _keeper(request: Request, sending=False) -> str:
@@ -130,7 +196,7 @@ def _keeper(request: Request, sending=False) -> str:
         raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
     if sending and not lic.own_server(p):
         raise ApiError(403, "not_own_server", "This licence is not for an own server.")
-    who = hashlib.sha256(p["email"].strip().lower().encode()).hexdigest()[:32]  # no address in the names of our storage
+    who = hashlib.sha256(_first_email(p["email"].strip().lower()).encode()).hexdigest()[:32]  # no address in the names of our storage
     throttle(f"cloudcopies:{who}", 300, 3600, "Too many requests. Wait an hour and try again.")
     return f"enterprise/{who}"
 

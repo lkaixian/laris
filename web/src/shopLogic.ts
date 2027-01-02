@@ -14,7 +14,7 @@ export interface ShopItem { id: string; description: string; sizes: string[]; ca
 export const DEFAULT_COLORS: ShopColors = { background: '#ffffff', text: '#14211b', accent: '#0b6b4a' }
 
 /** A Malaysian number written any usual way, as WhatsApp wants it. */
-export const waNumber = (phone: string) => phone.replace(/\D/g, '').replace(/^0/, '60')
+export const waNumber = (phone: string) => phone.replace(/\D/g, '').replace(/^00/, '').replace(/^(60)?0/, '60')  // also 0060 12..., and +60 012... (the 0 is only for calls inside Malaysia)
 
 /** The products a block shows: hand-picked ones in their own order, else one category, else all. */
 export const blockItems = <T extends { id: string; category: string | null }>(items: T[], b: { category: string | null; items?: string[] }): T[] =>
@@ -58,6 +58,9 @@ export function missing(b: ShopBlock, all: ShopBlock[], has: { banner: boolean; 
   }
 }
 /** Whether that stops the page from being saved (a button without its form is only left out of the page). */
+/** Whether a customer finds any way to ask: the form, or a contact section with something in it. */
+export const canReach = (form: boolean, blocks: ShopBlock[]) => form || blocks.some(b => b.type === 'contact' && !!(b.phone || b.email || b.address))
+
 export const stopsSave = (m: Missing) => m !== null && m !== 'form'
 
 /** Array.prototype.splice on a copy (toSpliced is missing from phones a few years old). */

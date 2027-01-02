@@ -98,3 +98,16 @@ def test_who_may_and_how_long(up, monkeypatch):
 def test_another_connection_is_pointed_out():
     f = installer._elsewhere
     assert f("1.2.3.4", "5.6.7.8") and not f("1.2.3.4", "1.2.3.4") and not f("1.2.3.4", "2001:db8::1") and not f("2001:db8:0:1::1", "2001:db8:0:1::2") and f("2001:db8:0:1::1", "2001:db8:0:2::1") and not f("", "1.2.3.4")
+
+
+def test_a_key_for_the_address_the_owner_had_before(up, monkeypatch):
+    """The key is signed for the old address, so the new server's owner gets that one; the request itself moved along (src/api/account.py)."""
+    e = up
+    let_in(monkeypatch)
+    verified_owner(e, "new@shop.test")
+    e.sql("update users set past_emails=%s where id=%s", ([MAIL], e.owner))
+    lid = issued(e, tok := token(plan="enterprise"), "new@shop.test")
+    d = begin(e)
+    assert decide(e, d, licence=lid).json()["found"] is True
+    got = answer(e, d)
+    assert got["key"] == tok and got["email"] == MAIL

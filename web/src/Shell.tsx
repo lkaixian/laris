@@ -1,7 +1,7 @@
 import { useLicense } from './Licence'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { MOCK, can, canOpen, getToken, logout, canUpload } from './api'
+import { MOCK, can, canOpen, getToken, issuerOn, logout, canUpload } from './api'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
 import { RoleMenu } from './RoleMenu'
@@ -16,7 +16,7 @@ import { Icon } from './icons'
 import { PlanBadge, planName } from './PlanBadge'
 import type { IconName } from './icons'
 import { useToast } from './Toast'
-import { licenceOn, issuerOn, useIssuerProbe } from './Licence'
+import { licenceOn } from './Licence'
 import { articleForNav } from './help/articles'
 import { startTour } from './Tour'
 import { NAV_HINTS } from './navHints'
@@ -46,14 +46,14 @@ const SH = {
   fold: { en: 'Fold {0}', ms: 'Lipat {0}', zh: '收起{0}', ta: '{0} ஐ மூடு' },
   unfold: { en: 'Show {0}', ms: 'Tunjuk {0}', zh: '展开{0}', ta: '{0} ஐக் காட்டு' },
 } satisfies Record<string, Text>
-export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' }
+export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' | 'asking'; href?: string }
 // Grouped by what an owner is looking for: today's work, selling, money, buying, then settings; rarely used pages are under Advanced.
-// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved.
+// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved, Enquiries = customers nobody has answered.
 export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Work', items: [
     { key: 'home', label: 'Home', icon: 'home' },
     { key: 'approvals', label: 'Approvals', icon: 'check', badge: 'review' },
-    { key: 'inbox', label: 'Enquiries', icon: 'ask' },
+    { key: 'inbox', label: 'Enquiries', icon: 'ask', badge: 'asking' },
     { key: 'jobs', label: 'Jobs', icon: 'jobs' },
     { key: 'track', label: 'Progress and delays', icon: 'pipeline' },
     { key: 'capacity', label: 'Bookings', icon: 'team' },
@@ -67,6 +67,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'contacts', label: 'Address book', icon: 'contacts' },
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
     { key: 'online-shop', label: 'Online shop', icon: 'camera' },
+    { key: 'forms', label: 'Forms', icon: 'tracker', href: '/builder' },  // LARIS Builder, a page of its own
     { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
   ] },
   { label: 'Money', items: [
@@ -115,10 +116,10 @@ export const visibleNav = (me: Me | undefined, owner: boolean) =>
 // What is waiting, for the badges on Approvals and Stale costs. The counts come from /dashboard (already built for Home) and refresh when you move
 // between pages, at most every 30 seconds. A role that may not see costs gets no stale count.
 function useNavCounts(route: string) {
-  const s = useFetch<{ needs_review?: number; stale_quotes?: number }>('/dashboard')
+  const s = useFetch<{ needs_review?: number; drafts_waiting?: number; stale_quotes?: number; enquiries_waiting?: number }>('/dashboard')
   const last = useRef(Date.now())
   useEffect(() => { if (Date.now() - last.current > 30_000) { last.current = Date.now(); s.reload() } }, [route])  // eslint-disable-line react-hooks/exhaustive-deps
-  return { review: s.data?.needs_review ?? 0, stale: s.data?.stale_quotes ?? 0 }
+  return { review: (s.data?.needs_review ?? 0) + (s.data?.drafts_waiting ?? 0), stale: s.data?.stale_quotes ?? 0, asking: s.data?.enquiries_waiting ?? 0 }
 }
 
 // The bell opens the alerts page; the dot shows when something waits for you.
@@ -128,14 +129,14 @@ function Bell({ route }: { route: string }) {
   return <a className="tool tool-bell" href="#/alerts" aria-label={label} title={label}><Icon name="bell" />{c.review + c.stale > 0 && <i aria-hidden="true" />}</a>
 }
 
-// Footer card, like the reference's plan card. Shown only when the licence really counts seats.
+// Footer card, like the reference's plan card. Pro has no limit on people: the number in use, without a meter.
 function SeatsCard() {
   const { lic } = useLicense()
-  if (!lic?.seats) return null
+  if (!lic?.seats && lic?.plan !== 'pro') return null
   return (
     <a href="#/licence" className="side-foot">
-      <span><strong>{planName(lic.plan ?? '', lic.custom)}</strong><small>{lic.seats_used} / {lic.seats}</small></span>
-      <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>
+      <span><strong>{planName(lic.plan ?? '', lic.custom)}</strong><small>{lic.seats ? `${lic.seats_used} / ${lic.seats}` : t({ en: `${lic.seats_used} in use`, ms: `${lic.seats_used} digunakan`, zh: `已使用 ${lic.seats_used}`, ta: `${lic.seats_used} பயன்பாட்டில்` })}</small></span>
+      {!!lic.seats && <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>}
     </a>
   )
 }
@@ -175,7 +176,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
             <ul aria-labelledby={`${idp}-${g.label}`} className="-m-1 grid min-h-0 gap-0.5 overflow-hidden p-1">
               {g.items.map(i => (
                 <li key={i.key} className="group relative" onMouseEnter={e => show(i.key, e.currentTarget)} onMouseLeave={() => setTip(null)} onFocus={e => show(i.key, e.currentTarget)} onBlur={() => setTip(null)}>
-                  <a className={`sidelink ${collapsed ? 'justify-center px-0' : help && (hasGuide(i.key) || articleForNav(i.key)) ? 'pr-10' : ''}`} href={`#/${i.key}`} aria-describedby={collapsed ? (tip?.key === i.key ? `${idp}-tip` : undefined) : NAV_HINTS[i.key] ? `${idp}-d-${i.key}` : undefined} aria-current={here === i.key ? 'page' : undefined} title={collapsed ? txOr(`nav.${i.key}`, i.label) : undefined} onClick={() => onNavigate?.(`#/${i.key}`)}>
+                  <a className={`sidelink ${collapsed ? 'justify-center px-0' : help && (hasGuide(i.key) || articleForNav(i.key)) ? 'pr-10' : ''}`} href={i.href ?? `#/${i.key}`} target={i.href ? '_blank' : undefined} rel={i.href ? 'noopener' : undefined} aria-describedby={collapsed ? (tip?.key === i.key ? `${idp}-tip` : undefined) : NAV_HINTS[i.key] ? `${idp}-d-${i.key}` : undefined} aria-current={here === i.key ? 'page' : undefined} title={collapsed ? txOr(`nav.${i.key}`, i.label) : undefined} onClick={() => onNavigate?.(`#/${i.key}`)}>
                     <Icon name={i.icon} />
                     <span className={collapsed ? 'sr-only' : ''}>{txOr(`nav.${i.key}`, i.label)}</span>
                     {i.badge && counts[i.badge] > 0 && (collapsed
@@ -243,8 +244,8 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
         <div id="user-panel" className="card absolute right-0 top-full z-50 mt-1 w-64 p-2 shadow-2">
           <p className="px-2 py-1"><span className="flex items-center gap-2"><span className="truncate font-semibold">{me.name}</span><PlanBadge look={me.plan_badge} /></span><span className="block text-sm text-muted">{me.role_name ?? me.role}</span></p>
           <a className="sidelink" href="#/account"><Icon name="user" />{tx('user.account')}</a>
-          {!OWN && <><a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格' })}</a>
-          <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网' })}</a></>}
+          {!OWN && <><a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格', ta: 'திட்டங்களும் விலையும்' })}</a>
+          <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网', ta: 'இணையதளம்' })}</a></>}
           <a className="sidelink" href="#/support"><Icon name="ask" />{tx('user.help')}</a>
           <a className="sidelink" href="#/report"><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
           <button type="button" className="sidelink w-full text-left" onClick={() => { setOpen(false); startTour() }}><Icon name="check" />{tx('user.tour')}</button>
@@ -302,7 +303,6 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
   const toast = useToast()
   const menuBtn = useRef<HTMLButtonElement>(null)
   const signedIn = !!getToken()
-  useIssuerProbe()
   const groups = visibleNav(me, owner)
 
   const closeDrawer = () => { setDrawer(false); requestAnimationFrame(() => menuBtn.current?.focus()) }  // after the page behind stops being inert  // Escape, scrim, close button: focus goes back to the menu button
@@ -343,13 +343,13 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
           <header className="glass-pane z-30 border-b md:sticky md:top-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 md:h-14 md:flex-nowrap md:px-6 md:py-0">
               <button ref={menuBtn} type="button" className="btn size-11 px-0 md:hidden" aria-label={t(SH.open)} aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-              <span className="shrink-0 md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</span>
+              <a href="#/home" aria-label={t(SH.home)} className="flex min-h-11 shrink-0 items-center md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</a>
               {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line max-[400px]:hidden md:hidden" /><div className="min-w-0 flex-1 max-[400px]:hidden md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
-              <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">
+              <div className="order-last hidden min-w-0 md:order-none md:block md:max-w-[560px] md:flex-1">
                 <button type="button" className="input flex w-full items-center gap-2 text-left text-muted" aria-keyshortcuts="/ Control+K Meta+K" onClick={() => setPal(true)}>
                   <Icon name="search" className="size-4" /><span className="flex-1 truncate">{t({ en: 'Search or jump to...', ms: 'Cari atau pergi ke...', zh: '搜索或跳转...', ta: 'தேடு அல்லது செல்...' }, lang)}</span>
-                  <kbd aria-hidden="true" className="rounded-xs border border-hairline px-1.5 text-xs">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+                  <kbd aria-hidden="true" className="rounded-xs border border-hairline px-1.5 text-xs max-lg:hidden">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
                 </button>
               </div>
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
@@ -369,7 +369,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
         <Drawer onClose={closeDrawer}>
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-hairline px-3">
             <button type="button" className="btn size-11 px-0" aria-label={t(SH.close)} onClick={closeDrawer}><Icon name="close" /></button>
-            <Brand dark={dark} />
+            <a href="#/home" aria-label={t(SH.home)} className="flex min-h-11 items-center" onClick={() => setDrawer(false)}><Brand dark={dark} /></a>
           </div>
           {me && <div className="border-b border-soft px-3 py-2"><OrgMark org={me.org} /></div>}
           <div className="flex-1 pt-1">{me ? <NavList groups={groups} route={route} idp="dr" onNavigate={href => { setDrawer(false); if (href === location.hash) focusTop() }} /> : <div className="p-3"><Skeleton rows={6} shape="text" /></div>}</div>

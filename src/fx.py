@@ -3,13 +3,13 @@ Only the default for NEW quotes moves; a quote keeps the rate it was made with. 
 The link is treated as hostile (src/outbound.py): https, public addresses only, pinned, no redirects, a small JSON reply. Nothing about the business is sent."""
 import json
 import time
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 import httpx
 
 from . import outbound, tgbots
-from .pipeline import MY
+from .pipeline import today_my
 
 BNM = "https://api.bnm.gov.my/public/exchange-rate"
 MAX_BYTES, SECONDS, EVERY = 256 * 1024, 10, 3300  # EVERY: seconds between automatic readings
@@ -97,7 +97,7 @@ def from_link(url: str, field: str, flip: bool) -> tuple[Decimal, date]:
     v = numbers(fetch(url)).get(field)
     if v is None:
         raise FxError("number_missing")
-    return _six(1 / v if flip else v), datetime.now(MY).date()
+    return _six(1 / v if flip else v), today_my()
 
 
 def from_bnm(currency: str, business: str) -> tuple[Decimal, date]:

@@ -31,8 +31,8 @@ from .invites import _base
 from .signup import _digest
 
 r = APIRouter()
-TOOLS = ("search", "list_products", "price_items", "list_orders")
-Tool, Source = Literal["search", "list_products", "price_items"], Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]
+TOOLS = ("search", "list_products", "price_items", "list_orders", "document_templates")  # what the owner ticks
+Tool, Source = Literal[TOOLS], Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]
 assert set(Source.__args__) == set(SOURCES)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 ACCESS_SECONDS, REFRESH_DAYS, RETRY_SECONDS, MAX_BUSINESSES = 3600, 90, 60, 10
@@ -100,7 +100,7 @@ class Client(BaseModel):  # unknown fields are allowed and ignored: the standard
 
 @r.post("/api/oauth/register")
 def register(body: Client, request: Request):
-    throttle(f"mcp-register:{auth.client_ip(request)}", 30, 3600, "Too many tools registered from this address. Try again later.")
+    throttle(f"mcp-register:{auth.caller(request)}", 30, 3600, "Too many tools registered from this address. Try again later.")
     if not all(_place(u) for u in body.redirect_uris):
         return JR({"error": "invalid_redirect_uri", "error_description": "use https, or http on localhost"}, status_code=400)
     name = "".join(ch for ch in body.client_name if ch.isprintable()).strip()[:60] or "AI tool"
@@ -144,7 +144,7 @@ def _challenge_ok(c: str) -> bool:
 
 # ---- the owner allows it
 class Limits(BaseModel, extra="forbid"):
-    tools: list[Tool] = Field(min_length=1, max_length=4)
+    tools: list[Tool] = Field(min_length=1, max_length=len(TOOLS))
     sources: list[Source] = Field(max_length=5)
     days: Literal[0, 30, 90, 365]  # 0 = until the owner stops it
     note: str = Field("", max_length=500)
@@ -203,7 +203,7 @@ class Finish(BaseModel, extra="forbid"):
 @r.post("/api/oauth/finish")
 def finish(body: Finish, request: Request):
     """The last button. No session is needed: the ticket was only ever given to the page that got a yes."""
-    throttle(f"mcp-finish:{auth.client_ip(request)}", 30, 600, "Too many tries. Wait a few minutes.")
+    throttle(f"mcp-finish:{auth.caller(request)}", 30, 600, "Too many tries. Wait a few minutes.")
     code = secrets.token_urlsafe(32)
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         # five minutes: Antigravity asks the person to copy the code across by hand
@@ -236,7 +236,7 @@ def _revoke(c, link_id):
 @r.post("/api/oauth/token")
 def token(request: Request, grant_type: str = Form(""), client_id: str = Form(""), code: str = Form(""), redirect_uri: str = Form(""), code_verifier: str = Form(""),
           refresh_token: str = Form("")):
-    throttle(f"mcp-token:{auth.client_ip(request)}", 120, 60, "Too many tries. Wait a minute.")
+    throttle(f"mcp-token:{auth.caller(request)}", 120, 60, "Too many tries. Wait a minute.")
     me = auth.token_hash(client_id)
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:  # every answer below is returned, not raised, so a revocation is kept
         if grant_type == "authorization_code":
@@ -273,7 +273,7 @@ def token(request: Request, grant_type: str = Form(""), client_id: str = Form(""
 @r.post("/api/oauth/revoke")
 def revoke(request: Request, token: str = Form("")):
     """The tool signs out: the whole connection ends. The answer is the same for an unknown token."""
-    throttle(f"mcp-token:{auth.client_ip(request)}", 120, 60, "Too many tries. Wait a minute.")
+    throttle(f"mcp-token:{auth.caller(request)}", 120, 60, "Too many tries. Wait a minute.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         if row := c.execute("select link_id from mcp_tokens where sha256=%s", (auth.token_hash(token),)).fetchone():
             _revoke(c, row["link_id"])

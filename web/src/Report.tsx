@@ -3,11 +3,11 @@ import type { FormEvent, ReactNode } from 'react'
 import { ApiError, publicApi } from './api'
 import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
-import { ContactUs } from './ContactUs'
+import { ContactUs, Promised, useDesk } from './ContactUs'
 import { ConfirmDialog } from './kit'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 import { useToast } from './Toast'
-import { Skeleton, msg } from './ui'
+import { Skeleton, msg, useLookAgain } from './ui'
 import { APPS, Choice, KINDS, Problem, Thread, nameOf } from './ticketKit'
 import type { App, Kind, Ticket } from './ticketKit'
 
@@ -47,6 +47,8 @@ const S = {
   no: { en: 'Report {0}', ms: 'Laporan {0}', zh: '报告 {0}', ta: 'அறிக்கை {0}' },
   sent: { en: 'Sent. Keep the link to this page: it is the only way back to it.', ms: 'Dihantar. Simpan pautan halaman ini: ia satu-satunya cara untuk kembali.', zh: '已发送。请保存本页链接，这是返回此处的唯一方式。', ta: 'அனுப்பப்பட்டது. இந்தப் பக்கத்தின் இணைப்பை வைத்திருங்கள்: திரும்பி வர அதுவே ஒரே வழி.' },
   lost: { en: 'These files did not arrive. Add them again below: {0}', ms: 'Fail ini tidak sampai. Tambah semula di bawah: {0}', zh: '以下文件未送达，请在下方重新添加：{0}', ta: 'இந்தக் கோப்புகள் வந்து சேரவில்லை. கீழே மீண்டும் சேர்க்கவும்: {0}' },
+  tg: { en: 'Follow it on Telegram', ms: 'Ikuti di Telegram', zh: '在 Telegram 上跟进', ta: 'Telegram இல் பின்தொடரவும்' },
+  tgOn: { en: 'Our answers also come to your Telegram.', ms: 'Jawapan kami juga tiba di Telegram anda.', zh: '我们的答复也会发送到您的 Telegram。', ta: 'எங்கள் பதில்கள் உங்கள் Telegram க்கும் வரும்.' },
   copy: { en: 'Copy the link', ms: 'Salin pautan', zh: '复制链接', ta: 'இணைப்பை நகலெடு' },
   copied: { en: 'Link copied', ms: 'Pautan disalin', zh: '链接已复制', ta: 'இணைப்பு நகலெடுக்கப்பட்டது' },
   open: { en: 'With us. Our answer will appear on this page.', ms: 'Dengan kami. Jawapan akan dipaparkan di halaman ini.', zh: '正在处理，我们的答复会显示在本页。', ta: 'எங்களிடம் உள்ளது. பதில் இந்தப் பக்கத்தில் தோன்றும்.' },
@@ -61,6 +63,10 @@ const S = {
   delP: { en: 'Your words, the files and your email address are deleted for you and for us. This cannot be undone.', ms: 'Tulisan, fail dan alamat e-mel anda dipadam untuk anda dan kami. Ini tidak boleh dibatalkan.', zh: '您的文字、文件和邮箱地址将从双方删除，且无法恢复。', ta: 'உங்கள் எழுத்து, கோப்புகள், மின்னஞ்சல் முகவரி அனைத்தும் இருபுறமும் நீக்கப்படும். இதை மீட்க முடியாது.' },
   gone: { en: 'Report deleted', ms: 'Laporan dipadam', zh: '报告已删除', ta: 'அறிக்கை நீக்கப்பட்டது' },
   another: { en: 'Send another report', ms: 'Hantar laporan lain', zh: '发送另一份报告', ta: 'மற்றொரு அறிக்கை அனுப்பு' },
+  help: { en: 'Did our answer help?', ms: 'Adakah jawapan kami membantu?', zh: '我们的答复有帮助吗？', ta: 'எங்கள் பதில் உதவியதா?' },
+  yes: { en: 'Yes', ms: 'Ya', zh: '有', ta: 'ஆம்' }, nope: { en: 'No, I still need help', ms: 'Tidak, saya masih perlukan bantuan', zh: '没有，我仍需要帮助', ta: 'இல்லை, இன்னும் உதவி தேவை' },
+  glad: { en: 'Thank you. You said our answer helped.', ms: 'Terima kasih. Anda kata jawapan kami membantu.', zh: '谢谢。您表示我们的答复有帮助。', ta: 'நன்றி. எங்கள் பதில் உதவியதாகக் கூறினீர்கள்.' },
+  sorry: { en: 'Your report is open again and we have been told. What is still wrong? Write it below.', ms: 'Laporan anda dibuka semula dan kami telah dimaklumkan. Apa yang masih bermasalah? Tulis di bawah.', zh: '您的报告已重新打开，我们已收到通知。还有什么问题？请在下方说明。', ta: 'உங்கள் அறிக்கை மீண்டும் திறக்கப்பட்டது, எங்களுக்குத் தெரிவிக்கப்பட்டது. இன்னும் என்ன பிரச்சினை? கீழே எழுதவும்.' },
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
 } satisfies Record<string, Text>
 
@@ -96,7 +102,7 @@ function start(): Draft {
   const app = q.get('app'), pick = APPS.find(x => x[0] === app)?.[0]
   const kind = KINDS.find(x => x[0] === q.get('kind'))?.[0]
   return { kind: 'problem', title: '', text: '', email: '', app: 'web', version: '', reference: '', ...d,
-    ...(kind && { kind }), ...(pick && { app: pick, version: '' }), ...(q.get('v') && { version: q.get('v')!.slice(0, 60) }), ...(q.get('ref') && { reference: q.get('ref')!.slice(0, 80) }) }
+    ...(kind && { kind }), ...(pick && { app: pick, version: '' }), ...(q.get('v') && { version: q.get('v')!.slice(0, 60) }), ...(q.get('title') && { title: q.get('title')!.slice(0, 140) }), ...(q.get('ref') && { reference: q.get('ref')!.slice(0, 80) }) }
 }
 
 function Form({ lang }: { lang: Lang }) {
@@ -149,8 +155,7 @@ function Form({ lang }: { lang: Lang }) {
 
 export function ReportPage({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
-  const [desk, setDesk] = useState<{ here: boolean; url: string }>(), [list, setList] = useState(mine)
-  useEffect(() => { publicApi<{ here: boolean; url: string }>('GET', '/ticket-desk').then(setDesk, () => setDesk({ here: true, url: '' })) }, [])  // no answer: show the form, sending says what is wrong
+  const desk = useDesk(), [list, setList] = useState(mine)
   return (
     <Page title={t(S.h1, lang)} dark={dark} setDark={setDark}>
       <h1 tabIndex={-1} className={H1}>{t(S.h1, lang)}</h1>
@@ -164,7 +169,7 @@ export function ReportPage({ dark, setDark }: { dark: boolean; setDark: (d: bool
         <div className="mt-10 grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <Form lang={lang} />
           <aside className="grid content-start gap-8 border-t border-hairline pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-            <section><h2 className="text-md font-semibold">{t(S.next, lang)}</h2>
+            <section><h2 className="text-md font-semibold">{t(S.next, lang)}</h2><Promised className="mt-2 text-base" />
               <ul className="mt-3 grid list-disc gap-2.5 pl-5 text-base marker:text-muted">{[S.n1, S.n2, S.n3].map(x => <li key={x.en}>{t(x, lang)}</li>)}</ul></section>
             {list.length > 0 && <section><h2 className="text-md font-semibold">{t(S.mine, lang)}</h2>
               <ul className="mt-2">{list.map(x => <li key={x.id}><a className="link inline-flex min-h-11 items-center gap-2 text-base" href={`#/ticket/${x.id}`}><span className="tabular-nums">{x.no}</span><span className="line-clamp-1">{x.title}</span></a></li>)}</ul>
@@ -182,7 +187,8 @@ export function TicketPage({ id = '', dark, setDark }: { id?: string; dark: bool
   const [lang] = useLang(), toast = useToast()
   const [x, setX] = useState<Ticket>(), [err, setErr] = useState(''), [bad, setBad] = useState(''), [text, setText] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false), [n, setN] = useState(0)
   const [news] = useState(() => { const f = fresh?.id === id ? fresh : undefined; fresh = undefined; return f })
-  const pick = useRef<HTMLInputElement>(null)
+  const pick = useRef<HTMLInputElement>(null), desk = useDesk()
+  useLookAgain(() => { if (x && !busy) void publicApi<Ticket>('GET', `/tickets/${encodeURIComponent(id)}`).then(v => setX(o => o && o.updated_at > v.updated_at ? o : v), () => undefined) }, 10_000)  // our answer appears by itself; what is being written stays
   useEffect(() => { setErr(''); publicApi<Ticket>('GET', `/tickets/${encodeURIComponent(id)}`).then(setX, e => setErr(e instanceof ApiError && e.status === 422 ? t({ en: 'There is no report at this link. It may have been deleted.', ms: 'Tiada laporan di pautan ini. Mungkin sudah dipadam.', zh: '此链接没有报告，可能已被删除。', ta: 'இந்த இணைப்பில் அறிக்கை இல்லை. நீக்கப்பட்டிருக்கலாம்.' }) : msg(e))) }, [id, n])
   const act = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); setBad(''); try { await fn() } catch (e) { setBad(msg(e)) } finally { setBusy(false) } }
   const send = (e: FormEvent) => {
@@ -208,8 +214,17 @@ export function TicketPage({ id = '', dark, setDark }: { id?: string; dark: bool
         <p className="text-base text-muted">{name} · {nameOf(APPS, x.app)}{x.version && ` · ${x.version}`}{x.reference && ` · ${x.reference}`}</p>
         <h1 tabIndex={-1} className={`${H1} mt-1 [overflow-wrap:anywhere]`}>{x.title}</h1>
         <p className="mt-3 text-md">{t(S[x.status], lang)}</p>
-        <p className="mb-8 mt-3"><button type="button" className="btn min-h-11" onClick={() => void navigator.clipboard?.writeText(location.href).then(() => toast(t(S.copied, lang)))}>{t(S.copy, lang)}</button></p>
+        {x.answers_by_telegram && <p className="mt-1 text-base text-muted">{t(S.tgOn, lang)}</p>}
+        <p className="mb-8 mt-3 flex flex-wrap gap-3"><button type="button" className="btn min-h-11" onClick={() => void navigator.clipboard?.writeText(location.href).then(() => toast(t(S.copied, lang)))}>{t(S.copy, lang)}</button>
+          {desk?.telegram && !x.answers_by_telegram && <a className="btn min-h-11" target="_blank" rel="noreferrer" href={`https://t.me/${desk.telegram}?start=t_${id.replaceAll('-', '')}`}>{t(S.tg, lang)}</a>}</p>
         <Thread x={x} id={id} who={a => t(a === 'team' ? S.team : S.you, lang)} />
+        {x.messages.some(m => m.author === 'team') && (x.helped !== null || x.status !== 'open') && (
+          <section aria-labelledby="t-help" className="mt-6 rounded-ui bg-tint p-4">
+            <h2 id="t-help" className="text-md font-semibold">{t(S.help, lang)}</h2>
+            {x.helped == null ? <div className="mt-3 flex flex-wrap gap-3">{([[true, S.yes], [false, S.nope]] as const).map(([helped, l]) => (
+              <button key={l.en} type="button" className="btn min-h-11" disabled={busy} onClick={() => void act(async () => setX(await publicApi<Ticket>('POST', `/tickets/${id}/helped`, { helped })))}>{t(l, lang)}</button>))}</div>
+              : <p role="status" className="mt-1 text-base">{t(x.helped ? S.glad : S.sorry, lang)}</p>}
+          </section>)}
         <form onSubmit={send} className="tk-form mt-10 grid gap-3 border-t border-hairline pt-6">
           <label htmlFor="t-add" className="text-md font-semibold">{t(S.add, lang)}</label>
           <textarea id="t-add" className="input w-full py-2 text-base" rows={4} maxLength={5000} value={text} onChange={e => setText(e.target.value)} />

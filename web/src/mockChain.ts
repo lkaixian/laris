@@ -310,6 +310,7 @@ export function mockChain(method: string, p: string, q: string, owner: boolean, 
 // ---- Customers (GET /customers/flow, /customers/docs, /customers/{stage}/{id}/file) and the owner's templates (/settings/doc-templates): src/api/customers.py
 const STAGE_LIST = ['purchase_order', 'sales_order', 'proforma', 'delivery_order', 'invoice', 'receipt'] as const
 type StageKey = (typeof STAGE_LIST)[number]
+let drafted = true  // an AI tool's suggestion for the invoice waits for the owner
 const templates = new Map<string, { filename: string; uploaded_at: string; size: number }>()
 const FIELD_HELP: Record<string, string> = { doc_no: 'Document number', doc_type: 'Document title, e.g. Invoice', date: 'Date issued (dd/mm/yyyy)', customer_name: 'Customer name', customer_address: 'Customer address',
   company_name: 'Your business name', company_address: 'Your address', currency: 'Currency, e.g. RM', subtotal: 'Total before tax', tax: 'SST amount', total: 'Total to pay',
@@ -328,10 +329,12 @@ export function mockCustomers(method: string, p: string, q: string, owner: boole
   const ST = new URLSearchParams(q)
   if (p.startsWith('/settings/doc-templates')) {
     needOwner(owner)
-    let m = p.match(/^\/settings\/doc-templates(?:\/([^/]+))?(\/starter)?$/)
+    let m = p.match(/^\/settings\/doc-templates(?:\/([^/]+))?(\/starter|\/draft)?$/)
     if (!m) return undefined
     const stage = m[1]
-    if (!stage && method === 'GET') return { stages: STAGE_LIST.map(s => ({ stage: s, filename: templates.get(s)?.filename ?? null, uploaded_at: templates.get(s)?.uploaded_at ?? null, size: templates.get(s)?.size ?? null })),
+    if (m[2] === '/draft' && method === 'POST') { drafted = false; if ((body as { use: boolean }).use) templates.set(stage, { filename: `${stage}-template.docx`, uploaded_at: new Date().toISOString(), size: 30000 }); return { stage } }
+    if (!stage && method === 'GET') return { stages: STAGE_LIST.map(s => ({ stage: s, filename: templates.get(s)?.filename ?? null, uploaded_at: templates.get(s)?.uploaded_at ?? null, size: templates.get(s)?.size ?? null,
+      draft: s === 'invoice' && drafted ? { made_by: 'SAMPLE AI tool', made_at: new Date().toISOString(), added: ['Thank you for your business', 'Pay to: SAMPLE Bank 000-000-000'], left_out: ['bank_details'], warnings: [] } : null })),
       fields: Object.entries(FIELD_HELP).map(([name, help]) => ({ name, help })) }
     if (!(STAGE_LIST as readonly string[]).includes(stage)) throw new ApiError(404, 'not_found', 'unknown document type')
     if (m[2]) return new Blob([`SAMPLE starter template for ${stage}`], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })

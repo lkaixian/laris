@@ -57,7 +57,7 @@ def _call(p: dict, sql: str, *args):
 
 @r.post("/login")
 def login(body: Login, request: Request):
-    ip, key = auth.client_ip(request), f"partner:{body.email}|{auth.client_ip(request)}"
+    ip, key = auth.caller(request), f"partner:{body.email}|{auth.caller(request)}"
     locked = ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
     if auth.throttled(key, ip, f"partner:{body.email}"):
         raise locked
@@ -86,7 +86,7 @@ def logout(request: Request):
 
 @r.post("/invite/preview")
 def preview(body: Preview, request: Request):
-    throttle(f"partner-invite-preview:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"partner-invite-preview:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     with db.tx("staff", "invite", tenant=db.ALL_TENANTS) as c:
         row = c.execute("""select g.name as partner, i.email from partner_invites i join partner_orgs g on g.id = i.org_id
                            where i.token_sha256=%s and i.status='pending' and i.expires_at > now()""", (auth.token_hash(body.token),)).fetchone()
@@ -97,7 +97,7 @@ def preview(body: Preview, request: Request):
 
 @r.post("/invite/accept", status_code=201)
 def accept(body: Accept, request: Request):
-    throttle(f"partner-invite-accept:ip:{auth.client_ip(request)}", 20, 900, "Too many requests. Try again later.")
+    throttle(f"partner-invite-accept:ip:{auth.caller(request)}", 20, 900, "Too many requests. Try again later.")
     with db.tx("staff", "invite", tenant=db.ALL_TENANTS) as c:
         inv = c.execute("""update partner_invites set status='accepted', accepted_at=now() where token_sha256=%s and status='pending' and expires_at > now()
                            returning org_id, email""", (auth.token_hash(body.token),)).fetchone()  # the update is the lock: one accept per token

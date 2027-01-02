@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { publicApi, setNotice, setPrefill, ApiError, getToken, getAccount, logout } from './api'
+import { publicApi, setNotice, setPrefill, ApiError, getToken, getAccount, login, logout } from './api'
 import { AuthPage } from './Login'
 import { Card, Checklist, Field } from './Signup'
 import { Skeleton, msg } from './ui'
@@ -24,7 +24,7 @@ const USERNAME = /^[A-Za-z0-9._-]{3,40}$/  // same rule as the server (3 to 40 c
 interface Preview { business_name: string; role_name: string; email: string }
 const gone = () => t({ en: 'This invitation is no longer valid', ms: 'Jemputan ini tidak lagi sah', zh: '此邀请已失效', ta: 'இந்த அழைப்பு இனி செல்லுபடியாகாது' })
 
-export default function AcceptInvite({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
+export default function AcceptInvite({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void }) {
   useLang()
   const [token] = useState(readToken)
   const [pv, setPv] = useState<Preview>()
@@ -66,6 +66,7 @@ export default function AcceptInvite({ dark, setDark }: { dark: boolean; setDark
       await publicApi('POST', '/invites/accept', { token, name, username, password: f.password })
       kept = ''
       if (wasIn) await logout()  // clears the old session first, otherwise #/login would keep showing the app
+      if (await login(username, f.password).then(() => true, () => false)) return onDone()  // the password was typed a moment ago: straight in
       setNotice(t({ en: 'Your account is ready. Sign in to continue.', ms: 'Akaun anda sudah sedia. Log masuk untuk teruskan.', zh: '您的账户已就绪。请登录以继续。', ta: 'உங்கள் கணக்கு தயாராகிவிட்டது. தொடர உள்நுழையவும்.' })); setPrefill(username); location.hash = '#/login'
     } catch (x) {
       const ae = x instanceof ApiError ? x : undefined

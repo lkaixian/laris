@@ -55,7 +55,7 @@ def _ask(method: str, url: str) -> bytes:
         r.raise_for_status()
         return r.content
     except httpx.HTTPError:
-        raise ApiError(502, "storage_unavailable", "The storage of LARIS Cloud did not answer. Try again later.") from None  # its own words could name our account
+        raise ApiError(503, "storage_unavailable", "The storage of LARIS Cloud did not answer. Try again later.") from None  # its own words could name our account
 
 
 def files(folder: str) -> dict[str, int]:

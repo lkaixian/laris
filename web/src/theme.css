@@ -78,7 +78,8 @@
 }
 
 @layer base {
-  body { @apply bg-bg text-ink font-sans text-base;
+  .grid:not(.grid-flow-col) { grid-template-columns: minmax(0, 1fr); }  /* one column is as wide as its place, never as its longest word (long Tamil words pushed pages wider than a phone); any grid-cols-* wins over this */
+  body { @apply bg-bg text-ink font-sans text-base; overflow-wrap: break-word;
     background-image: radial-gradient(55% 45% at 8% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
                       radial-gradient(45% 40% at 100% 30%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
                       radial-gradient(50% 45% at 30% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
@@ -629,7 +630,7 @@
 #main .help-table thead th { font-size: .875rem; color: var(--muted); }
 #main .help-table tbody th { font-size: .9375rem; font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
 #main .help-table th { overflow-wrap: normal; } .help-table th code { white-space: nowrap; }
-@media (max-width: 639px) {
+@media (max-width: 639px), (min-width: 768px) and (max-width: 1023px) {  /* a tablet has the menu beside the page: as little room as a phone */
   .help-table th code { white-space: normal; }
   .help-table td:only-of-type { grid-template-columns: 1fr; } .help-table td:only-of-type::before { content: none; }
   .help-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

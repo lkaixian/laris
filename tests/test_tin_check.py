@@ -126,7 +126,7 @@ def test_a_failed_check_is_stored_and_worded_plainly(env, status, state):
     assert e.c.get("/api/einvoice/verify/self", headers=e.O).json()["state"] == state
 
 
-@pytest.mark.parametrize("status,code,http", [(429, "einvoice_rate_limited", 429), (500, "einvoice_validate_failed", 502)])
+@pytest.mark.parametrize("status,code,http", [(429, "einvoice_rate_limited", 429), (500, "einvoice_validate_failed", 503)])
 def test_an_unanswered_check_stores_nothing_and_can_be_retried(env, status, code, http):
     e = env
     f = wire(e, status)

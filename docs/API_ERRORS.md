@@ -16,6 +16,7 @@ Every error from `/api/...` has the same JSON body and a `X-Request-Id` header:
 | 0 (no answer) | | Not an HTTP answer: no network, server off, wrong address, timeout | Wait and retry with a growing delay (the web and desktop apps try after 5 s, 15 s, then every 30 s) |
 | 502, 504 | `http_error` or none | A proxy or load balancer in front of LARIS got no answer from it | Same as above; `Retry-After: 10` |
 | 503 | `db_unavailable` | LARIS is running, its database is not reachable. Nothing is lost | Retry after `retry_after` |
+| 503 | `ilmu_unavailable`, `telegram_unreachable`, `payment_unavailable`, `not_sent`, ... | LARIS is running; one other service it needs (the AI, Telegram, the payment company) did not answer. LARIS itself never answers 502 or 504 | Show `message`; retry after `retry_after` |
 | 503 | none / `http_error` | A proxy's own "unavailable" page | Same as no answer |
 | 500 | `internal` | A fault on our side. Not retryable as is | Report with the `request_id` |
 | 429 | `too_many_attempts`, `rate_limited` | Too many requests or failed sign-ins | Wait `retry_after` (60 s) |

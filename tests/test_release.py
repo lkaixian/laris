@@ -101,7 +101,7 @@ def test_newest_lets_only_well_formed_facts_through(tmp_path):
         got = look()
         assert got[:4] == ["2026.0.5.ALPHA", good["name"], "12", "a" * 64] and len(got) == 5
         assert "\n" not in got[4] and json.loads(got[4]) == {k: good["sig"][k] for k in ("version", "sha256", "sig")}
-        assert look(sig=None)[4] == ""
+        assert look(sig=None)[4] == "" and release.newest(f"http://127.0.0.1:{web.server_port}", "-linux.run", True)[0] == "2026.0.5.ALPHA"
         for bad in ({"version": "1.0;reboot"}, {"name": "../x-linux.run"}, {"sha256": "$(reboot)"}, {"size": "1;reboot"}):
             with pytest.raises((ValueError, StopIteration)):
                 look(**bad)

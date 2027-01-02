@@ -180,7 +180,7 @@ def test_apply_schema_twice(env):
 def test_licence_blocked_business_only_stores_the_raw_message(two, monkeypatch):
     e = two
     monkeypatch.setattr(webhooks.lic, "configured", lambda: True)
-    monkeypatch.setattr(webhooks.lic, "status", lambda conn, tid: {"read_only": True, "status": "missing"})
+    monkeypatch.setattr(webhooks.lic, "status", lambda conn, tid: {"read_only": True, "quiet": True, "status": "missing"})
     calls, sent, docs = e.ai.calls, len(e.svc.sent), e.sql("select count(*) n from documents")[0]["n"]
     assert wa(e, to="PN_B").status_code == 200  # a customer
     e.ai.payload = {"supplier_name": "x", "lines": []}
@@ -194,7 +194,7 @@ def test_licence_blocked_business_only_stores_the_raw_message(two, monkeypatch):
 def test_licence_block_is_logged(two, monkeypatch, caplog):
     e = two
     monkeypatch.setattr(webhooks.lic, "configured", lambda: True)
-    monkeypatch.setattr(webhooks.lic, "status", lambda conn, tid: {"read_only": True})
+    monkeypatch.setattr(webhooks.lic, "status", lambda conn, tid: {"read_only": True, "quiet": True})
     with caplog.at_level(logging.WARNING, logger="laris"):
         wa(e, to="PN_B")
     assert any("licence blocks inbound processing" in r.getMessage() for r in caplog.records)

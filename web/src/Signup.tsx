@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { publicApi, setNotice, setPrefill, ApiError } from './api'
+import { login, publicApi, setNotice, setPrefill, ApiError } from './api'
 import { AuthPage } from './Login'
 import { NewPlace } from './Door'
 import { msg } from './ui'
@@ -9,6 +9,7 @@ import { useToast } from './Toast'
 import { ConfirmDialog } from './kit'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
+import { ownZone } from './zone'
 
 /*
   Self-service onboarding, all public (no session): #/register (form, then code), #/forgot (email, then code + new password).
@@ -227,8 +228,10 @@ function Avail({ state }: { state: 'idle' | 'checking' | 'ok' }) {
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 const isFree = async (name: string) => (await publicApi<{ available: boolean }>('POST', '/signup/check', { name })).available
 
-export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
+export function Register({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void }) {
   useLang()
+  const [freeFull, setFreeFull] = useState(false)  // said before anyone makes an account (src/slots.py)
+  useEffect(() => { publicApi<{ plans: { key: string; slots?: { left: number } }[] }>('GET', '/license/plans').then(r => setFreeFull(r.plans.some(p => p.key === 'free' && p.slots?.left === 0)), () => undefined) }, [])
   const toast = useToast()
   const [pending, setPending] = useState(() => readPending('signup'))
   const [step, setStep] = useState(pending ? 3 : 1)
@@ -276,7 +279,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     setBusy(true); setFormErr(''); setAvail('checking')  // dots while the code is sent
     void (async () => {
       try {
-        const r = await publicApi<{ message?: string; dev_code?: string }>('POST', '/signup', { business_name: f.business_name.trim(), owner_name: on, email: em, password: f.password, trade_template: f.trade_template })
+        const r = await publicApi<{ message?: string; dev_code?: string }>('POST', '/signup', { business_name: f.business_name.trim(), owner_name: on, email: em, password: f.password, trade_template: f.trade_template, time_zone: ownZone() })
         savePending({ kind: 'signup', email: em }); setPending(em); setInfo(r.message ?? ''); setDev(r.dev_code); setAvail('idle'); setStep(3)
       } catch (x) {
         const t = x instanceof ApiError ? x : undefined
@@ -294,8 +297,10 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     inflight.current = true; setBusy(true); setCodeErr('')
     try {
       const r = await publicApi<{ address?: string; recovery_code?: string }>('POST', '/signup/verify', { email: pending, code: c })
+      if (r.address && r.recovery_code) { toast(t(S.verified)); savePending(null); setPlace({ address: r.address, code: r.recovery_code }); return }
+      // The password typed two steps ago is still in this page: straight in. After a reload it is gone, and the sign-in page asks.
+      if (f.password && await login(pending, f.password).then(() => true, () => false)) { savePending(null); onDone(); return }
       toast(t(S.verified))
-      if (r.address && r.recovery_code) { savePending(null); setPlace({ address: r.address, code: r.recovery_code }); return }
       goSignIn(pending, t(S.ready))
     } catch (x) {
       setCodeErr(x instanceof ApiError && x.status === 400 ? t(S.badCode) : msg(x)); setCode('')
@@ -349,6 +354,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
       {bar}
       <a className="auth-back" href="#/login">{t(S.backSignIn)}</a>
       <Card title={t(S.createBiz)} lead={t(S.createLead)} focusKey="business" onSubmit={step1}>
+        {freeFull && <p role="status" className="text-sm text-warn">{t({ en: 'All places on the Free plan are taken. You can still make an account, but it is read-only until you choose a paid plan.', ms: 'Semua tempat pada pelan Percuma telah diambil. Anda masih boleh membuat akaun, tetapi ia baca sahaja sehingga anda memilih pelan berbayar.', zh: '免费套餐的名额已用完。您仍可注册账户，但在选择付费套餐之前只能查看，不能更改。', ta: 'இலவசத் திட்டத்தின் எல்லா இடங்களும் எடுக்கப்பட்டன. நீங்கள் கணக்கை உருவாக்கலாம், ஆனால் கட்டணத் திட்டத்தைத் தேர்ந்தெடுக்கும் வரை அது படிக்க மட்டுமே.' })}</p>}
         <Field label={t(S.bizName)} name="business_name" autoComplete="organization" minLength={2} maxLength={80} value={f.business_name} onChange={set('business_name')} error={errs.business_name} />
         <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.bizType)}
           <select name="trade_template" className="input font-normal" value={f.trade_template} onChange={set('trade_template')} aria-invalid={errs.trade_template ? true : undefined}>

@@ -102,7 +102,7 @@ def upload(request: Request, image: UploadFile = File(...), supplier_id: UUID | 
     try:
         d = describe(data, http=getattr(s, "vision", None), ocr=s.ocr)
     except vision.VisionError as e:
-        raise ApiError(502, "vision_unavailable", f"{e}; try again, or key the products in by hand")
+        raise ApiError(503, "vision_unavailable", f"{e}; try again, or key the products in by hand")
     with open_write(request) as ctx:
         res = store(ctx.conn, ctx.tenant_id, ctx.user_id, d, party_id=supplier_id, note=(note or "").strip() or None, categorize=categorize)
         return reply(ctx, {**res, "items": _items(ctx, res["listing_id"])}, 201)

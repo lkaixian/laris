@@ -28,6 +28,11 @@ def score(answers: dict) -> tuple[int, list[str]]:
     return sum(answers.get(k) == "yes" for k in KEYS), [k for k in GAPS if answers.get(k) != "yes"][:SHOWN]
 
 
+def _plain(words: str) -> str:
+    """A button's words without the icon in front: typed answers count, and so do buttons that were sent before they had icons."""
+    return re.sub(r"^[\W_]+", "", words).strip().casefold()
+
+
 def _key(tid, m):
     return str(tid), m.to or "", m.sender
 
@@ -43,8 +48,8 @@ def _session(k):
 def _start_lang(text: str) -> str | None:
     if c := START.match(text):
         return "ms" if c.group(1).lower() == "siap" else "en"
-    t = text.strip().casefold()
-    return next((lang for lang, c in CHECK.items() if t == c["button"].casefold()), None)
+    t = _plain(text)
+    return next((lang for lang, c in CHECK.items() if t == _plain(c["button"])), None)
 
 
 def wants(tid, m) -> bool:
@@ -64,7 +69,7 @@ def _kb(rows) -> dict:
 
 def _ask(lang, i, before="") -> Reply:
     c = CHECK[lang]
-    out = Reply(f"{before}{c['n'].format(n=i + 1, total=len(KEYS))}\n{c['q_' + KEYS[i]]}")
+    out = Reply(f"{before}{c['n'].format(n=i + 1, total=len(KEYS))}\n\n{c['q_' + KEYS[i]]}")
     out.markup = _kb([[c["yes"], c["no"]], [c["unsure"]]])
     return out
 
@@ -108,14 +113,14 @@ def step(conn, tid, m) -> Reply | str | None:
         del _S[k]
         return None
     s["last"] = m.external_id  # the 30 minutes run from the last valid answer, so a customer who types something else is never held
-    c, word, i = CHECK[s["lang"]], m.text.strip().casefold(), len(s["answers"])
+    c, word, i = CHECK[s["lang"]], _plain(m.text), len(s["answers"])
     if i < len(KEYS):  # only the three buttons of this check's language count; anything else asks the same question again
-        v = {c["yes"].casefold(): "yes", c["no"].casefold(): "no", c["unsure"].casefold(): "not_sure"}.get(word)
+        v = {_plain(c["yes"]): "yes", _plain(c["no"]): "no", _plain(c["unsure"]): "not_sure"}.get(word)
         if v is None:
             return _ask(s["lang"], i, c["tap"] + "\n\n")
         s["answers"][KEYS[i]], s["t"] = v, time.monotonic()
         return _ask(s["lang"], i + 1) if i + 1 < len(KEYS) else _ask_district(s["lang"])
-    pick = {c["d_" + d].casefold(): d for d in DISTRICTS} | {c["skip"].casefold(): None}
+    pick = {_plain(c["d_" + d]): d for d in DISTRICTS} | {_plain(c["skip"]): None}
     if word not in pick:
         return _ask_district(s["lang"], c["tap_district"] + "\n\n")
     del _S[k]  # (a valid district also ends the check)

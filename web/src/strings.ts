@@ -52,6 +52,7 @@ const D = {
   'nav.roles': { en: 'Roles', ms: 'Peranan', zh: '角色', ta: 'பங்குகள்' },
   'nav.settings': { en: 'Settings', ms: 'Tetapan', zh: '设置', ta: 'அமைப்புகள்' },
   'nav.privacy': { en: 'Privacy and data', ms: 'Privasi dan data', zh: '隐私与数据', ta: 'தனியுரிமை மற்றும் தரவு' },
+  'nav.forms': { en: 'Forms', ms: 'Borang', zh: '表单', ta: 'படிவங்கள்' },
   'nav.online-shop': { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'இணைய அங்காடி' },
   'nav.api-access': { en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தள இணைப்பு' },
   'nav.ai-settings': { en: 'AI settings', ms: 'Tetapan AI', zh: 'AI 设置', ta: 'AI அமைப்புகள்' },
@@ -105,6 +106,9 @@ const D = {
   'st.needs_review': { en: 'Needs review', ms: 'Perlu disemak', zh: '需要审核', ta: 'மதிப்பாய்வு தேவை' },
   'st.ready': { en: 'Ready', ms: 'Sedia', zh: '就绪', ta: 'தயார்' },
   'st.confirmed': { en: 'Confirmed', ms: 'Disahkan', zh: '已确认', ta: 'உறுதிசெய்யப்பட்டது' },
+  'st.issued': { en: 'Issued', ms: 'Dikeluarkan', zh: '已开具', ta: 'வழங்கப்பட்டது' },
+  'st.signed': { en: 'Signed', ms: 'Ditandatangani', zh: '已签收', ta: 'கையொப்பமிடப்பட்டது' },
+  'st.void': { en: 'Void', ms: 'Terbatal', zh: '已作废', ta: 'செல்லாதது' },
   'st.discarded': { en: 'Discarded', ms: 'Dibuang', zh: '已舍弃', ta: 'கைவிடப்பட்டது' },
   // overdue reasons the server sends (src/track_rules.py)
   'why.expires soon': { en: 'expires soon', ms: 'akan tamat tempoh', zh: '即将过期', ta: 'விரைவில் காலாவதியாகும்' },

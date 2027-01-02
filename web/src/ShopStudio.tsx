@@ -3,11 +3,12 @@ import { api, imageUrl } from './api'
 import { Icon } from './icons'
 import { pick, t, useLang } from './i18n'
 import type { Text } from './i18n'
-import { blockItems, cleanSlug, contrast, DEFAULT_COLORS, inLanguage, LEAST, missing, moved, readable, slugOk, spliced, stopsSave } from './shopLogic'
+import { blockItems, canReach, cleanSlug, contrast, DEFAULT_COLORS, inLanguage, LEAST, missing, moved, readable, slugOk, spliced, stopsSave } from './shopLogic'
 import type { Missing, ShopBlock, ShopColors, ShopItem, ShopLook } from './shopLogic'
 import { ShopView } from './ShopView'
 import type { ShopImg, ShopPageData } from './ShopView'
 import { useToast } from './Toast'
+import { ShopSite } from './ShopSite'
 import { Async, msg, PageHeader, useFetch } from './ui'
 
 // The owner's storefront editor: choose a look, put sections in order, see the real page beside it. Only data is sent; the server checks it again.
@@ -52,7 +53,9 @@ const S = {
   badPic: { en: 'This file is not a picture we can use. Choose a PNG, JPEG or WebP.', ms: 'Fail ini bukan gambar yang boleh digunakan. Pilih PNG, JPEG atau WebP.', zh: '无法使用此文件，请选择 PNG、JPEG 或 WebP。', ta: 'இந்தக் கோப்பைப் பயன்படுத்த முடியாது. PNG, JPEG அல்லது WebP தேர்வு செய்யவும்.' },
   place: { en: 'Picture', ms: 'Gambar', zh: '图片位置', ta: 'படம்' }, right: { en: 'Right', ms: 'Kanan', zh: '靠右', ta: 'வலது' }, full: { en: 'Full width', ms: 'Lebar penuh', zh: '全宽', ta: 'முழு அகலம்' },
   which: { en: 'Products to show', ms: 'Produk untuk dipapar', zh: '显示哪些产品', ta: 'காட்ட வேண்டிய பொருட்கள்' }, all: { en: 'All products', ms: 'Semua produk', zh: '全部产品', ta: 'எல்லாப் பொருட்களும்' }, hand: { en: 'I choose them', ms: 'Saya pilih sendiri', zh: '自己挑选', ta: 'நானே தேர்வு செய்கிறேன்' }, chosen: { en: 'chosen', ms: 'dipilih', zh: '个已选', ta: 'தேர்ந்தவை' },
-  noProducts: { en: 'No product is shown in the shop yet. Open Products, choose one and tick "Show on public storefront".', ms: 'Belum ada produk dipaparkan. Buka Produk, pilih satu dan tandakan "Papar di kedai awam".', zh: '店面还没有产品。请打开“产品”，选择一个并勾选“在公开店面展示”。', ta: 'இன்னும் பொருட்கள் காட்டப்படவில்லை. பொருட்கள் பக்கத்தில் ஒன்றைத் தேர்வு செய்து குறியிடவும்.' }, toProducts: { en: 'Open Products', ms: 'Buka Produk', zh: '打开产品', ta: 'பொருட்களைத் திற' },
+  unreach: { en: 'Customers cannot ask you anything from this page: it has no contact details and no enquiry form.', ms: 'Pelanggan tidak boleh bertanya apa-apa dari halaman ini: tiada butiran hubungan dan tiada borang pertanyaan.', zh: '顾客无法从此页面联系您：页面没有联系方式，也没有询价表单。', ta: 'இந்தப் பக்கத்திலிருந்து வாடிக்கையாளர்கள் உங்களிடம் எதுவும் கேட்க முடியாது: தொடர்பு விவரங்களும் விசாரணைப் படிவமும் இல்லை.' },
+  addContact: { en: 'Add contact details', ms: 'Tambah butiran hubungan', zh: '添加联系方式', ta: 'தொடர்பு விவரங்களைச் சேர்' }, formOn: { en: 'Turn on the enquiry form', ms: 'Hidupkan borang pertanyaan', zh: '开启询价表单', ta: 'விசாரணைப் படிவத்தை இயக்கு' },
+  noProducts: { en: 'No product is shown in the shop yet. Photograph your products under Catalog photos, confirm them, then tick "Show on public storefront" on each one.', ms: 'Belum ada produk dipaparkan. Ambil gambar produk di Foto katalog, sahkan produk itu, kemudian tandakan "Papar di kedai awam" pada setiap satu.', zh: '店面还没有产品。请在“目录照片”中拍摄产品并确认，然后在每个产品上勾选“在公开店面展示”。', ta: 'இன்னும் பொருட்கள் காட்டப்படவில்லை. “பட்டியல் படங்கள்” பக்கத்தில் பொருட்களைப் படம் எடுத்து, உறுதிசெய்து, ஒவ்வொன்றிலும் “பொது அங்காடியில் காட்டு” என்பதைக் குறியிடவும்.' }, toProducts: { en: 'Open Catalog photos', ms: 'Buka Foto katalog', zh: '打开目录照片', ta: 'பட்டியல் படங்களைத் திற' },
   q: { en: 'Question', ms: 'Soalan', zh: '问题', ta: 'கேள்வி' }, a: { en: 'Answer', ms: 'Jawapan', zh: '回答', ta: 'பதில்' }, addQ: { en: 'Add a question', ms: 'Tambah soalan', zh: '添加问题', ta: 'கேள்வி சேர்' },
   label: { en: 'Words on the button', ms: 'Tulisan pada butang', zh: '按钮文字', ta: 'பொத்தானில் உள்ள சொற்கள்' }, goes: { en: 'What it does', ms: 'Fungsinya', zh: '按钮作用', ta: 'அது செய்வது' }, enquire: { en: 'Open the enquiry form', ms: 'Buka borang pertanyaan', zh: '打开询价表单', ta: 'விசாரணைப் படிவத்தைத் திற' }, whatsapp: { en: 'Open a WhatsApp chat', ms: 'Buka sembang WhatsApp', zh: '打开 WhatsApp 对话', ta: 'WhatsApp உரையாடலைத் திற' }, products: { en: 'Go to the products', ms: 'Pergi ke produk', zh: '跳到产品', ta: 'பொருட்களுக்குச் செல்' },
   phone: { en: 'Phone (also used for WhatsApp)', ms: 'Telefon (juga untuk WhatsApp)', zh: '电话（也用于 WhatsApp）', ta: 'தொலைபேசி (WhatsApp க்கும்)' }, email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' }, address: { en: 'Address', ms: 'Alamat', zh: '地址', ta: 'முகவரி' }, hours: { en: 'Opening hours', ms: 'Waktu operasi', zh: '营业时间', ta: 'திறக்கும் நேரம்' }, mine: { en: 'Fill in from my business settings', ms: 'Isi daripada tetapan perniagaan saya', zh: '用公司设置中的资料填写', ta: 'என் வணிக அமைப்புகளிலிருந்து நிரப்பு' },
@@ -124,7 +127,7 @@ let kept: { business: string; draft: Draft } | null = null  // unsaved work surv
 export default function ShopStudio() {
   useLang()
   const s = useFetch<ShopData>('/shop')
-  return <><PageHeader title={t(S.title)} description={t(S.lead)} /><Async s={s} rows={6}>{s.data && <Studio key={s.data.business} first={s.data} />}</Async></>
+  return <><PageHeader title={t(S.title)} description={t(S.lead)} /><Async s={s} rows={6}>{s.data && <Studio key={s.data.business} first={s.data} />}</Async><ShopSite /></>
 }
 
 type Pane = 'look' | 'content' | 'share' | 'preview'
@@ -177,6 +180,16 @@ function Studio({ first }: { first: ShopData }) {
     try { const out = await api<ShopData>('PUT', '/settings/shop', { enabled: !data.enabled }); setData(x => ({ ...x, enabled: out.enabled, path: out.path, qr: out.qr })) } catch (e) { toast.error(msg(e)) }
   }
 
+  const formOn = async () => {
+    try { await api('PUT', '/settings/web-form', { enabled: true }); setData(x => ({ ...x, web_form: true })) } catch (e) { toast.error(msg(e)) }
+  }
+  const addContact = () => {  // into the draft, and shown: the owner sees what becomes public before saving
+    const at = d.blocks.findIndex(b => b.type === 'contact')
+    if (at >= 0) return select(at)
+    const blocks = [...(d.blocks.length ? d.blocks : [fresh('products', data.contact)]), fresh('contact', data.contact)]
+    change({ blocks }); select(blocks.length - 1)
+  }
+
   const page: ShopPageData = {
     business: data.business, logo_url: d.show_logo ? data.logo_url : null, banner: d.banner, enquiry_url: data.web_form ? '#' : null, colors: poor ? { ...d.colors, text: readable(d.colors.text, d.colors.background), accent: readable(d.colors.accent, d.colors.background) } : d.colors,
     look: d.look, tagline: d.tagline, notice: d.notice, search: d.search, items: data.products.map(x => ({ ...x, picture: !!x.image })),
@@ -204,7 +217,7 @@ function Studio({ first }: { first: ShopData }) {
         {pane !== 'preview' && <div id="studio-panel" role="tabpanel" aria-labelledby={`st-${pane}`} className="studio-panel">
           {pane === 'look' && <LookPane data={data} d={d} change={change} poor={poor} />}
           {pane === 'content' && <ContentPane data={data} d={d} change={change} sel={sel} setSel={setSel} has={has} />}
-          {pane === 'share' && <SharePane data={data} d={d} change={change} turn={turn} />}
+          {pane === 'share' && <SharePane data={data} d={d} change={change} turn={turn} formOn={formOn} addContact={addContact} />}
         </div>}
       </div>
       <Preview wide={wide} setWide={setWide} shown={pane === 'preview'} at={pane === 'content' ? sel : null}><ShopView d={page} Img={Img} edit={{ selected: pane === 'content' ? sel : null, select }} /></Preview>
@@ -296,7 +309,7 @@ function ContentPane({ data, d, change, sel, setSel, has }: { data: ShopData; d:
     {data.templates.map(x => <button key={x.id} type="button" className="btn justify-start text-left" onClick={() => { change({ blocks: inLanguage(x.blocks, w => t(w)) as ShopBlock[] }); setSel(null) }}>{pick(x.name)}</button>)}
     {blocks.length > 0 && <p className="text-sm text-muted">{t(S.startNote)}</p>}</div>
   return <>
-    {!data.products.length && <div className="grid justify-items-start gap-2 text-sm"><p>{t(S.noProducts)}</p><a className="btn" href="#/products">{t(S.toProducts)}</a></div>}
+    {!data.products.length && <div className="grid justify-items-start gap-2 text-sm"><p>{t(S.noProducts)}</p><a className="btn" href="#/catalog">{t(S.toProducts)}</a></div>}
     {!blocks.length && <>{starters}<p className="text-sm text-muted">{t(S.empty)}</p></>}
     {blocks.length > 0 && <ol ref={list} className="studio-list">{blocks.map((b, i) => {
       const gap = missing(b, blocks, has)
@@ -357,11 +370,13 @@ function BlockForm({ b, data, set }: { b: ShopBlock; data: ShopData; set: (b: Sh
   }
 }
 
-function SharePane({ data, d, change, turn }: { data: ShopData; d: Draft; change: Change; turn: () => Promise<void> }) {
+function SharePane({ data, d, change, turn, formOn, addContact }: { data: ShopData; d: Draft; change: Change; turn: () => Promise<void>; formOn: () => Promise<void>; addContact: () => void }) {
   const toast = useToast()
   const link = data.path ? location.origin + data.path : ''
   return <>
     <section className="grid justify-items-start gap-2"><p className="font-semibold">{t(data.enabled ? S.isOn : S.isOff)}</p><button type="button" className={data.enabled ? 'btn' : 'btn btn-primary'} onClick={() => void turn()}>{t(data.enabled ? S.turnOff : S.turnOn)}</button></section>
+    {!canReach(data.web_form, d.blocks) && <section role="status" className="grid justify-items-start gap-2 text-sm"><p className="text-warn">{t(S.unreach)}</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={addContact}>{t(S.addContact)}</button><button type="button" className="btn" onClick={() => void formOn()}>{t(S.formOn)}</button></div></section>}
     <Field label={t(S.slug)} note={t(S.slugNote)}><input className="input" value={d.slug} aria-invalid={!slugOk(d.slug) || undefined} autoCapitalize="none" spellCheck={false} onChange={e => change({ slug: cleanSlug(e.target.value) }, 'slug')} /></Field>
     {data.slug && d.slug !== data.slug && <p role="status" className="text-sm text-warn">{t(S.slugChange)}</p>}
     {link && <section className="grid justify-items-start gap-2"><Field label={t(S.link)}><input className="input" readOnly value={link} onFocus={e => e.target.select()} /></Field>

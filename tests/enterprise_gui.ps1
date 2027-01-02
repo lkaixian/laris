@@ -4,11 +4,12 @@ param([string]$Shots = '', [switch]$Docker)
 $TestDocker = [bool]$Docker
 $ErrorActionPreference = 'Stop'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "laris gui $([guid]::NewGuid().ToString('N').Substring(0,8))"  # with a space, as in a real install
-New-Item -ItemType Directory "$tmp\versions\2026.0.4.ALPHA\enterprise", "$tmp\backups" | Out-Null
-Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.4.ALPHA\enterprise" -Recurse
-Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.4.ALPHA\enterprise"
-[IO.File]::WriteAllText("$tmp\versions\2026.0.4.ALPHA\VERSION", '2026.0.4.ALPHA')
-if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.4.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
+New-Item -ItemType Directory "$tmp\versions\2026.0.11.ALPHA\enterprise", "$tmp\backups" | Out-Null
+Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.11.ALPHA\enterprise" -Recurse
+Copy-Item "$PSScriptRoot\fixtures\ai_control.json" "$tmp\ai_control.json"
+Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.11.ALPHA\enterprise"
+[IO.File]::WriteAllText("$tmp\versions\2026.0.11.ALPHA\VERSION", '2026.0.11.ALPHA')
+if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.11.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
 [IO.File]::WriteAllText("$tmp\fake.ps1", @'
 $e = [ordered]@{ args = $args }
@@ -18,10 +19,12 @@ foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OW
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"startup`": `"signin`", `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.11.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.12' } else { '' }; $v = if ($mode -eq 'otherversion') { '2026.0.12.ALPHA' } else { '2026.0.11.ALPHA' }; $r = if ($mode -eq 'ahead') { '2026.0.10.ALPHA' } else { '' }; "{`"version`": `"$v`", `"channel`": `"release`", `"release`": `"$r`", `"path`": true, `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"auto_at`": `"02:00`", `"clock`": `"20:41 (UTC+08:00)`", `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"startup`": `"signin`", `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'update' { if ($args -contains '--download') { '100 of 440 MB'; '440 of 440 MB'; "FILE $PSScriptRoot\updates\LARIS-Enterprise-2026.0.12.exe" } elseif ($mode -eq 'updatefails') { '== 1/4 Checking the signature'; '== 4/4 Starting version 2026.0.12'; 'ERROR: The new version did not start. LARIS runs version 2026.0.11.ALPHA as before.'; exit 1 } }
+  'channel' { if ($args -contains '--now') { 'Your data was copied and compared. That version has no place for these, so they stay in the backup only: tenants.sample: 1 values' } }
   'licence' { if ($args -notcontains '--owner' -and $args -notcontains '-Owner') { 'ERROR: this key was issued to siti@example.com, and no owner here has that address. The owners here: Ali.'; exit 1 }; 'SAMPLE Kedai Ali now uses the Enterprise licence of siti@example.com.' }
-  'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
-  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
+  'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.11.ALPHA. Version 2026.0.12 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
+  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.11.ALPHA') }
   'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
   'signin' {
     'OPEN https://laris.test/#/installer?code=BCDF-GHJK'
@@ -33,15 +36,20 @@ switch ($args[0]) {
   }
   'usage' { '{"disk":[{"key":"program","name":"Program","bytes":1181116006},{"key":"database","name":"Database","bytes":50331648},{"key":"backups","name":"Backups on this computer","bytes":60000000},{"key":"logs","name":"Logs and the rest","bytes":3145728}],"free":442381631488,"total":1023279099904,"rows":18240,"data":[{"key":"files","name":"Photos and files","bytes":31457280},{"key":"records","name":"Quotes, orders, customers and other records","bytes":9437184},{"key":"chats","name":"Customer messages","bytes":0},{"key":"history","name":"Activity log","bytes":5242880}],"places":[{"name":"This computer","kind":"here","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":60000000,"copies":12,"limit":null},{"name":"Shop USB","kind":"folder","on":true,"ok":false,"error":"the folder is not there","last_ok":null,"next":"2026-12-28T03:00","bytes":null,"copies":null,"limit":null},{"name":"SAMPLE bucket","kind":"s3","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":408944640,"copies":31,"limit":1073741824}],"limits":' + $(if ($mode -eq 'over') { '{"now":{"at":"2026-12-26T10:00:00+00:00","cpu":1.9,"memory":1181116006,"disk":60000000},"machine":{"cores":8,"memory":17179869184,"disk":1023279099904,"free":442381631488},"limits":{"cores":2,"memory":4,"disk":0,"at":80},"to":{"telegram":true,"whatsapp":"60123456789","email":["ali@example.com"],"hook":"hooks.slack.com"},"open":[{"what":"cpu","text":"LARIS has been using 1.9 of 2 processor cores for 5 minutes, so it may be slow.","since":"2026-12-26T10:00:00+00:00"}]}' } else { '{"now":{},"machine":{"cores":8,"memory":17179869184,"disk":1023279099904,"free":442381631488},"limits":{"cores":0,"memory":0,"disk":0,"at":90},"to":{"telegram":false,"whatsapp":null,"email":[],"hook":null},"open":[]}' }) + '}' }
   'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12}]}' } else { 'done' } }
+  'aitools' {
+    if ($args[1] -like '-*json') { Get-Content "$PSScriptRoot\ai_control.json" -Raw -Encoding utf8 }
+    elseif ($args[1] -eq 'add') { 'Claude is added.'; ''; 'This key is shown once. Paste one of these into the AI tool:'; ''; 'Claude Code, in a command window:'; '  claude mcp add laris-server --scope user --env LARIS_AI_KEY=lai_sample -- cmd /c "C:\LARIS Enterprise\laris.cmd" mcp'; ''; 'Another AI tool that takes MCP servers, in its settings file:'; '  {"mcpServers":{"laris-server":{}}}' }
+  }
   'ai' {
     if ($args[1] -like '-*json') { if ($mode -eq 'noai') { '{"services":[],"warnings":[]}' } else { '{"services":[{"id":"laris-cloud","name":"LARIS Cloud","url":"https://larisniaga.com/api/cloud/v1","has_key":true,"on":true,"near":false,"text":"chosen by LARIS","photo":"chosen by LARIS","voice":"chosen by LARIS","limit":500,"warn":400,"used":500,"failed":0,"error":null},{"id":"ollama","name":"Office AI","url":"http://localhost:11434/v1","has_key":false,"on":true,"near":true,"text":"qwen3:8b","photo":"","voice":"","limit":0,"warn":0,"used":12,"failed":3,"error":"it could not be reached"}],"warnings":[]}' } }
     elseif ($args[1] -eq 'models') { 'gemma3:12b'; 'qwen3:8b' }
     elseif ($args[1] -eq 'add' -and $mode -eq 'badkey') { 'Trying it:'; 'ERROR: Nothing was changed: messages with x: it refused the key. Save it all the same with --anyway.'; exit 1 }
   }
   'chats' {
+    if ($args -contains 'new') { 'OPEN https://t.me/LarisNiagaBot?start=own_SAMPLE2345'; if ($mode -eq 'waiting') { Start-Sleep 60 }; if ($mode -eq 'toolate') { 'ERROR: That link is no longer good. Start again.'; exit 1 }; exit 0 }
     if ($args[1] -like '-*json') {
       $wa = if ($mode -eq 'nochats') { '{"connected":false,"can_receive":false}' } else { '{"connected":true,"readable":true,"number":"+60 12-345 6789","name":"SAMPLE Kedai Ali","heard_at":null,"verify_token":"sample-verify",' + $(if ($mode -eq 'chathook') { '"can_receive":true,"callback":"https://kedai-ali.larisniaga.test/webhooks/whatsapp/b/sample"}' } else { '"can_receive":false,"callback":null}' }) }
-      $tg = if ($mode -eq 'nochats') { '{"connected":false,"username":null,"works":null,"error":null}' } elseif ($mode -eq 'chathook') { '{"connected":true,"username":"kedai_ali_bot","works":false,"error":"Telegram refused the token. Connect the bot again."}' } else { '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null}' }
+      $tg = if ($mode -eq 'nochats') { '{"connected":false,"username":null,"works":null,"error":null}' } elseif ($mode -eq 'threebots') { $b = '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null'; $b + ',"most":10,"bots":[' + $b + '},' + $b.Replace('ali_bot', 'ali_klang_bot') + '},' + $b.Replace('ali_bot', 'ali_jb_bot') + '}]}' } elseif ($mode -eq 'chathook') { '{"connected":true,"username":"kedai_ali_bot","works":false,"error":"Telegram refused the token. Connect the bot again."}' } else { '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null}' }
       '{"businesses":[{"name":"SAMPLE Kedai Ali","telegram":' + $tg + ',"whatsapp":' + $wa + '}' + $(if ($mode -eq 'chathook') { ',{"name":"SAMPLE Kedai Siti","telegram":{"connected":false},"whatsapp":{"connected":false,"can_receive":true}}' }) + ']}'
     }
     elseif ($mode -eq 'badbot') { 'ERROR: Telegram does not accept that token. Check it in BotFather and try again.'; exit 1 }
@@ -51,11 +59,13 @@ switch ($args[0]) {
 exit 0
 '@)
 $env:LARIS_PS_SOURCE_ONLY = '1'; $env:LARIS_ENGINE = "$tmp\fake.ps1"; $env:LARIS_HOME = $tmp
-. "$tmp\versions\2026.0.4.ALPHA\enterprise\windows\laris-gui.ps1"
+. "$tmp\versions\2026.0.11.ALPHA\enterprise\windows\laris-gui.ps1"
 $script:Said = @()
 function Ask-YesNo([string]$t) { $script:Said += $t; $true }  # no message boxes in a test
 function Open-Site([string]$url) { $script:Opened = $url }
 function Open-Laris([string]$url) { $script:Opened = $url }
+function Restart-Window([string]$say = '', [string]$more = '') { $script:Relaunched += , @($say, $more); $env:LARIS_OPENED = 1 + [int]$env:LARIS_OPENED; Set-Compact $false; Show-Panel }  # no second window in a test
+$script:Relaunched = @()
 $bad = 0
 function Check([string]$what, [bool]$good) { if ($good) { "ok    $what" } else { $script:bad++; "WRONG $what" } }
 function Wait-Idle { $end = (Get-Date).AddSeconds(30); while ($Job) { if ((Get-Date) -gt $end) { throw "stuck in: $($Job.Title)" }; $f = New-Object Windows.Threading.DispatcherFrame; [void]$Window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action] { $f.Continue = $false }.GetNewClosure()); [Windows.Threading.Dispatcher]::PushFrame($f); Start-Sleep -Milliseconds 30 } }
@@ -70,7 +80,7 @@ function Shot([string]$name) {
     if (-not $Shots) { return }
     New-Item -ItemType Directory -Force $Shots | Out-Null
     $Window.UpdateLayout(); $w = $Window.Content
-    $r = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$w.ActualWidth), ([int]$w.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $r = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($w.ActualWidth * 1.5)), ([int]($w.ActualHeight * 1.5)), 144, 144, ([Windows.Media.PixelFormats]::Pbgra32)
     $v = New-Object Windows.Media.DrawingVisual; $c = $v.RenderOpen(); $rect = New-Object Windows.Rect 0, 0, $w.ActualWidth, $w.ActualHeight
     $brush = New-Object Windows.Media.VisualBrush $w; $brush.ViewboxUnits = 'Absolute'; $brush.Viewbox = $rect  # not the size of a long text inside
     $c.DrawRectangle([Windows.Media.Brushes]::White, $null, $rect); $c.DrawRectangle($brush, $null, $rect); $c.Close(); $r.Render($v)
@@ -164,12 +174,13 @@ try {
     $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Chats', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
-    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.4.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
+    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Control', 'Chats', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.11.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh
-    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update the LARIS of SAMPLE Kedai Ali from 2026.0.4.ALPHA to 2026.0.4.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update the LARIS of SAMPLE Kedai Ali from 2026.0.11.ALPHA to 2026.0.11.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'and LARIS Enterprise opens again in the new version' ($Relaunched.Count -eq 1 -and $Relaunched[0][0] -like 'LARIS Enterprise is now 2026.0.11.BETA.*' -and (Shown $Ui.RailPanel))
     '' | Set-Content "$tmp\mode.txt"
     'installed' | Set-Content "$tmp\mode.txt"; Go 'Owner'; Press $Ui.BtnOwnerSignin; Shot 'owner-signin'
     Check 'signing in later: the owner here gets the address of that licence' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and ((Calls)[-2].args -join ' ') -like "licence *wner Ali O'Neil*")
@@ -184,7 +195,7 @@ try {
     Check 'a key for another address asks, then gives the owner that address' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and $c.LARIS_VALUE -ceq 'LARIS1.abc.def' -and ($c.args -join ' ') -like "licence *wner Ali O'Neil*" -and ($c.args -join ' ') -notlike '*LARIS1*' -and -not $Ui.InLicence.Text)
     Go 'Health'; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
-    Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Other settings, MAILTRAP_API_TOKEN')
+    Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Settings by name, MAILTRAP_API_TOKEN')
     Go 'Usage'; Wait-Idle; Shot 'usage-full'; $u = (Texts $Ui.UsageBox) -join '|'
     Check 'Usage shows the disk, the database and every backup place' ($u -like '*On this computer: 1.2 GB*Database|*free on this disk*In the database: 18*240 records*nothing yet|Customer messages*Shop USB|No copy yet. Next one 28 Dec, 03:00.|The last try failed*SAMPLE bucket: 390 MB of 1.0 GB, 31 copies*' -and $Ui.DiskBar.Children.Count -eq 4 -and $Ui.DataBar.Children.Count -eq 3)
     Press $Ui.BtnUsagePlaces
@@ -258,6 +269,28 @@ try {
     Check 'but its limit can' (((Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'change' } | Select-Object -Last 1).args -join ' ') -match '^ai change LARIS Cloud --?limit 0 --?warn 0400')
     $Ui.AiList.SelectedIndex = 1; Press $Ui.BtnAiRemove
     Check 'removing one asks first' ($Said[-1] -like 'Take Office AI out of the list?*key is deleted*')
+    if (-not $TestDocker) {
+        Go 'Control'; Wait-Idle; Shot 'control'
+        Check 'AI control shows the tools, what they did, and what waits for a yes' ($Ui.ControlList.Items.Count -eq 2 -and (Shown $Ui.WaitBox) -and $Ui.CkControl.IsChecked -and $Ui.ControlLog.Text -like '*Claude  Back up now  done*' -and (Texts $Ui.WaitList) -contains 'Claude wants to: Restart')
+        Press $Ui.WaitList.Children[1].Children[0]
+        Check 'a yes is sent for that one question' ((Last 'aitools').args -join ' ' -eq 'aitools --json' -and @(Calls | Where-Object { ($_.args -join ' ') -eq 'aitools yes 4821' }).Count -eq 1)
+        Press $Ui.BtnControlAdd
+        Check 'a new AI tool starts with looking only' (@($MayBoxes.Keys | Where-Object { $MayBoxes[$_].SelectedItem.Tag -ne 'off' }).Count -eq 9 -and $MayBoxes['restart'].SelectedItem.Tag -eq 'off' -and @($HideBoxes.Values | Where-Object { -not $_.IsChecked }).Count -eq 0)
+        $Ui.ControlPreset.SelectedIndex = 2; Shot 'control-add'
+        Check 'the heavy things can only be asked for' ($MayBoxes['install_update'].SelectedItem.Tag -eq 'ask' -and $MayBoxes['install_update'].Items.Count -eq 2 -and $MayBoxes['restart'].SelectedItem.Tag -eq 'on')
+        $Ui.InControlUntil.Text = 'soon'; Press $Ui.BtnControlSave
+        Check 'a day that is none is refused' ($Ui.JobText.Text -like 'Write the day like*' -and (Shown $Ui.ControlForm))
+        $Ui.InControlUntil.Text = '2027-01-31'; $Ui.InControlWords.Text = 'Projek Naga; Siti'; Press $Ui.BtnControlSave
+        $a = (Calls | Where-Object { $_.args[0] -eq 'aitools' -and $_.args[1] -eq 'add' } | Select-Object -Last 1).args -join ' '
+        Check 'it sends what may be done, what is hidden and until when' ($a -like 'aitools add Claude --on status,*restart* --ask stop,repair,install_update,roll_back --hide contacts,names,network,folders --words=Projek Naga; Siti --until 2027-01-31 --per-hour 10')
+        Check 'the line for the AI tool is shown once' ((Shown $Ui.ControlKeyBox) -and $ControlLine -like 'claude mcp add laris-server*mcp' -and -not (Shown $Ui.ControlForm)); Shot 'control-key'
+        Press $Ui.BtnControlKeyDone
+        Check 'and then it is gone' (-not (Shown $Ui.ControlKeyBox) -and -not $Ui.ControlKey.Text -and -not $ControlLine)
+        $Ui.ControlList.SelectedIndex = 0; Press $Ui.BtnControlChange
+        Check 'changing starts from what it may do now' ($MayBoxes['back_up'].SelectedItem.Tag -eq 'on' -and $MayBoxes['restart'].SelectedItem.Tag -eq 'ask' -and $MayBoxes['stop'].SelectedItem.Tag -eq 'off'); Press $Ui.BtnControlCancel
+        Press $Ui.BtnControlRemove
+        Check 'removing one asks first, with its key' ($Said[-1] -like 'Remove Claude?*key stops at once*')
+    } else { Check 'the Docker edition has no AI control yet' (-not (Shown $Ui.NavControl)) }
     Go 'Usage'; Wait-Idle; Shot 'limits-none'
     Check 'without limits the fields are empty and nobody is told' (-not $Ui.InCores.Text -and $Ui.InAlertAt.Text -eq '90' -and (Texts $Ui.AlertList) -like 'Nobody is told yet*' -and -not (Shown $Ui.BtnAlertTest) -and -not (Shown $Ui.LimitOpen))
     Press $Ui.BtnLimits
@@ -283,6 +316,19 @@ try {
     Check 'Telegram and WhatsApp start with their forms' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.TgButtons) -and -not (Shown $Ui.WaButtons) -and -not (Shown $Ui.ChatShopBox))
     Press $Ui.BtnBotFather
     Check 'BotFather is one click away' ($script:Opened -eq 'https://t.me/BotFather')
+    'waiting' | Set-Content "$tmp\mode.txt"; $Ui.BtnTgNew.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $until = (Get-Date).AddSeconds(20); while ($script:Opened -notlike "*start=own_*" -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100; Step-Job }
+    Check 'the LARIS bot opens, and the window waits' ($script:Opened -ceq 'https://t.me/LarisNiagaBot?start=own_SAMPLE2345' -and (Shown $Ui.TgWait) -and (Shown $Ui.BtnTgAgain) -and $Ui.Pages.IsEnabled); Shot 'chats-new'
+    Press $Ui.BtnTgStop
+    Check 'waiting for Telegram can be stopped' (-not $Job -and -not (Shown $Ui.TgWait))
+    'toolate' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnTgNew
+    Check 'a link that is over says so' ($Ui.JobText.Text -like 'That link is no longer good*' -and -not (Shown $Ui.TgWait))
+    'threebots' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnTgNew; Wait-Idle; Shot 'chats-three'
+    Check 'several bots: how many, and which one' ($Ui.TgText.Text -like '3 of 10 bots connected*' -and $Ui.JobText.Text -like 'Done: your new bot*' -and (Shown $Ui.TgPickBox) -and $Ui.TgPick.Items.Count -eq 3 -and (Shown $Ui.BtnTgToken) -and -not (Shown $Ui.TgForm))
+    $Ui.TgPick.SelectedIndex = 1; Press $Ui.BtnTgOpen
+    Check 'the chosen bot opens' ($script:Opened -eq 'https://t.me/kedai_ali_klang_bot')
+    Press $Ui.BtnTgToken; Check 'a token goes in beside them' ((Shown $Ui.TgForm) -and -not (Shown $Ui.BtnTgToken))
+    'nochats' | Set-Content "$tmp\mode.txt"; Go 'Home'; Wait-Idle; Go 'Chats'; Wait-Idle
     $Ui.InTgToken.Password = 'hello'; Press $Ui.BtnTgConnect
     Check 'half a token is refused here' ($Ui.JobText.Text -like 'That is not a whole bot token*' -and -not (Last 'chats').LARIS_VALUE)
     $bot = '12345678:' + 'a' * 35; $Ui.InTgToken.Password = $bot
@@ -304,7 +350,7 @@ try {
     Check 'with an address it gives what Meta wants' ((Shown $Ui.WaHook) -and $Ui.WaCallback.Text -like 'https://*/webhooks/whatsapp/b/sample' -and $Ui.WaVerify.Text -eq 'sample-verify' -and $Ui.TgText.Text -like '*does not work*' -and (Shown $Ui.TgForm) -and (Shown $Ui.ChatShopBox)); Shot 'chats-hook'
     Press $Ui.BtnTgOff; Press $Ui.BtnWaOff
     $a = Calls | Where-Object { $_.args[0] -eq 'chats' -and $_.args[2] -eq 'off' } | ForEach-Object { $_.args -join ' ' }
-    Check 'disconnecting asks first and names the business' ($Said[-1] -like 'Disconnect WhatsApp?*' -and @($a).Count -eq 2 -and $a[0] -like 'chats telegram off *usiness SAMPLE Kedai Ali*')
+    Check 'disconnecting asks first and names the business' ($Said[-1] -like 'Disconnect WhatsApp?*' -and @($a).Count -eq 2 -and $a[0] -like 'chats telegram off *ot kedai_ali_bot *usiness SAMPLE Kedai Ali*')
     $Ui.ChatShop.SelectedIndex = 1
     Check 'another business shows its own' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.WaHook))
     '' | Set-Content "$tmp\mode.txt"; Go 'Settings'; Wait-Idle
@@ -326,11 +372,28 @@ try {
         Go 'Updates'
         Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')
         'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnNetCheck; Shot 'update-online'
-        Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.9 is out*')
+        Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.12 is out*')
         Press $Ui.BtnNetInstall
-        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.9?*' -and ((Last 'update').args -join ' ') -eq 'update')
+        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.12?*' -and ((Last 'update').args -join ' ') -like 'update *LARIS-Enterprise-2026.0.12.exe')
+        Check 'it downloads first, then the updater installs and opens LARIS again' (@(Calls | Where-Object { ($_.args -join ' ') -eq 'update --download' }).Count -eq 1 -and $Relaunched[-1][0] -like 'LARIS Enterprise is now 2026.0.12.*')
+        'updatefails' | Set-Content "$tmp\mode.txt"; Start-Updater '2026.0.12' @('update', 'x.exe') @('Checking the signature', 'Unpacking version 2026.0.12', 'Backing up', 'Starting version 2026.0.12'); Wait-Idle; Shot 'updater-failed'
+        Check 'an update that fails says why, and leads back' (-not (Shown $Ui.RailPanel) -and (Shown $Ui.WorkError) -and $Ui.WorkError.Text -like '*did not start*' -and (Shown $Ui.BtnWorkBack))
+        'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnWorkBack
+        Check 'back in the full window' ((Shown $Ui.RailPanel) -and $Window.Title -like 'LARIS Enterprise*')
+        $was = $Relaunched.Count; 'otherversion' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnRefresh
+        Check 'a version that changed meanwhile opens the window again, but not for ever' ($Relaunched.Count -gt $was -and $Relaunched.Count -le $was + 3 -and $Relaunched[-1][0] -like 'LARIS is now 2026.0.12.ALPHA*')
+        'ahead' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnRefresh; Go 'Settings'; $Ui.CardChannel.IsExpanded = $true; $Window.UpdateLayout(); $Ui.CardOther.BringIntoView(); Shot 'channel'
+        Check 'a server that is ahead of the release can stay or go back' ((Shown $Ui.BackBox) -and $Ui.BackText.Text -like '*newest release is 2026.0.10.ALPHA*' -and $Ui.RbRelease.IsChecked)
+        Press $Ui.BtnBackNow
+        Check 'going back asks, copies the data and says what stays behind' ($Said[-1] -like 'Go back to the release 2026.0.10.ALPHA now?*' -and ((Last 'channel').args -join ' ') -eq 'channel release --now' -and $Relaunched[-1][1] -like 'Your data was copied*')
+        Go 'Settings'; $Ui.RbNightly.IsChecked = $true; Press $Ui.BtnChannel
+        Check 'Nightly asks first' ($Said[-1] -like 'Get new versions first?*' -and ((Last 'channel').args -join ' ') -eq 'channel nightly')
+        'online' | Set-Content "$tmp\mode.txt"; Go 'Updates'
         $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
-        Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto on')
+        Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto 02:00')
+        $Ui.InAutoAt.Text = '29:00'; $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
+        Check 'a time that does not exist is not sent' ($Ui.JobText.Text -like 'Use a time from 00:00*' -and ((Last 'update').args -join ' ') -eq 'update --auto 02:00')
+        Check 'it says which clock is meant' ($Ui.ClockText.Text -like 'By the clock of this computer*')
         '' | Set-Content "$tmp\mode.txt"
     } else { Check 'the Docker edition updates from a file' (-not (Shown $Ui.NetBox)) }
     Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnLogs; Press $Ui.BtnPeople
@@ -341,6 +404,18 @@ try {
     Press $Ui.BtnDevicesOff
     Check 'letting any device in asks first' (((Last 'devices').args -join ' ') -like 'devices off*' -and $Said[-1] -like 'Let any device sign in again?*')
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
+    if (-not $TestDocker) {
+        $was = [IO.File]::ReadAllText("$tmp\ai_control.json"); [IO.File]::WriteAllText("$tmp\ai_control.json", ($was -replace '"on": ?true', '"on": false'))
+        Go 'Control'; Press $Ui.BtnRefresh; Wait-Idle; Go 'Home'; Wait-Idle; Go 'Control'; Wait-Idle; Shot 'control-off'
+        Check 'AI control that is off says so' (Shown $Ui.ControlOffBox)
+        Press $Ui.BtnControlOn
+        Check 'and one button turns it on' (((Calls | Where-Object { $_.args[0] -eq 'aitools' -and $_.args[1] -notlike '-*json' } | Select-Object -Last 1).args -join ' ') -eq 'aitools on')
+        [IO.File]::WriteAllText("$tmp\ai_control.json", $was); Go 'Home'; Wait-Idle; Go 'Control'; Wait-Idle
+        Check 'the notice goes away' (-not (Shown $Ui.ControlOffBox))
+    }
+    Go 'Home'; Wait-Idle; Go 'Usage'; Shot 'spinner'
+    Check 'a circle turns while it measures, and stops when it is done' ((Shown $Ui.UsageTextSpin) -and $Ui.UsageText.Text -like 'Measuring*...')
+    Wait-Idle; Check 'nothing turns when nothing goes on' (-not @($Ui.Keys | Where-Object { $_ -like '*Spin' -and (Shown $Ui[$_]) }).Count)
     # the console
     Go 'Console'
     Check 'the console has what the buttons did' ($Ui.ConsoleBox.Text -like "*  $Tool backup*" -and $Ui.ConsoleBox.Text -like '*an old line*')
@@ -381,7 +456,7 @@ try {
     Check 'repairing asks first, then runs' ($Said[-1] -like 'Repair LARIS now?*' -and (Last 'repair') -and (Shown $Ui.BtnRepairFile) -eq (-not $TestDocker))
     $noLabel = $Ui.Keys | Where-Object { ($Ui[$_] -is [Windows.Controls.TextBox] -or $Ui[$_] -is [Windows.Controls.PasswordBox]) -and -not [Windows.Automation.AutomationProperties]::GetName($Ui[$_]) }
     Check "every box has a label $noLabel" (-not $noLabel)
-    $src = [IO.File]::ReadAllText("$tmp\versions\2026.0.4.ALPHA\enterprise\windows\laris-gui.ps1")
+    $src = [IO.File]::ReadAllText("$tmp\versions\2026.0.11.ALPHA\enterprise\windows\laris-gui.ps1")
     $dead = $Ui.Keys | Where-Object { $Ui[$_] -is [Windows.Controls.Button] -and $src -notlike "*`$Ui.$_.Add_Click(*" }
     Check "every button does something $dead" (-not $dead)
 } finally {

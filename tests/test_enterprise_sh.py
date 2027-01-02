@@ -27,6 +27,11 @@ def sh(box, script, check=True):
     return p
 
 
+def test_a_server_set_up_before_we_moved_uses_the_new_address(box):
+    sh(box, "env_set LARIS_CLOUD_URL https://laris.larmkx.com; main version")
+    assert sh(box, "env_get LARIS_CLOUD_URL").stdout.strip() == "https://larisniaga.com"
+
+
 def test_settings_roundtrip_with_awkward_values(box):
     web = json.dumps({"apiKey": "AIza-x", "authDomain": "a.firebaseapp.com", "projectId": "a"})
     sh(box, f"env_set FIREBASE_WEB_CONFIG '{web}'; env_set SECRET_KEY 'a b=c$d'; env_set SCHEDULER 1")
@@ -55,7 +60,7 @@ def test_config_list_and_get_never_show_secrets(box):
 def test_version_order(box):
     assert sh(box, "newer 2.0.9 2.0.10").stdout.strip() == "2.0.10"
     assert sh(box, "newer 2.1.0 2.0.10").stdout.strip() == "2.1.0"
-    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
+    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA", "2026.0.9.ALPHA", "2026.0.10.ALPHA", "2026.0.11.ALPHA"]
     for a, b in zip(line, line[1:]):
         assert sh(box, f"newer {a} {b}; newer {b} {a}").stdout.split() == [b, b]
 
@@ -205,15 +210,30 @@ def test_the_menu_names_only_commands_that_exist(box):
 ONLINE = r"""echo 2026.0.4.ALPHA > VERSION; env_set LARIS_CLOUD_URL https://site.example; printf 'the new version' > file; SUM=$(sha256sum file | cut -d' ' -f1); SIG='{"sig": "s"}'
 dc() { printf '%s\n' 2026.0.5.ALPHA LARIS-Enterprise-2026.0.5.ALPHA-linux.run 15 "$SUM" "$SIG"; }
 curl() { echo "$*" >> asked; while [ $# -gt 0 ]; do [ "$1" = -o ] && cp file "$2"; shift; done; }
-date() { if [ "$1" = +%H ]; then echo "${HOUR:-03}"; else command date "$@"; fi; }
+date() { if [ "$1" = +%H:%M ]; then echo "${HOUR:-03}:15"; else command date "$@"; fi; }
 eval "real_$(declare -f cmd_update)"; cmd_update() { if [ -n "${1:-}" ] && [ -f "$1" ]; then echo "INSTALL $1"; cat "$1.sig"; else real_cmd_update "$@"; fi; }; YES=1
 """
+
+
+def test_backups_follow_the_clock_of_the_server(box):
+    seen = "docker() { echo \"${LARIS_TZ:-}\"; }; timedatectl() { echo America/New_York; }; "
+    assert sh(box, "touch .env; " + seen + "dc up").stdout.strip() == "America/New_York"
+    assert sh(box, "env_set LARIS_TZ Asia/Tokyo; " + seen + "dc up").stdout.strip() == ""  # their own setting: docker compose reads it from .env
 
 
 def test_an_update_over_the_internet(box):
     p = sh(box, ONLINE + "cmd_update --check; [ ! -e asked ]; tell_newer; cmd_update")
     assert "2026.0.5.ALPHA is out" in p.stdout + p.stderr and "INSTALL updates/LARIS-Enterprise-2026.0.5.ALPHA-linux.run" in p.stdout and '{"sig": "s"}' in p.stdout
     assert (box / "asked").read_text().strip().endswith("https://site.example/download/enterprise/LARIS-Enterprise-2026.0.5.ALPHA-linux.run")
+
+
+def test_the_owner_chooses_the_channel(box):
+    ask = ONLINE + 'dc() { echo "DC $*" >> dc.txt; printf \'%s\\n\' "${V:-2026.0.5.ALPHA}" LARIS-Enterprise-x-linux.run 15 "$SUM" "$SIG"; }; '
+    p = sh(box, ask + "cmd_channel nightly; [ \"$(env_get CHANNEL)\" = nightly ]; V=2026.0.3.ALPHA cmd_channel release; [ -z \"$(env_get CHANNEL)\" ]")
+    assert "2026.0.5.ALPHA is out" in p.stdout and "The newest release version is 2026.0.3.ALPHA, which is older" in p.stdout and "INSTALL" not in p.stdout
+    first, second = (box / "dc.txt").read_text().splitlines()
+    assert first.endswith("-linux.run nightly") and second.endswith("-linux.run release")
+    assert sh(box, ask + "cmd_channel beta", check=False).returncode != 0
 
 
 @pytest.mark.parametrize("change", ["SUM=0000", "SIG="])
@@ -226,6 +246,8 @@ def test_the_nightly_look_installs_only_when_the_owner_wants_it(box):
     out = lambda more: sh(box, ONLINE + more).stdout  # noqa: E731
     assert "INSTALL" not in out("cmd_update --night")
     assert "INSTALL" not in out("env_set AUTO_UPDATE 1; HOUR=14; cmd_update --night")
+    assert "INSTALL" not in out("env_set AUTO_UPDATE 1; env_set UPDATE_AT 22:30; cmd_update --night")  # their own time, and it goes on past midnight
+    assert "INSTALL" in out("env_set AUTO_UPDATE 1; env_set UPDATE_AT 22:30; HOUR=00; cmd_update --night; rm .update-tried; env_unset UPDATE_AT")
     assert "INSTALL" in out("env_set AUTO_UPDATE 1; cmd_update --night")
     assert "INSTALL" not in out("env_set AUTO_UPDATE 1; cmd_update --night")  # tried once
     assert out("env_unset LARIS_CLOUD_URL; dc() { echo ASKED; }; cmd_update --night").strip() == ""  # offline: nobody is contacted
@@ -286,9 +308,9 @@ def test_devices_go_to_their_script(box):
 
 def test_telegram_and_whatsapp_of_the_owner(box):
     fake = 'env_set A 1; dc() { echo "$* [$LARIS_VALUE] [$LARIS_VALUE2]" >> calls; echo done; }\n'
-    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off")
+    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off; cmd_chats telegram new --business 'Kedai Ali'")
     head = "exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py"
-    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []"]
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []", "telegram new --business Kedai Ali [] []"]
     assert "secret" not in p.stdout
 
 
@@ -306,3 +328,19 @@ env_set A 1; env_set APP_MEM 2g
     assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["--cores 2 --memory 0 []", "[]", "tell hook [https://x.test/secret]"]
     p = sh(box, fake + "BAD=1 cmd_limits --cores 99", check=False)
     assert p.returncode != 0 and "ERROR: no" in p.stdout and "applied" not in p.stdout
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="the AI control of Windows is in tests/test_aitools.py and tests/enterprise_gui.ps1")
+def test_ai_control_runs_on_the_server_itself(box):
+    shutil.copy(SRC.parent / "aitools.py", box / "enterprise")
+    shutil.copy(SRC.parent / "backups.py", box / "enterprise")
+    (box / ".env").write_text("POSTGRES_PASSWORD='hunter2hunter2'\n")
+    out = sh(box, "need_installed() { :; }; cmd_aitools aitools add Claude --may look").stdout
+    key = re.search(r"lai_[\w-]+", out)[0]
+    assert "restrict,command=" in out and f"LARIS_AI_KEY={key} bash {box}/enterprise/laris.sh mcp" in out  # over SSH that key opens AI control and nothing else
+    kept = box / "backup-config" / "ai-tools" / "control.json"
+    assert key not in kept.read_text() and oct(kept.stat().st_mode & 0o777) == "0o600" and oct(kept.parent.stat().st_mode & 0o777) == "0o700"
+    sh(box, "need_installed() { :; }; cmd_aitools aitools on")
+    ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    got = json.loads(sh(box, f"need_installed() {{ :; }}; export LARIS_AI_KEY={key}; cmd_aitools mcp <<<'{ask}'").stdout)
+    assert {t["name"] for t in got["result"]["tools"]} >= {"health", "log"} and "restart" not in str(got["result"])

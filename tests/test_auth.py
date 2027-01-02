@@ -66,6 +66,7 @@ def test_owner_edit_kills_token_and_sessions(env, change):
     tok(e, "aisyah")
     tok(e, "aisyah")
     assert state(e, e.staff) == {"t": True, "s": 2}
+    e.confirmed()
     assert e.c.post(f"/api/users/{e.staff}", json=change, headers=O).status_code == 200
     assert state(e, e.staff) == {"t": False, "s": 0}
     assert e.c.get("/api/me", headers=bearer("api-tok")).status_code == 401
@@ -76,6 +77,7 @@ def test_change_password_kills_token_and_other_sessions_only(env):
     account(e, e.staff, "aisyah")
     give_token(e, e.staff)
     keep, other = tok(e, "aisyah"), tok(e, "aisyah")
+    e.confirmed()
     r = e.c.post("/api/me/password", json={"current": PW, "new": "fresh phrase 7777"}, headers=bearer(keep))
     assert r.status_code == 200
     assert e.c.get("/api/me", headers=bearer(keep)).status_code == 200
@@ -219,7 +221,7 @@ def test_session_list_revoke_one_and_others(env):
     r = e.c.get("/api/me/sessions", headers={**bearer(a), "User-Agent": "pytest-ua"})
     rows = r.json()
     assert len(rows) == 2 and [x["current"] for x in rows].count(True) == 1
-    assert set(rows[0]) == {"id", "created_at", "last_seen_at", "user_agent", "current"}
+    assert set(rows[0]) == {"id", "created_at", "last_seen_at", "user_agent", "current", "tabs"}
     cur = next(x for x in rows if x["current"])
     assert cur["last_seen_at"] is not None  # stamped by the request above or its predecessors
     other = next(x for x in rows if not x["current"])
@@ -241,6 +243,24 @@ def test_session_list_revoke_one_and_others(env):
     assert out.status_code == 200 and out.json() == {"revoked": 2}
     assert e.c.get("/api/me", headers=bearer(a)).status_code == 200 and e.c.get("/api/me", headers=bearer(b)).status_code == 401
     assert e.c.get("/api/me", headers=bearer(c)).status_code == 200  # someone else's session is untouched
+
+
+def test_one_browser_is_one_entry_however_many_tabs(env):
+    e = env
+    account(e, e.owner, "boss")
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0"}
+    login = lambda **h: e.c.post("/api/login", json={"username": "boss", "password": PW}, headers={**ua, **h}).json()["token"]  # noqa: E731
+    one, two = login(), login()  # the same browser: its cookie comes back
+    e.c.cookies.clear()
+    three = login()  # another computer with the same kind of browser: never hidden behind the first
+    phone = login(**{"User-Agent": "LARIS-Android/2026"})
+    rows = e.c.get("/api/me/sessions", headers=bearer(one)).json()
+    assert sorted((x["tabs"], x["current"]) for x in rows) == [(1, False), (1, False), (2, True)]
+    assert e.c.get("/api/users", headers=bearer(one)).json()[0]["sessions"] == 3
+    rows = e.c.get("/api/me/sessions", headers=bearer(three)).json()
+    pair = next(x for x in rows if x["tabs"] == 2)
+    assert e.c.delete(f"/api/me/sessions/{pair['id']}", headers=bearer(three)).status_code == 200  # every tab of it
+    assert [e.c.get("/api/me", headers=bearer(t)).status_code for t in (one, two, three, phone)] == [401, 401, 200, 200]
 
 
 def test_last_seen_is_throttled_and_sessions_are_capped_and_purged(env):
@@ -271,3 +291,14 @@ def test_the_language_is_kept_with_the_person(env):
     assert env.c.put("/api/me/language", json={"language": "zh"}, headers=env.S).json() == {"language": "zh"}
     assert env.c.get("/api/me", headers=env.S).json()["language"] == "zh" and env.c.get("/api/me", headers=env.O).json()["language"] is None
     assert env.c.put("/api/me/language", json={"language": "xx"}, headers=env.S).status_code == 422
+
+
+def test_the_limiter_drops_idle_callers_once_in_a_while_only():
+    from collections import defaultdict, deque
+    from src.api import deps
+    hits, old = defaultdict(deque), deps.time.monotonic() - 90000
+    for i in range(4999):
+        hits[f"a{i}"].append(old)
+    assert deps.hit("one", 1, 60, hits) and len(hits) == 5000
+    assert not deps.hit("one", 1, 60, hits) and len(hits) == 5000  # a caller it knows: nothing is looked through
+    assert deps.hit("two", 1, 60, hits) and set(hits) == {"one", "two"}

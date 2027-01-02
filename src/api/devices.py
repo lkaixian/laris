@@ -81,5 +81,5 @@ def remove(did: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
 @r.post("/login/device")
 def from_email(body: Link, request: Request):
     """The link in the owner's email. Opening it changes nothing, so a mail scanner cannot approve a device."""
-    throttle(f"device-link:{auth.client_ip(request)}", 30, 600, "Slow down.")
+    throttle(f"device-link:{auth.caller(request)}", 30, 600, "Slow down.")
     return devices.by_link(body.token, body.approve)

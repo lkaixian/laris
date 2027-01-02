@@ -88,6 +88,18 @@ def client_ip(request) -> str:
     return request.client.host if request.client else ""
 
 
+def caller(request) -> str:
+    """client_ip for counting tries. One home or phone has a whole /64 of IPv6 addresses to pick from, so they count as one."""
+    ip = client_ip(request)
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.version == 4:
+        return ip
+    return str(a.ipv4_mapped or ipaddress.ip_network((int(a) >> 64 << 64, 64)))
+
+
 def revoke_credentials(conn, user_id, keep: str = ""):
     """Null the user's API token, delete their sessions (except the one whose token hash is `keep`) and end what was about to become one:
     a sign-in waiting for the phone, and a pairing code nobody has typed yet."""
@@ -116,13 +128,13 @@ def forget_unproven(conn, user_id):
 
 def new_session(conn, user_id, request=None, phone=None) -> tuple[str, object]:
     """phone: the paired phone (app_devices) that signs in by itself. 403 when the business lets only approved devices in and this is none of them."""
-    from .devices import check  # local: it imports auth
+    from .devices import browser, check  # local: it imports auth
     from .two_step_reset import stop  # local: it imports auth
     stop(conn, "user_id", user_id, "a two-step reset was stopped: the person signed in")  # the second step was passed, so nobody is locked out
     known = check(conn, user_id, request, phone)
     tok = secrets.token_urlsafe(32)
-    exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent, device_id, known_device_id) values (%s, %s, now() + %s * interval '1 hour', %s, %s, %s) returning expires_at",
-                       (token_hash(tok), user_id, session_hours(), request.headers.get("user-agent", "")[:200] if request else "", phone, known)).fetchone()["expires_at"]
+    exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent, device_id, known_device_id, browser_sha256) values (%s, %s, now() + %s * interval '1 hour', %s, %s, %s, %s) returning expires_at",
+                       (token_hash(tok), user_id, session_hours(), request.headers.get("user-agent", "")[:200] if request else "", phone, known, None if phone else browser(request))).fetchone()["expires_at"]
     conn.execute("delete from sessions where expires_at < now()")
     conn.execute("""delete from sessions where user_id=%(u)s and token_sha256 not in
                     (select token_sha256 from sessions where user_id=%(u)s order by created_at desc, id desc limit %(n)s)""",

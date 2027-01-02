@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from . import db
+from . import db, ocr
 from .email_layout import render
 from .mail_words import W
 
@@ -114,6 +114,20 @@ def login_code_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
     return _code_mail("login", code, lang)
 
 
+def confirm_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("confirm", code, lang)
+
+
+def new_email_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("new_email", code, lang)
+
+
+def email_changed_mail(new: str, lang: str | None = None) -> tuple[str, str, str]:
+    """To the address that was replaced; `new` is masked."""
+    lang, say = words("email_changed", lang, new=new)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
+
+
 def reset_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
     return _code_mail("reset", code, lang)
 
@@ -162,9 +176,7 @@ def shop_logo(url: str | None) -> dict | None:
     """The business's logo as a picture inside the email (many mail programs block pictures from the web, and Outlook shows no WebP). None = no usable logo."""
     from PIL import Image
     try:
-        im = Image.open(io.BytesIO(base64.b64decode((url or "").split(",", 1)[1])), formats=("PNG", "JPEG", "WEBP"))
-        if im.width * im.height > 40_000_000:
-            return None
+        im = ocr.open_picture(base64.b64decode((url or "").split(",", 1)[1]))
         im.thumbnail((320, 96))  # twice the shown size, for sharp screens
         out = io.BytesIO()
         im.convert("RGBA").save(out, "PNG")
@@ -223,10 +235,11 @@ def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None, lang
 
 
 def plan_mail(stage: str, plan: str, sen: int, when, url: str, no: str, lang: str | None = None) -> tuple[str, str, str]:
-    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `when`: the day the paid time ends, or when changes pause."""
+    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid, or photos: `plan` is how many photo reads were
+    bought; or refund_asked | refunded. `when`: the day the paid time ends, when changes pause, or by when a refund is paid."""
     lang = lang or LANG.get()
     lang, say = words("plan", lang, rm=f"RM{sen / 100:,.2f}", plan=plan, d=day(when, lang), no=no)
-    paid = stage == "paid"
+    paid = stage in ("paid", "photos", "refund_asked", "refunded")
     return _mail(f"{say(stage)} ({no})", say(stage), say(f"{stage}_a"), [("p", say(f"{stage}_a")), ("button", say("see" if paid else "go"), url), ("note", say("rc" if paid else "n"))], say("f"), lang=lang)
 
 
@@ -281,8 +294,8 @@ def report_mail(brand: str, start, end, lang: str | None = None) -> tuple[str, s
     return _mail(say("s"), say("t"), say("p"), [("p", say("a")), *([("button", say("go"), f"{b}/#/performance")] if b else []), ("note", say("n"))], say("f"), brand=brand, lang=lang)
 
 
-def licence_asked_mail(name: str, plan: str, seats: int, rid, lang: str | None = None) -> tuple[str, str, str]:
-    lang, say = words("licence_asked", lang, name=name, plan=plan, seats=seats, rid=rid)
+def licence_asked_mail(name: str, plan: str, seats: int | None, rid, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("licence_asked", lang, name=name, plan=plan, rid=rid, seats=W["licence_asked"][lang if lang in W["licence_asked"] else LANG.get()]["n1"].format(seats=seats) if seats else "")
     return _mail(say("s"), say("t"), say("a"), [("p", say("hi")), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
 
 
@@ -308,9 +321,17 @@ def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[s
                  "You got this email because you joined the opportunity board in LARIS and chose this category.")
 
 
-def license_mail(plan: str, seats: int, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
-    """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
+def standing_mail(level: str, business: str, reason: str, lang: str | None = None) -> tuple[str, str, str]:
+    """To the owner: the LARIS team changed the standing of their account. The reason is what a person of the team wrote."""
+    lang, say = words("standing", lang, biz=business)
     b = base_url()
+    more = [] if level == "good" else [("button", say("go"), f"{b}/#/licence")] if b else []
+    return _mail(say(level), say(level), say(f"{level}_a"), [("p", say(f"{level}_a")), ("p", f"{say('why')} {reason}"), *more, *([] if level == "good" else [("note", say("n"))])], say("f"), lang=lang)
+
+
+def license_mail(plan: str, seats: int | None, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
+    """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
+    b, n = base_url(), f"{seats} seats" if seats else "no limit on people"
     if own_server:  # entered on the customer's own server, which needs the public key too
         from src import license as lic
         return _mail("Your LARIS Enterprise licence", "Your LARIS licence is ready", f"For your own server, {seats} seats.",
@@ -320,12 +341,12 @@ def license_mail(plan: str, seats: int, token: str, own_server: bool = False, cu
                       ("p", "2. When it runs, sign in there as the owner, open Licence and paste this licence key."), ("mono", token),
                       ("note", "Keep the licence key private: it works for one organisation.")],
                      "You got this email because a LARIS licence was issued for this address.")
-    blocks = [("p", f"Your LARIS licence ({plan}, {seats} seats) is ready."),
+    blocks = [("p", f"Your LARIS licence ({plan}, {n}) is ready."),
               ("p", "Sign in as the owner with this email address, open Licence and accept it, or paste this key.")]
     if b:
         blocks.append(("button", "Open the Licence page", f"{b}/#/licence"))
     blocks += [("mono", token), ("note", "Keep it private: it works for one organisation.")]
-    return _mail("Your LARIS licence key", "Your LARIS licence is ready", f"Your {plan} licence for {seats} seats is ready.", blocks,
+    return _mail("Your LARIS licence key", "Your LARIS licence is ready", f"Your {plan} licence ({n}) is ready.", blocks,
                  "You got this email because a LARIS licence was issued for this address.")
 
 
@@ -335,6 +356,29 @@ def mac_confirm_mail(url: str) -> tuple[str, str, str]:
                  [("p", "Someone asked us to tell this address when LARIS for Mac is ready."), ("button", "Confirm my address", url),
                   ("note", "We send one email when it is ready, then delete your address. If this was not you, ignore this email: the address is deleted after 7 days.")],
                  "You got this email because this address was entered on the LARIS download page.")
+
+
+def status_confirm_mail(url: str) -> tuple[str, str, str]:
+    return _mail("Confirm: tell me about LARIS outages", "One more step", "Confirm your address and we will write when something breaks.",
+                 [("p", "Someone asked us to email this address when LARIS has an outage, and again when it is over."), ("button", "Confirm my address", url),
+                  ("note", "If this was not you, ignore this email: the address is deleted after 7 days.")],
+                 "You got this email because this address was entered on the LARIS status page.")
+
+
+def status_off_mail() -> tuple[str, str, str]:
+    return _mail("You are off the LARIS outage list", "No more outage emails", "Your address was removed.",
+                 [("p", "Someone entered this address on the LARIS status page to stop the outage emails. We deleted it and will not write again."),
+                  ("button", "Join the list again", f"{base_url()}/status/notify"), ("note", "If this was not you, press the button to get the emails again.")],
+                 "You got this email because this address was on the outage list of the LARIS status page.")
+
+
+def status_mail(what: str, start: str, end: str | None, off: str | None) -> tuple[str, str, str]:
+    """An outage: it has started (no end), or it is over. off = the link that takes this address off the list."""
+    title = f"{'Resolved' if end else 'Problem'}: {what}"
+    return _mail(title, title, "It is over." if end else "We are looking into it.",
+                 [("p", f"From {start} to {end} (Malaysia time). LARIS is working again." if end else f"Since {start} (Malaysia time). We are looking into it, and will write again when it is over."),
+                  ("button", "Open the status page", f"{base_url()}/status"), *([("note", f"No more of these emails: {off}")] if off else [])],
+                 "You got this email because this address is on the outage list of the LARIS status page.")
 
 
 def mac_ready_mail(url: str) -> tuple[str, str, str]:

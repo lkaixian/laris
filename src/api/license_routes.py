@@ -11,7 +11,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, Field
 
-from .. import ai_services, db, features, clock, cloud, license as lic, mailer
+from .. import ai_services, db, features, clock, cloud, license as lic, mailer, slots
 from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -26,17 +26,24 @@ def _bad(hint: str = ""):
 
 @r.get("/license/plans")  # public: the sign-in / signup pages show it too
 def plans():
-    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"],
+    left = {}
+    if slots.caps():
+        with db.tx("staff", "plans", tenant=db.ALL_TENANTS, main=True) as c:
+            left = slots.places(c)
+    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], **({"slots": left[k]} if k in left else {}),
                        "price": say("Free" if k == "free" else f"RM {lic.PRICE['month'][k]} / month" if k in lic.PRICE["month"] else "Contact us", mailer.LANG.get())} for k, v in lic.PLANS.items()]}
 
 
 @r.get("/license")
 def get_license(ctx: Ctx = Depends(read_ctx)):
     o = _offer(ctx) if ctx.owner else None  # not cached with the status: it changes the moment the issuer sends a licence
-    offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic.ends(o[1]), "name": lic.plan_name(o[1]["plan"], o[1].get("custom"))} if o else None
+    offer = {"plan": o[1]["plan"], "seats": lic.seats(o[1]), "expires_at": lic.ends(o[1]), "name": lic.plan_name(o[1]["plan"], o[1].get("custom"))} if o else None
     prof = ctx.conn.execute("select profile from tenants where id=%s", (ctx.tenant_id,)).fetchone()["profile"] if ctx.owner else None
     picked = {} if prof is None else {"chosen_plan": prof.get("chosen") or ""}  # "" = the plan finder was skipped
-    return reply(ctx, {**picked, **lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
+    s = lic.status(ctx.conn, ctx.tenant_id)
+    if s["standing"] and not ctx.owner:  # why is between us and the owner
+        s = {**s, "standing": {**s["standing"], "reason": None}}
+    return reply(ctx, {**picked, **s, "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
 
 
 @r.post("/license/check")
@@ -58,6 +65,16 @@ def _owner_email(ctx: Ctx) -> str | None:
     return u["e"] if u else None
 
 
+def proven_emails(ctx: Ctx) -> list[str]:
+    """Every address this account has proven: the one it has now, then earlier ones (src/api/account.py). A key issued to any of them is this person's."""
+    u = ctx.conn.execute("select lower(email) e, past_emails from users where id=%s and email_verified_at is not null", (ctx.user_id,)).fetchone()
+    return [u["e"], *u["past_emails"]] if u and u["e"] else []
+
+
+def issuer_email() -> str:
+    return os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+
+
 @r.post("/license")
 def activate(body: Activate, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
@@ -75,10 +92,10 @@ def _activate(ctx: Ctx, key: str):
         raise ApiError(422, "update_needed", "This licence key is genuine, but it was made for a newer version of LARIS than this server runs. Update LARIS on this server, then enter the key again.")
     if not p:
         _bad()  # signature / format: nothing about which check failed
-    mine = _owner_email(ctx)
+    mine = proven_emails(ctx)
     if not mine:
         _bad("your account needs a verified email")
-    if p["email"] != mine:
+    if p["email"] not in mine:
         _bad("not for this email")
     if lic.revoked(ctx.conn, p["lid"]):
         _bad("withdrawn")
@@ -92,12 +109,12 @@ def _activate(ctx: Ctx, key: str):
     if clk["unverified"] and clk["behind"]:
         raise ApiError(409, "clock_unverified", "The server cannot confirm today's date. Connect it to the internet and try again.")
     used = ctx.conn.execute("select count(*) n from users where tenant_id=%s and active", (ctx.tenant_id,)).fetchone()["n"]
-    if p["seats"] < used:
+    if (lic.seats(p) or used) < used:
         raise ApiError(409, "too_many_users", f"This licence covers {p['seats']} users but {used} accounts are active. Deactivate some or get a larger licence.")
     try:
         ctx.conn.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s,
                             license_expires_at=to_timestamp(%s), license_activated_at=now() where id=%s""",
-                         (key.strip(), p["lid"], p["email"], p["plan"], p["seats"], p["expires_at"], ctx.tenant_id))
+                         (key.strip(), p["lid"], mine[0], p["plan"], p["seats"], p["expires_at"], ctx.tenant_id))
     except psycopg.errors.UniqueViolation:  # RLS hides other tenants' rows, the unique index does not
         raise ApiError(409, "license_in_use", "That licence is already used by another organisation.")
     audit(ctx, "tenants", ctx.tenant_id, "license activated", None,
@@ -119,6 +136,7 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
     u = ctx.conn.execute("select lower(email) e, name, language from users where id=%s", (ctx.user_id,)).fetchone()
     if not u["e"]:
         raise ApiError(422, "email_needed", "Your account needs an email address so we can reply.")
+    slots.need(ctx.conn, ctx.tenant_id, body.plan)
     throttle(f"licreq:{ctx.tenant_id}", 3, 86400, "You can send 3 licence requests a day. We have your earlier ones.")
     org = ctx.conn.execute("select coalesce(display_name, name) n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
     # one waiting request per business: asking again changes it (a checkout row is left alone, its plan is what gets paid for)
@@ -131,21 +149,35 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
     text = f"Organisation: {org}\nAccount: {u['name']} <{u['e']}>\nPlan: {body.plan}, seats: {body.seats}\nNote: {body.note or '-'}\nRequest id: {rid}"
     if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
         bg.add_task(svc(request).mail, issuer, f"LARIS licence request: {org}", text, category="license-request")
-    bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, body.seats, rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
+    bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, lic.seats({"plan": body.plan, "seats": body.seats}), rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
     return reply(ctx, {"ok": True, "id": rid}, 202)
+
+
+@r.post("/license/free")
+def take_free(ctx: Ctx = Depends(write_ctx)):
+    """A business that signed up while the Free plan was full takes a place on it once there is one."""
+    require_owner(ctx)
+    lic.invalidate(ctx.tenant_id)
+    if not lic.free_tier() or lic.status(ctx.conn, ctx.tenant_id)["status"] != "missing":
+        raise ApiError(409, "not_for_free", "This business cannot change to the Free plan here. Write to us.")
+    slots.need(ctx.conn, ctx.tenant_id, "free")
+    ctx.conn.execute("update tenants set slot='free' where id=%s", (ctx.tenant_id,))
+    audit(ctx, "tenants", ctx.tenant_id, "Free plan taken")
+    lic.invalidate(ctx.tenant_id)
+    return reply(ctx, lic.status(ctx.conn, ctx.tenant_id))
 
 
 # ---- the platform operator's web page: the browser signs, the server only verifies (docs/licensing.md "Issuing from the web page")
 def _offer(ctx: Ctx):
     """(request row, payload) of the newest issued, unexpired, not yet activated licence for this tenant's owner email, else None."""
-    mine = _owner_email(ctx)
+    mine = proven_emails(ctx)
     if not mine:
         return None
     for q in ctx.conn.execute("""select id, issued_token from license_requests q where status = 'issued' and issued_token is not null and lower(email) = %s
                                  and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
-                                 and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine,)).fetchall():
+                                 and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine[0],)).fetchall():
         p, _ = lic.inspect(q["issued_token"])
-        if p and p["email"] == mine and p["expires_at"] > time.time() and not lic.own_server(p):
+        if p and p["email"] in mine and p["expires_at"] > time.time() and not lic.own_server(p):
             return q, p
     return None
 
@@ -162,10 +194,14 @@ def accept_offer(ctx: Ctx = Depends(write_ctx)):
     return out
 
 
+def is_admin(ctx: Ctx) -> bool:
+    """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL."""
+    return bool(not db.STORE.get() and ctx.owner and issuer_email() and _owner_email(ctx) == issuer_email())
+
+
 def _admin(ctx: Ctx):
-    """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL. Anyone else gets 404 so the page does not advertise itself."""
-    issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
-    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
+    """Anyone but the platform admin gets 404, so the page does not advertise itself. The website asks only when /api/me says `desk`."""
+    if not is_admin(ctx):
         raise ApiError(404, "not_found", "Not found.")
     lic.refresh(ctx.conn)
 
@@ -293,13 +329,13 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     if (c := p.get("custom")) and (k := lic.look_key("custom", c)) in lic.badges():
         lic.set_badges(ctx.conn, {**lic.badges(), k: {**lic.badges()[k], "color": c["color"]}}, ctx.user_id)  # the colour just chosen wins over the saved one
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
-    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
+    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), lic.seats(p), token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
 
 
 # ---- the licence desk: every business on this server, change / renew, revoke, restore
 _OWNER_MAIL = """(select lower(u.email) from users u where u.tenant_id = t.id and u.role = 'owner' and u.active and u.email_verified_at is not null
-                  order by u.email_verified_at limit 1)"""
+                  order by lower(u.email) = t.license_email desc nulls last, u.email_verified_at limit 1)"""
 
 
 def _business(ctx: Ctx, tenant_id: str) -> dict:
@@ -324,8 +360,11 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
                                       and (q.plan in ('enterprise', 'custom') or q.issued_at > coalesce(t.license_activated_at, '-infinity')) and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
                                       order by q.issued_at desc limit 1) sent,
                                     (select v.reason from license_revocations v where v.tenant_id = t.id order by v.revoked_at desc limit 1) reason,
-                                    exists (select 1 from license_revocations v where v.license_id = t.license_id) revoked
+                                    exists (select 1 from license_revocations v where v.license_id = t.license_id) revoked,
+                                    (select count(*) from account_standing s where s.tenant_id = t.id and s.level <> 'good') notices,
+                                    (select greatest(0, extract(day from now() - b.due_at))::int from plan_bills b where b.tenant_id = t.id and b.status = 'open') unpaid_days
                                     from tenants t order by 2""").fetchall()
+        steps = {t["id"]: lic.standing(ctx.conn, t["id"]) for t in rows if t["notices"]}
     now, out = time.time(), []
     for t in rows:
         p = lic.inspect(t["license_token"])[0] if t["license_token"] else None
@@ -334,8 +373,9 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
         state = ("revoked" if t["revoked"] else "none" if not t["license_token"] else "invalid" if not p else "expired" if left <= 0
                  else "expiring" if left <= lic.EXPIRING_DAYS else "active")
         out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
-                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic.ends(p) if p else None, "custom": c and {**c, "color": lic.badges().get(lic.look_key("custom", c), c)["color"]},
-                    "sent_plan": t["sent"] and {"name": lic.plan_name(k["plan"], k.get("custom")), "own_server": lic.own_server(k)} if (k := lic.inspect(t["sent"])[0]) else None, "revoke_reason": t["reason"]})  # sent: signed and not used here, as an Enterprise key never is
+                    "plan": p["plan"] if p else None, "seats": lic.seats(p) if p else None, "expires_at": lic.ends(p) if p else None, "custom": c and {**c, "color": lic.badges().get(lic.look_key("custom", c), c)["color"]},
+                    "sent_plan": t["sent"] and {"name": lic.plan_name(k["plan"], k.get("custom")), "own_server": lic.own_server(k)} if (k := lic.inspect(t["sent"])[0]) else None, "revoke_reason": t["reason"],
+                    "standing": steps.get(t["id"]), "notices": t["notices"], "unpaid_days": t["unpaid_days"] or 0})  # sent: signed and not used here, as an Enterprise key never is
     return reply(ctx, out)
 
 
@@ -389,3 +429,41 @@ def admin_restore(tenant_id: str, ctx: Ctx = Depends(write_ctx)):
     lic.invalidate(t["id"])
     audit(ctx, "tenants", t["id"], "license restored", None, {"business": t["org"]})
     return reply(ctx, {"ok": True})
+
+
+class Standing(BaseModel, extra="forbid"):
+    level: str = Field(pattern="^(good|warning|limited|suspended)$")
+    reason: str = Field(min_length=3, max_length=500)
+    urgent: bool = False
+
+
+WARN_DAYS = 7  # /terms, "When we suspend or end access"
+
+
+@r.put("/license/admin/licences/{tenant_id}/standing")
+def admin_standing(tenant_id: str, body: Standing, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Good, warning, limited (nothing goes out to customers) or suspended (read-only). Always a person's decision with a reason, which the owner gets by email and reads under Licence.
+    The two that take something away need a warning that has stood for 7 days, or `urgent`."""
+    _admin(ctx)
+    reason = " ".join(body.reason.split())
+    if len(reason) < 3:
+        raise ApiError(422, "reason_needed", "Write the reason: the owner reads it.")
+    with _all_tenants(ctx):
+        t = _business(ctx, tenant_id)
+        if t["id"] == ctx.tenant_id:
+            raise ApiError(409, "own_account", "This is your own business. You would lock yourself out.")
+        ctx.conn.execute("select 1 from tenants where id=%s for update", (t["id"],))  # two people at once: the second sees what the first did
+        was = lic.standing(ctx.conn, t["id"])
+        warned = ctx.conn.execute("""select min(set_at) <= now() - %s * interval '1 day' ok from account_standing
+                                     where tenant_id=%s and id > coalesce((select max(id) from account_standing where tenant_id=%s and level='good'), 0)""",
+                                  (WARN_DAYS, t["id"], t["id"])).fetchone()["ok"]
+        if body.level == "good" and not was:
+            raise ApiError(409, "already_good", "This account is in good standing already.")
+        if body.level in ("limited", "suspended") and not warned and not body.urgent:
+            raise ApiError(409, "warn_first", f"Warn the owner first and give {WARN_DAYS} days to put it right, as our terms say. If people are in danger or the law requires it now, tick Urgent.")
+        ctx.conn.execute("insert into account_standing(tenant_id, level, reason, urgent) values (%s,%s,%s,%s)", (t["id"], body.level, reason, body.urgent and not warned))
+        x = t["email"] and ctx.conn.execute("select language from users where lower(email)=%s and language is not null limit 1", (t["email"],)).fetchone()
+    lic.invalidate(t["id"])
+    audit(ctx, "tenants", t["id"], "account standing set", {"level": (was or {}).get("level", "good")}, {"business": t["org"], "level": body.level, "reason": reason, "urgent": body.urgent})
+    emailed = bool(t["email"] and svc(request).mail(t["email"], *mailer.standing_mail(body.level, t["org"], reason, x["language"] if x else None), category="license"))
+    return reply(ctx, {"ok": True, "emailed": emailed})

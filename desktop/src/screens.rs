@@ -146,7 +146,7 @@ pub const DOC_ACTIONS: &[Action] = &[
         "/api/documents/{id}/transition",
         "to:const~accepted",
     )
-    .perm("owner")
+    .perm("promote_to_cost_book")
     .when("status=reviewed&direction=in")
     .confirm(),
     post(
@@ -154,7 +154,7 @@ pub const DOC_ACTIONS: &[Action] = &[
         "/api/documents/{id}/transition",
         "to:const~in_cost_book",
     )
-    .perm("owner")
+    .perm("promote_to_cost_book")
     .when("status=accepted&direction=in")
     .confirm(),
     post(
@@ -162,12 +162,12 @@ pub const DOC_ACTIONS: &[Action] = &[
         "/api/documents/{id}/transition",
         "to:const~rejected reason",
     )
-    .perm("owner")
+    .perm("promote_to_cost_book")
     .when("status=received|parsed|reviewed&direction=in")
     .confirm(),
     // customer quotes
     post(("Approve quote", "Lulus sebut harga"), "/api/documents/{id}/transition", "to:const~approved")
-        .perm("owner")
+        .perm("approve_quotes")
         .when("status=draft&direction=out")
         .confirm(),
     post(
@@ -175,16 +175,16 @@ pub const DOC_ACTIONS: &[Action] = &[
         "/api/documents/{id}/send",
         "channel*=email|whatsapp|telegram message:long",
     )
-    .perm("owner")
+    .perm("approve_quotes")
     .when("status=approved|sent|read&direction=out")
     .confirm(),
-    post(("Send from my WhatsApp", "Hantar dari WhatsApp saya"), "/api/documents/{id}/whatsapp", "").perm("owner").when("status=approved|sent|read&direction=out"),
+    post(("Send from my WhatsApp", "Hantar dari WhatsApp saya"), "/api/documents/{id}/whatsapp", "").perm("approve_quotes").when("status=approved|sent|read&direction=out"),
     post(
         ("Record customer accepted", "Rekod pelanggan setuju"),
         "/api/documents/{id}/transition",
         "to:const~accepted",
     )
-    .perm("owner")
+    .perm("approve_quotes")
     .when("status=sent|read&direction=out")
     .confirm(),
     post(
@@ -192,19 +192,19 @@ pub const DOC_ACTIONS: &[Action] = &[
         "/api/documents/{id}/transition",
         "to:const~rejected reason",
     )
-    .perm("owner")
+    .perm("approve_quotes")
     .when("status=sent|read&direction=out")
     .confirm(),
     post(("Create job", "Cipta kerja"), "/api/documents/{id}/transition", "to:const~job_created")
-        .perm("owner")
+        .perm("approve_quotes")
         .when("status=accepted&direction=out")
         .confirm(),
     post(("Cancel quote", "Batalkan sebut harga"), "/api/documents/{id}/transition", "to:const~cancelled reason")
-        .perm("owner")
+        .perm("approve_quotes")
         .when("status=draft|approved&direction=out")
         .confirm(),
     post(("Create customer link", "Cipta pautan pelanggan"), "/api/documents/{id}/accept-link", "")
-        .perm("owner")
+        .perm("approve_quotes")
         .when("status=sent|read|approved&direction=out"),
     post(("Create sales order", "Cipta pesanan jualan"), "/api/chain/from-quote/{id}", "to*=so|cpo~so ref")
         .perm("manage_contacts")
@@ -288,7 +288,7 @@ const DEAL_DOC_ACTIONS: &[Action] = &[
         .perm("owner")
         .when("kind=invoice|credit_note")
         .confirm(),
-    post(("Void", "Batalkan"), "/api/deal-docs/{id}/void", "reason*").perm("owner").confirm(),
+    post(("Void", "Batalkan"), "/api/deal-docs/{id}/void", "reason*").perm("void_documents").confirm(),
 ];
 
 pub static SCREENS: &[Screen] = &[
@@ -351,7 +351,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Redeem points", "Tebus mata"), "/api/contacts/{id}/loyalty/redeem", "points* note*").perm("record_payments"),
             post(("Adjust points", "Laraskan mata"), "/api/contacts/{id}/loyalty/adjust", "points* note*").perm("owner"),
             file(("Save their data", "Simpan data mereka"), "/api/parties/{id}/export", "").perm("owner"),
-            post(("Erase personal data", "Padam data peribadi"), "/api/parties/{id}/erase", "").perm("owner").confirm(),
+            post(("Erase personal data", "Padam data peribadi"), "/api/parties/{id}/erase", "").perm("erase_party").confirm(),
         ],
         top: &[
             post(("Add customer", "Tambah pelanggan"), "/api/contacts", NEW_CUSTOMER).perm("manage_contacts"),
@@ -448,9 +448,9 @@ pub static SCREENS: &[Screen] = &[
             act(("Payment QR", "QR bayaran"), "GET", "/api/jobs/{id}/pay-qr", "").perm("record_payments"),
             post(("Online deposit link", "Pautan deposit dalam talian"), "/api/jobs/{id}/deposit-link", "").perm("record_payments"),
             post(("Check online deposit", "Semak deposit dalam talian"), "/api/jobs/{id}/deposit/check", "").perm("record_payments"),
-            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct~{agreed_pct}").perm("owner").confirm(),
+            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct~{agreed_pct}").perm("issue_proforma").confirm(),
             post(("Create delivery order", "Cipta pesanan penghantaran"), "/api/jobs/{id}/delivery-orders", "override_reason").perm("issue_delivery").confirm(),
-            post(("Issue invoice", "Keluarkan invois"), "/api/jobs/{id}/invoice", "due_on:date override_reason").perm("owner").confirm(),
+            post(("Issue invoice", "Keluarkan invois"), "/api/jobs/{id}/invoice", "due_on:date override_reason").perm("issue_invoice").confirm(),
             post(("Credit note", "Nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason* refund_method=cash|transfer|duitnow|ewallet|cheque|card|other refund_reference refunded_on:date").perm("owner").confirm(),
             post(("Release credit hold", "Lepaskan sekatan kredit"), "/api/jobs/{id}/credit-release", "").perm("owner").confirm(),
             post(("Tracking link", "Pautan jejak"), "/api/jobs/{id}/track-link", "").perm("manage_contacts"),
@@ -465,7 +465,7 @@ pub static SCREENS: &[Screen] = &[
                 rows: "payments",
                 cols: "paid_on amount is_refund method purpose reference reversed",
                 perm: "record_payments",
-                actions: &[post(("Reverse", "Terbalikkan"), "/api/payments/{id}/reverse", "reason*").perm("owner").when("reversed=false").confirm()],
+                actions: &[post(("Reverse", "Terbalikkan"), "/api/payments/{id}/reverse", "reason*").perm("void_documents").when("reversed=false").confirm()],
             },
             Sub {
                 title: ("Stages", "Peringkat"),
@@ -713,7 +713,7 @@ pub static SCREENS: &[Screen] = &[
             title: ("Replies", "Balasan"),
             rows: "replies",
             cols: "supplier_name status unit_price min_qty text",
-            actions: &[post(("Accept price", "Terima harga"), "/api/rfq/{p.id}/replies/{reply_id}/accept", "item_key*").perm("owner").when("status=ready|needs_review").confirm()],
+            actions: &[post(("Accept price", "Terima harga"), "/api/rfq/{p.id}/replies/{reply_id}/accept", "item_key*").perm("promote_to_cost_book").when("status=ready|needs_review").confirm()],
             ..SUB
         }],
         ..SCREEN
@@ -1031,6 +1031,10 @@ pub static SCREENS: &[Screen] = &[
         row: &[del(("Sign out that device", "Log keluar peranti itu"), "/api/me/sessions/{id}").when("current=false")],
         top: &[
             post(("Change password", "Tukar kata laluan"), "/api/me/password", "current*:pw new*:pw"),
+            post(("Confirm it's me: e-mail me a code", "Sahkan ini saya: e-melkan kod"), "/api/me/confirm/start", "way:const~email"),
+            post(("Confirm it's me: enter a code", "Sahkan ini saya: masukkan kod"), "/api/me/confirm", "code*"),
+            post(("Change my email", "Tukar e-mel saya"), "/api/me/email", "email* password*:pw"),
+            post(("Finish changing my email", "Selesai menukar e-mel saya"), "/api/me/email/confirm", "email* code*"),
             post(("Sign out other devices", "Log keluar peranti lain"), "/api/me/sessions/revoke-others", "").confirm(),
             act(("Two-step status", "Status dua langkah"), "GET", "/api/me/2fa", ""),
             post(("Set up two-step", "Sediakan dua langkah"), "/api/me/2fa/setup", "password*:pw code"),
@@ -1132,7 +1136,7 @@ pub static SCREENS: &[Screen] = &[
         id: "field-proposals",
         group: 4,
         title: ("New fields", "Medan baharu"),
-        perm: "owner",
+        perm: "decide_field_proposals",
         get: "/api/field-proposals",
         cols: "key sample_values status",
         row: &[post(("Decide", "Putuskan"), "/api/field-proposals/{id}/decide", "decision*=approve|ignore type=text|number|integer|date|select|boolean~text label").when("status=pending")],
@@ -1159,19 +1163,29 @@ pub static SCREENS: &[Screen] = &[
         perm: "owner",
         get: "/api/settings",
         rows: ".",
-        cols: "display_name ssm_no address bank_details sst_registered sst_no issuer_email issuer_phone",
-        top: &[post(SAVE_CHANGES, "/api/settings", "display_name ssm_no address:long bank_details:long sst_registered:bool sst_no issuer_email issuer_phone").edit()],
+        cols: "display_name ssm_no address bank_details sst_registered sst_no issuer_email issuer_phone time_zone",
+        top: &[post(SAVE_CHANGES, "/api/settings", "display_name ssm_no address:long bank_details:long sst_registered:bool sst_no issuer_email issuer_phone time_zone").edit()],
         ..SCREEN
     },
     Screen {
         id: "quote-rules",
         group: 5,
-        title: ("Quote rules and numbering", "Peraturan dan nombor sebut harga"),
+        title: ("Quote rules", "Peraturan sebut harga"),
         perm: "owner",
         get: "/api/settings",
         rows: ".",
-        cols: "min_margin_pct quote_validity_days quote_payment_terms quote_terms_text doc_language quote_prefix proforma_prefix delivery_order_prefix invoice_prefix receipt_prefix",
-        top: &[post(SAVE_CHANGES, "/api/settings", "min_margin_pct quote_validity_days quote_payment_terms:long quote_terms_text:long doc_language=en|ms|zh|ta quote_prefix proforma_prefix delivery_order_prefix invoice_prefix receipt_prefix").edit()],
+        cols: "min_margin_pct quote_validity_days quote_payment_terms quote_terms_text doc_language",
+        top: &[post(SAVE_CHANGES, "/api/settings", "min_margin_pct quote_validity_days quote_payment_terms:long quote_terms_text:long doc_language=en|ms|zh|ta").edit()],
+        ..SCREEN
+    },
+    Screen {
+        id: "numbers",
+        group: 5,
+        title: ("Numbers on your papers", "Nombor pada dokumen anda"),
+        perm: "owner",
+        get: "/api/settings/numbers",
+        cols: "kind example format restart next_number",
+        row: &[put(("Change how it is numbered", "Ubah cara penomboran"), "/api/settings/numbers/{kind}", "format restart=year|month|never next_number").edit()],
         ..SCREEN
     },
     Screen {
@@ -1299,7 +1313,7 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", ..SCREEN },
-    Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
+    Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", cols: "enabled url sent missed last_at", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
     Screen { id: "loyalty", group: 5, title: ("Loyalty points", "Mata kesetiaan"), perm: "owner", get: "/api/settings/loyalty", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/loyalty", "enabled:bool points_per_rm rm_per_point min_redeem").edit()], ..SCREEN },
     Screen { id: "duitnow", group: 5, title: ("Payment QR codes", "Kod QR bayaran"), perm: "owner", get: "/api/settings/duitnow", rows: "codes", cols: "label merchant bank as_is", top: &[
         post(("Add a payment QR", "Tambah QR bayaran"), "/api/settings/duitnow", "photo*:file label"),

@@ -70,7 +70,8 @@ def test_the_weekly_job_stores_one_snapshot_and_skips_the_rest_of_the_week(env):
 def test_a_new_week_gets_a_new_row(env, monkeypatch):
     e = env
     scheduler.run_once()
-    monkeypatch.setattr(pipeline, "today_my", lambda: date.today() + timedelta(weeks=1))
+    later = pipeline.today_my() + timedelta(weeks=1)  # not date.today(): in UTC that is still Sunday during the first hours of a Malaysian Monday
+    monkeypatch.setattr(pipeline, "today_my", lambda: later)
     scheduler.run_once()
     assert len(e.c.get(HIST, headers=e.O).json()) == 2
 

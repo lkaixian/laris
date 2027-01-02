@@ -26,7 +26,7 @@ android {
         minSdk = 30  // the fingerprint-or-screen-lock prompt that unlocks a key for a short time needs Android 11
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = "2026.3.BETA"  // what people see; pubspec.yaml holds it as 2026.3.0-beta
+        versionName = flutter.versionName  // what people see: from pubspec.yaml
     }
 
     signingConfigs {
@@ -59,6 +59,7 @@ if (file("google-services.json").exists()) {
 
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")  // the QR scanner of Play services: no camera permission
 }
 
 flutter {

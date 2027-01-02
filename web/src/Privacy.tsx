@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, download, getRole } from './api'
+import { api, ApiError, can, download, getRole } from './api'
 import { Async, Hint, PageHeader, useFetch, useAction, ActionError } from './ui'
 import { useToast } from './Toast'
 import { relTime } from './Timeline'
@@ -261,7 +261,7 @@ function DataRequests() {
                 <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t({ en: 'Confirm this request', ms: 'Sahkan permintaan ini', zh: '确认此请求', ta: 'இந்தக் கோரிக்கையை உறுதிப்படுத்து' })} className="mt-3 grid gap-2 rounded-ui border border-warn p-3 text-sm">
                   {ask.action === 'erase' ? <>
                     <p className="font-semibold">{t({ en: `Erase the personal data of ${r.party_name}? This cannot be undone.`, ms: `Padam data peribadi ${r.party_name}? Ini tidak boleh dibatalkan.`, zh: `删除 ${r.party_name} 的个人数据？此操作无法撤销。`, ta: `${r.party_name} இன் தனிப்பட்ட தரவை அழிக்கவா? இதைத் திரும்பப் பெற முடியாது.` })}</p>
-                    <p><strong>{t({ en: 'Erased:', ms: 'Dipadam:', zh: '将删除：', ta: 'அழிக்கப்படுபவை:' })}</strong> {t({ en: 'name, contact, email, address, notes and the text of every message with this person.', ms: 'nama, hubungan, e-mel, alamat, nota dan teks setiap mesej dengan orang ini.', zh: '姓名、联系方式、邮箱、地址、备注以及与此人的所有消息内容。', ta: 'பெயர், தொடர்பு, மின்னஞ்சல், முகவரி, குறிப்புகள் மற்றும் இவருடனான ஒவ்வொரு செய்தியின் உரை.' })}</p>
+                    <p><strong>{t({ en: 'Erased:', ms: 'Dipadam:', zh: '将删除：', ta: 'அழிக்கப்படுபவை:' })}</strong> {t({ en: 'name, contact, email, address, notes, the text of every message with this person, and the forms they filled in with their pictures.', ms: 'nama, hubungan, e-mel, alamat, nota, teks setiap mesej dengan orang ini, dan borang yang diisinya berserta gambar.', zh: '姓名、联系方式、邮箱、地址、备注、与此人的所有消息内容，以及其填写的表单和图片。', ta: 'பெயர், தொடர்பு, மின்னஞ்சல், முகவரி, குறிப்புகள், இவருடனான ஒவ்வொரு செய்தியின் உரை, மற்றும் இவர் நிரப்பிய படிவங்களும் அவற்றின் படங்களும்.' })}</p>
                     <p><strong>{t({ en: 'Kept:', ms: 'Disimpan:', zh: '将保留：', ta: 'வைக்கப்படுபவை:' })}</strong> {t({ en: 'quotes and prices, kept as business records. Earlier entries in the audit log stay.', ms: 'sebut harga dan harga, disimpan sebagai rekod perniagaan. Entri terdahulu dalam log audit kekal.', zh: '报价和价格（作为业务记录保留）。审计日志中的早期记录会保留。', ta: 'வணிகப் பதிவுகளாக மேற்கோள்களும் விலைகளும். தணிக்கைப் பதிவில் உள்ள முந்தைய உள்ளீடுகள் அப்படியே இருக்கும்.' })}</p>
                     <p>{t({ en: `The customer is told on the same channel (${ch(r)}).`, ms: `Pelanggan dimaklumkan melalui saluran yang sama (${ch(r)}).`, zh: `客户会在同一渠道（${ch(r)}）收到通知。`, ta: `வாடிக்கையாளருக்கு அதே சேனலில் (${ch(r)}) தெரிவிக்கப்படும்.` })}</p>
                   </> : <>
@@ -295,28 +295,29 @@ export function PrivacyView() {
   )
 }
 
-// Owner-only buttons on a contact page: download everything held about this person, and (customers only) erase their personal data.
+// On a contact page: the owner downloads everything held about this person; whoever holds that power erases a customer's personal data.
 export function PersonData({ id, name, customer, onDone }: { id: string; name: string; customer: boolean; onDone: () => void }) {
   useLang()
   const [ask, setAsk] = useState(false)
   const [res, setRes] = useState<{ messages_erased: number; replies_erased: number }>()
   const a = useAction()
   const toast = useToast()
-  if (getRole() !== 'owner') return null
+  const owner = getRole() === 'owner', mayErase = customer && can('erase_party')
+  if (!owner && !mayErase) return null
   const file = `data-${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'contact'}.json`
   const get = () => a.run(async () => { await download(`/parties/${id}/export`, file); toast(t({ en: `${file} downloaded.`, ms: `${file} dimuat turun.`, zh: `${file} 已下载。`, ta: `${file} பதிவிறக்கப்பட்டது.` })) })
   const erase = () => a.run(async () => { setRes(await api('POST', `/parties/${id}/erase`)); setAsk(false); toast(t({ en: 'Personal data erased.', ms: 'Data peribadi dipadam.', zh: '个人数据已删除。', ta: 'தனிப்பட்ட தரவு அழிக்கப்பட்டது.' })); onDone() })
   return (
     <section className="card mt-6" aria-labelledby="pd">
-      <h2 id="pd" className="text-lg font-semibold">{t({ en: 'Personal data (owner only)', ms: 'Data peribadi (pemilik sahaja)', zh: '个人数据（仅限所有者）', ta: 'தனிப்பட்ட தரவு (உரிமையாளர் மட்டும்)' })}</h2>
+      <h2 id="pd" className="text-lg font-semibold">{t({ en: 'Personal data', ms: 'Data peribadi', zh: '个人数据', ta: 'தனிப்பட்ட தரவு' })}</h2>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className="btn" aria-disabled={a.busy || undefined} onClick={get}>{t({ en: "Download this person's data", ms: 'Muat turun data orang ini', zh: '下载此人的数据', ta: 'இவரது தரவைப் பதிவிறக்கு' })}</button>
-        {customer && !ask && <button type="button" className="btn btn-danger" onClick={() => setAsk(true)}>{t({ en: "Erase this person's personal data", ms: 'Padam data peribadi orang ini', zh: '删除此人的个人数据', ta: 'இவரது தனிப்பட்ட தரவை அழி' })}</button>}
+        {owner && <button type="button" className="btn" aria-disabled={a.busy || undefined} onClick={get}>{t({ en: "Download this person's data", ms: 'Muat turun data orang ini', zh: '下载此人的数据', ta: 'இவரது தரவைப் பதிவிறக்கு' })}</button>}
+        {mayErase && !ask && <button type="button" className="btn btn-danger" onClick={() => setAsk(true)}>{t({ en: "Erase this person's personal data", ms: 'Padam data peribadi orang ini', zh: '删除此人的个人数据', ta: 'இவரது தனிப்பட்ட தரவை அழி' })}</button>}
       </div>
       {ask && (
         <div role="group" aria-label={t({ en: 'Confirm erasing personal data', ms: 'Sahkan pemadaman data peribadi', zh: '确认删除个人数据', ta: 'தனிப்பட்ட தரவை அழிப்பதை உறுதிப்படுத்து' })} className="mt-3 grid gap-2 rounded-ui border border-warn p-3 text-sm">
           <p className="font-semibold">{t({ en: `Erase the personal data of ${name}? This cannot be undone.`, ms: `Padam data peribadi ${name}? Ini tidak boleh dibatalkan.`, zh: `删除 ${name} 的个人数据？此操作无法撤销。`, ta: `${name} இன் தனிப்பட்ட தரவை அழிக்கவா? இதைத் திரும்பப் பெற முடியாது.` })}</p>
-          <p><strong>{t({ en: 'Erased:', ms: 'Dipadam:', zh: '将删除：', ta: 'அழிக்கப்படுபவை:' })}</strong> {t({ en: 'name, phone or chat number, email, address, notes, and the text of every message with this person.', ms: 'nama, nombor telefon atau sembang, e-mel, alamat, nota, dan teks setiap mesej dengan orang ini.', zh: '姓名、电话或聊天号码、邮箱、地址、备注以及与此人的所有消息内容。', ta: 'பெயர், தொலைபேசி அல்லது அரட்டை எண், மின்னஞ்சல், முகவரி, குறிப்புகள் மற்றும் இவருடனான ஒவ்வொரு செய்தியின் உரை.' })}</p>
+          <p><strong>{t({ en: 'Erased:', ms: 'Dipadam:', zh: '将删除：', ta: 'அழிக்கப்படுபவை:' })}</strong> {t({ en: 'name, phone or chat number, email, address, notes, the text of every message with this person, and the forms they filled in with their pictures.', ms: 'nama, nombor telefon atau sembang, e-mel, alamat, nota, teks setiap mesej dengan orang ini, dan borang yang diisinya berserta gambar.', zh: '姓名、电话或聊天号码、邮箱、地址、备注、与此人的所有消息内容，以及其填写的表单和图片。', ta: 'பெயர், தொலைபேசி அல்லது அரட்டை எண், மின்னஞ்சல், முகவரி, குறிப்புகள், இவருடனான ஒவ்வொரு செய்தியின் உரை, மற்றும் இவர் நிரப்பிய படிவங்களும் அவற்றின் படங்களும்.' })}</p>
           <p><strong>{t({ en: 'Kept:', ms: 'Disimpan:', zh: '将保留：', ta: 'வைக்கப்படுபவை:' })}</strong> {t({ en: 'the quotes, their lines, dates and prices, kept as business records. Earlier entries in the activity log cannot be removed. Telegram, Meta and the AI providers keep their own copies.', ms: 'sebut harga, baris, tarikh dan harganya, disimpan sebagai rekod perniagaan. Entri terdahulu dalam log aktiviti tidak boleh dibuang. Telegram, Meta dan penyedia AI menyimpan salinan mereka sendiri.', zh: '报价及其明细行、日期和价格（作为业务记录保留）。活动日志中的早期记录无法移除。Telegram、Meta 和 AI 服务提供商会保留各自的副本。', ta: 'வணிகப் பதிவுகளாக மேற்கோள்கள், அவற்றின் வரிகள், தேதிகள் மற்றும் விலைகள். செயல்பாட்டுப் பதிவில் உள்ள முந்தைய உள்ளீடுகளை நீக்க முடியாது. Telegram, Meta மற்றும் AI வழங்குநர்கள் தங்கள் சொந்த நகல்களை வைத்திருப்பர்.' })}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-danger" autoFocus aria-disabled={a.busy || undefined} onClick={erase}>{a.busy ? t({ en: 'Erasing...', ms: 'Memadam...', zh: '正在删除...', ta: 'அழிக்கிறது...' }) : t({ en: 'Yes, erase it', ms: 'Ya, padamkan', zh: '是，删除', ta: 'ஆம், அழி' })}</button>

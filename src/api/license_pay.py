@@ -60,7 +60,7 @@ def checkout(body: Checkout, ctx: Ctx = Depends(write_ctx)):
     if not u or not u["e"]:
         raise ApiError(422, "email_needed", "Your account needs a verified email: the licence is bound to it.")
     throttle(f"licpay:{ctx.tenant_id}", 5, 3600, "Too many checkout attempts. Wait a while.")
-    seats = lic.PLANS[body.plan]["seats"]
+    seats = lic.key_seats(body.plan)
     # Pressing Pay again reuses the same request, and the Idempotency-Key below makes Stripe hand back the same payment page: one payment, not several.
     old = ctx.conn.execute("""select id from license_requests where tenant_id=%s and status='new' and plan=%s and email=%s and note='checkout started'
                               order by created_at desc limit 1""", (ctx.tenant_id, body.plan, u["e"])).fetchone()
@@ -75,7 +75,7 @@ def checkout(body: Checkout, ctx: Ctx = Depends(write_ctx)):
         url = resp.json()["url"]
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
         log.warning("stripe checkout failed: %s", type(e).__name__)  # never log the body: it can echo the email
-        raise ApiError(502, "payment_unavailable", "The payment page could not be opened. Try again in a minute.")
+        raise ApiError(503, "payment_unavailable", "The payment page could not be opened. Try again in a minute.")
     audit(ctx, "license_requests", rid, f"licence checkout started: {body.plan}")
     return reply(ctx, {"url": url})
 
@@ -104,7 +104,7 @@ def issue_paid(rid: str) -> bool:
                      select tenant_id, 'system:stripe', 'license_requests', id, 'license issued after payment', %s::jsonb from license_requests where id=%s""",
                   (json.dumps({"license_id": lid, "plan": q["plan"], "seats": q["seats"]}), rid))  # never the token
     try:
-        mailer.send(q["email"], *mailer.license_mail(lic.plan_name(q["plan"]), q["seats"], token), category="license")  # best effort; the offer is on the Licence page anyway
+        mailer.send(q["email"], *mailer.license_mail(lic.plan_name(q["plan"]), lic.seats(q), token), category="license")  # best effort; the offer is on the Licence page anyway
     except Exception as e:  # the licence is already stored: a mail crash must not make Stripe retry
         log.warning("licence mail failed: %s", type(e).__name__)
     return True

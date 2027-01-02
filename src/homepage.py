@@ -70,14 +70,14 @@ def php(file: Path, root: Path, q: dict, body: bytes) -> tuple[int, list[tuple[s
     try:
         p = subprocess.run([os.environ["SITE_PHP"]], input=body, capture_output=True, env=env, cwd=file.parent, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
-        raise HTTPException(504, "This page took too long.") from None
+        raise HTTPException(500, "This page took too long.") from None
     except OSError:
         raise HTTPException(503, "PHP does not start on this server.") from None
     if p.stderr.strip():
         log.warning("home page: %s: %s", file.name, p.stderr.decode("utf-8", "replace").strip()[:500])
     head, gap, page = min((p.stdout.partition(x) for x in (b"\r\n\r\n", b"\n\n")), key=lambda x: len(x[0]))
     if not gap:
-        raise HTTPException(502, "This page has a mistake in it.")
+        raise HTTPException(500, "This page has a mistake in it.")
     got = BytesHeaderParser().parsebytes(head + b"\n\n")
     status = got.get("Status", "")[:3]
     keep = [(k, v) for k, v in got.items() if k.lower() in ("content-type", "location", "set-cookie", "cache-control", "content-disposition", "content-language", "last-modified", "expires")]
@@ -102,7 +102,7 @@ async def page(path: str, request: Request):
             raise HTTPException(405, "Method Not Allowed")
         return FileResponse(file, media_type=KINDS[file.suffix[1:].lower()], headers={"Cache-Control": "no-cache"})
     ip, query = auth.client_ip(request), request.url.query
-    throttle(f"site:{ip}", 60, 60, "Too many requests. Slow down.")
+    throttle(f"site:{auth.caller(request)}", 60, 60, "Too many requests. Slow down.")
     if "=" not in query and unquote_plus(query).lstrip().startswith("-"):
         raise HTTPException(400, "Bad Request")
     body = await request.body()

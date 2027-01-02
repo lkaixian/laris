@@ -29,6 +29,9 @@ class PhoneKeys {
     return (name: m!['name']!, model: m['model']!, id: m['id'] ?? '');
   }
 
+  /// 'rooted', 'developer' (developer options are on) or '' (lib/safety.dart).
+  static Future<String> safety() async => await _ch.invokeMethod<String>('safety') ?? '';
+
   /// Opens a page in the phone's browser.
   static Future<void> open(String url) => _ch.invokeMethod('open', {'url': url});
 
@@ -38,10 +41,33 @@ class PhoneKeys {
   /// The one-time code the website's Connect page handed over, once. `onLink` runs when one arrives while the app is open.
   static Future<String?> takeLink() => _ch.invokeMethod<String>('takeLink');
   /// What a QR code asked for, once: the server's address (at) and at most one of s (sign in), p (pairing code), l (another shop's link).
-  static Future<Map<String, String>?> takeScan() => _ch.invokeMapMethod<String, String>('takeScan');
-  /// Opens the phone's own camera app, which reads QR codes.
+  static Future<Map<String, String>?> takeScan() async {
+    final m = _read;
+    _read = null;
+    return m ?? await _ch.invokeMapMethod<String, String>('takeScan');
+  }
+
+  static Map<String, String>? _read;
+  static void Function()? _onLink;
+  static final _qr = RegExp(r'^(https?://[A-Za-z0-9.:-]{1,253})/#/(?:scan(?:\?(?:s=([\w-]{22})|p=(\d{9})))?|s/([\w-]{20,64}))$');
+
+  /// Opens the scanner in the app. What the code asked for then arrives like one from the website: onLink, takeScan. False: not a QR code of LARIS.
+  static Future<bool> scan() async {
+    final text = await _ch.invokeMethod<String>('scan');
+    if (text == null) return true; // the person went back
+    final m = _qr.firstMatch(text.trim());
+    if (m == null) return false;
+    _read = {'at': m[1]!, 's': ?m[2], 'p': ?m[3], 'l': ?m[4]};
+    _onLink?.call();
+    return true;
+  }
+
+  /// Opens the phone's own camera app, which reads QR codes: for a phone without Google Play services.
   static Future<void> camera() => _ch.invokeMethod('camera');
-  static void onLink(void Function() f) => _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });
+  static void onLink(void Function() f) {
+    _onLink = f;
+    _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });
+  }
 
   static Future<void> reset(String server) => _ch.invokeMethod('reset', {'server': _tag(server)});
 }

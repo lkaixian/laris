@@ -96,7 +96,7 @@ def require_perm(ctx: Ctx, key: str):
 
 # What a person without two-step sign-in may still open when the owner asks everybody for it: enough to set it up. (A paired phone and a personal
 # API token are let through: the phone's key is a second thing already, and a token never signed in.)
-SET_UP = re.compile(r"/api/me(/(2fa|app|passkeys|sessions)(/.*)?|/password|/language)?")
+SET_UP = re.compile(r"/api/me(/(2fa|app|passkeys|sessions)(/.*)?|/password|/language|/email(/confirm)?|/confirm(/.*)?)?")
 
 
 def _open(request: Request, write: bool, seen: list | None = None):
@@ -154,8 +154,8 @@ def _open(request: Request, write: bool, seen: list | None = None):
                 raise ApiError(401, "unknown_user", "unknown user")
             if role == "owner" and u["role"] != "owner":
                 raise ApiError(403, "not_owner", "this user is not an owner")
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
-                     (role, str(u["id"]), str(u["tenant_id"])))  # from here the database only shows this tenant's rows
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true)", (role, str(u["id"])))
+        db.enter(conn, u["tenant_id"])
         check_ip(conn, u["tenant_id"], request)
         if u.get("set_up_first") and not SET_UP.fullmatch(request.url.path):  # the owner asks everybody for two-step sign-in, and this person has none
             raise ApiError(403, "two_step_needed", "Your business asks for two-step sign-in. Set it up first, under Account.")
@@ -227,11 +227,13 @@ HITS = defaultdict(deque)
 
 def hit(key: str, limit: int, window: int, hits=HITS) -> bool:
     """Sliding window: True and counted if `key` has fewer than `limit` calls in the last `window` seconds, else False.
-    Keys made from attacker-chosen text would pile up, so past 5000 keys the idle ones (nothing in a day) are dropped."""
+    Keys made from attacker-chosen text would pile up, so past 5000 keys the idle ones (nothing in a day) are dropped: looked for once
+    per 1000 new keys, because going through all of them on every request would be slow exactly when there are many."""
     now = time.monotonic()
-    if len(hits) > 5000:
-        for k in [k for k, v in hits.items() if not v or now - v[-1] > 86400]:
-            del hits[k]
+    if len(hits) >= 5000 and len(hits) % 1000 == 0 and key not in hits:
+        for k, v in list(hits.items()):  # a copy: other requests add to it at the same time
+            if not v or now - v[-1] > 86400:
+                hits.pop(k, None)
     q = hits[key]
     while q and now - q[0] > window:
         q.popleft()

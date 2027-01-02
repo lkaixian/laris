@@ -1,4 +1,6 @@
 import { sandboxOn } from './sandbox'
+import { listen, tellIn, tellOut } from './tabs'
+import { setZone } from './zone'
 import { getLang, t } from './i18n'
 import type { Lang, Text } from './i18n'
 // Typed client for docs/api-contract.md (v0). Mock mode (VITE_MOCK=1) swaps fetch for src/mock.ts.
@@ -26,7 +28,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean; time_zone?: string } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -62,7 +64,7 @@ export interface Job {
   stage?: 'awaiting_deposit' | 'in_production' | 'delivered' | 'awaiting_payment' | 'paid'; balance?: string  // only for people who may record payments
 }
 export interface Settings { app_backdrop?: string | null; app_glass?: string | null; chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
-  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }
+  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean; time_zone?: string }
 export interface Proposal { id: string; key: string; sample_values: unknown[]; status: string }
 export interface AuditEvent { id: number; at: string; actor: string; entity: string; entity_id: string; event: string }
 
@@ -93,11 +95,14 @@ export const setRole = (r: Role) => { role = r; userId = ''; try { localStorage.
 
 // Simulated user id: resolved from GET /api/me (sent with X-Role only), kept in memory, never persisted.
 let userId = ''
+let desk = false  // the LARIS team's own account (GET /api/me): only then do the pages Issue licences and Help desk show, and only then are they asked for
+export const issuerOn = () => desk
 let hidden: string[] = []  // screens of parts the owner switched off (GET /api/me)
 export async function resolveMe(r: Role): Promise<Me> {
   userId = ''
   const me = await call<Me>('GET', '/me', r, undefined, false)
-  if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? [] }
+  setZone(me.org.time_zone)
+  if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? []; desk = !!me.desk }
   return me
 }
 
@@ -111,8 +116,8 @@ export const PERM_LABEL: Record<string, string> = {
   upload_documents: 'Upload documents', ask_suppliers: 'Request quotes', view_replies_prices: 'See supplier reply prices', manage_followups: 'Send or skip follow-ups',
   manage_contracts: 'Draft supplier contracts', approve_contracts: 'Approve contracts up to a limit',
   export_contacts: 'Export the contact book', export_audit: 'Export the activity log', export_documents: 'Export quotes with costs', manage_catalog: 'Manage the catalog',
-  view_business_report: 'See the business report', set_report_targets: 'Set report targets and cash', view_audit: 'See the activity log', decide_quotes: 'Approve, accept, reject or send quotes',
-  view_revenue: 'See revenue and profit', record_expenses: 'Record running costs',
+  view_business_report: 'See the business report', set_report_targets: 'Set report targets and cash', view_audit: 'See the activity log', approve_quotes: 'Approve, accept, reject and send quotes',
+  view_revenue: 'See revenue and profit', record_expenses: 'Record running costs', promote_to_cost_book: 'Accept supplier prices into the cost book',
 }
 // Permission label (and description) by key in the current language; English and unknown keys show the server's own text. Used by the Roles page and why().
 type L = Omit<Text, 'en'>
@@ -136,14 +141,18 @@ export const PERMS: Record<string, { label: L; description?: L }> = {
   view_audit: { label: { ms: 'Lihat suapan aktiviti', zh: '查看活动动态', ta: 'செயல்பாட்டு ஊட்டத்தைக் காண்' }, description: { ms: 'Suapan audit (entri kos di dalamnya juga memerlukan Lihat kos dan margin).', zh: '审计动态（其中的成本条目还需要“查看成本和利润”）。', ta: 'தணிக்கை ஊட்டம் (அதிலுள்ள செலவு உள்ளீடுகளுக்கு செலவுகளையும் லாபத்தையும் காண் அனுமதியும் தேவை).' } },
   manage_contracts: { label: { ms: 'Draf kontrak pembekal', zh: '起草供应商合同', ta: 'சப்ளையர் ஒப்பந்தங்களை வரை' }, description: { ms: 'Mulakan kontrak daripada sebut harga dan hantar untuk kelulusan. Juga melihat harga dan kontrak pembekal.', zh: '根据报价起草合同并提交审批。也可查看供应商价格和合同。', ta: 'விலைப்புள்ளியிலிருந்து ஒப்பந்தம் தொடங்கி ஒப்புதலுக்கு அனுப்பு. சப்ளையர் விலைகளையும் ஒப்பந்தங்களையும் காணலாம்.' } },
   approve_contracts: { label: { ms: 'Lulus kontrak sehingga had', zh: '在限额内批准合同', ta: 'வரம்பு வரை ஒப்பந்தங்களை அங்கீகரி' }, description: { ms: 'Lulus kontrak yang nilainya tidak melebihi had dalam Tetapan pembekal. Yang lebih besar perlu pemilik.', zh: '批准价值不超过供应商设置中限额的合同。更大的合同需要店主批准。', ta: 'சப்ளையர் அமைப்பில் உள்ள வரம்புக்குள் மதிப்புள்ள ஒப்பந்தங்களை அங்கீகரி. பெரியவற்றுக்கு உரிமையாளர் தேவை.' } },
+  record_payments: { label: { ms: 'Rekod bayaran', zh: '记录付款', ta: 'பணம் பெற்றதைப் பதிவு செய்' }, description: { ms: 'Rekod deposit atau baki, baca slip bayaran, dan lihat bayaran, resit serta baki pesanan.', zh: '记录订金或余款、读取付款凭证，并查看订单的付款、收据和余额。', ta: 'முன்பணம் அல்லது மீதியைப் பதிவு செய்தல், கட்டணச் சீட்டைப் படித்தல், ஆர்டரின் பணம், ரசீது, மீதியைக் காணுதல்.' } },
+  issue_delivery: { label: { ms: 'Keluarkan pesanan penghantaran', zh: '开具送货单', ta: 'டெலிவரி ஆர்டர் வழங்கு' }, description: { ms: 'Cipta dan hantar pesanan penghantaran (tanpa harga, melainkan pemilik menghidupkannya).', zh: '创建并发送送货单（除非店主开启，否则不显示价格）。', ta: 'டெலிவரி ஆர்டரை உருவாக்கி அனுப்புதல் (உரிமையாளர் இயக்கினால் மட்டுமே விலை தெரியும்).' } },
+  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' }, description: { ms: 'Buat keputusan tentang sebut harga pelanggan dan hantarnya. Tambah “Lihat kos dan margin” supaya mereka nampak margin sebelum meluluskan.', zh: '决定客户的报价并发送。请同时开启“查看成本和利润”，让对方在批准前看到利润。', ta: 'வாடிக்கையாளரின் மேற்கோளை முடிவு செய்து அனுப்புதல். அங்கீகரிக்கும் முன் லாபத்தைக் காண “செலவுகளையும் லாபத்தையும் காண்” என்பதையும் கொடுங்கள்.' } },
+  issue_proforma: { label: { ms: 'Keluarkan proforma dan tetapkan deposit', zh: '开具形式发票并设定订金', ta: 'ப்ரோஃபார்மா வழங்கி முன்பணத்தை அமை' }, description: { ms: 'Juga perlukan “Rekod bayaran” untuk membuka wang pesanan.', zh: '还需要“记录付款”才能打开订单的款项。', ta: 'ஆர்டரின் பணப் பகுதியைத் திறக்க “பணம் பெற்றதைப் பதிவு செய்” அனுமதியும் தேவை.' } },
+  issue_invoice: { label: { ms: 'Keluarkan invois pesanan', zh: '开具订单发票', ta: 'ஆர்டருக்கான இன்வாய்ஸ் வழங்கு' }, description: { ms: 'Juga perlukan “Rekod bayaran” untuk membuka wang pesanan.', zh: '还需要“记录付款”才能打开订单的款项。', ta: 'ஆர்டரின் பணப் பகுதியைத் திறக்க “பணம் பெற்றதைப் பதிவு செய்” அனுமதியும் தேவை.' } },
+  void_documents: { label: { ms: 'Batalkan dokumen pesanan atau balikkan bayaran', zh: '作废订单单据或冲销付款', ta: 'ஆர்டர் ஆவணத்தை ரத்து செய் அல்லது பணத்தைத் திருப்பு' }, description: { ms: 'Setiap pembatalan perlukan sebab dan kekal dalam log aktiviti.', zh: '每次作废都需要原因，并保留在活动日志中。', ta: 'ஒவ்வொரு ரத்துக்கும் காரணம் தேவை; அது செயல்பாட்டுப் பதிவில் இருக்கும்.' } },
+  promote_to_cost_book: { label: { ms: 'Terima harga pembekal ke dalam buku kos', zh: '把供应商价格收入成本册', ta: 'சப்ளையர் விலையைச் செலவுப் புத்தகத்தில் ஏற்று' }, description: { ms: 'Harga jualan anda dikira daripada harga ini. Juga perlukan “Lihat kos dan margin”.', zh: '您的售价由此计算。还需要“查看成本和利润”。', ta: 'உங்கள் விற்பனை விலை இதிலிருந்து கணக்கிடப்படுகிறது. “செலவுகளையும் லாபத்தையும் காண்” அனுமதியும் தேவை.' } },
+  erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' }, description: { ms: 'Untuk pelanggan yang memintanya. Tidak boleh dibatalkan.', zh: '用于客户提出要求时。无法撤销。', ta: 'கேட்கும் வாடிக்கையாளருக்காக. திரும்பப் பெற முடியாது.' } },
+  decide_field_proposals: { label: { ms: 'Lulus atau abaikan medan tambahan yang dicadangkan', zh: '批准或忽略建议的额外字段', ta: 'பரிந்துரைக்கப்பட்ட கூடுதல் புலங்களை அங்கீகரி அல்லது புறக்கணி' }, description: { ms: 'Lajur baharu yang LARIS jumpa dalam dokumen pembekal.', zh: 'LARIS 在供应商文件中发现的新列。', ta: 'சப்ளையர் ஆவணங்களில் LARIS கண்ட புதிய நெடுவரிசைகள்.' } },
   manage_team: { label: { ms: 'Tambah, edit dan nyahaktifkan orang', zh: '添加、编辑和停用成员', ta: 'நபர்களைச் சேர், திருத்து, செயலிழக்கச் செய்' } },
   manage_roles: { label: { ms: 'Cipta dan edit peranan', zh: '创建和编辑角色', ta: 'பங்குகளை உருவாக்கு, திருத்து' } },
   manage_settings: { label: { ms: 'Tetapan organisasi dan penjenamaan', zh: '组织设置和品牌', ta: 'நிறுவன அமைப்புகளும் பிராண்டிங்கும்' } },
-  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' } },
-  decide_quotes: { label: { ms: 'Lulus, terima, tolak atau hantar sebut harga', zh: '批准、接受、拒绝或发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி அல்லது அனுப்பு' } },
-  promote_to_cost_book: { label: { ms: 'Terima dokumen pembekal atau balasan tanya pembekal ke dalam buku kos', zh: '把供应商文档或询价回复收入成本册', ta: 'சப்ளையர் ஆவணம் அல்லது விசாரணைப் பதிலை செலவுப் புத்தகத்தில் ஏற்று' } },
-  erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' } },
-  decide_field_proposals: { label: { ms: 'Lulus atau abaikan medan tambahan yang dicadangkan', zh: '批准或忽略建议的额外字段', ta: 'பரிந்துரைக்கப்பட்ட கூடுதல் புலங்களை அங்கீகரி அல்லது புறக்கணி' } },
 }
 export const PERM_GROUPS: Record<string, L> = {
   'Costs and prices': { ms: 'Kos dan harga', zh: '成本和价格', ta: 'செலவுகளும் விலைகளும்' },
@@ -154,6 +163,8 @@ export const PERM_GROUPS: Record<string, L> = {
   Data: { ms: 'Data', zh: '数据', ta: 'தரவு' },
   Catalog: { ms: 'Katalog', zh: '目录', ta: 'பட்டியல்' },
   Reports: { ms: 'Laporan', zh: '报告', ta: 'அறிக்கைகள்' },
+  Orders: { ms: 'Pesanan', zh: '订单', ta: 'ஆர்டர்கள்' },
+  'Owner powers': { ms: 'Kuasa pemilik', zh: '店主权限', ta: 'உரிமையாளர் அதிகாரங்கள்' },
   Activity: { ms: 'Aktiviti', zh: '活动', ta: 'செயல்பாடு' },
 }
 // `en` is the server's text: kept for English and for any key or group not listed above.
@@ -177,15 +188,17 @@ const NEED: Record<string, string> = { bills: 'view_costs', reports: 'view_busin
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
-const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'tickets', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'tickets', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping', 'forms'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
-// ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
+// ---- sign-in. The session token lives in sessionStorage, and the open tabs share it (tabs.ts); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
-const setToken = (t: string | null) => { try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
+const setToken = (t: string | null) => { const was = getToken(); if (!t && was) tellOut(was); try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
 export interface SignedIn { token: string; username?: string; user?: { name: string } }
 // Every way of signing in ends here. Without the account's name the page hides two-step sign-in and never signs an idle person out.
-export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } }
+export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } tellIn({ token: d.token, acct: getAccount() }) }
 // Username of the real account signed in on this tab (null for a shared access token or demo header mode).
+// The sign-in email changed: whoever signed in with the old one is known by the new one from now on.
+export const newAccount = (email: string) => { if (getAccount()?.includes('@')) try { sessionStorage.setItem('acct', email) } catch { /* storage blocked */ } }
 export const getAccount = (): string | null => { try { return sessionStorage.getItem('acct') } catch { return null } }
 // One-time notice for the sign-in screen, set when the server ended the session (not on a deliberate sign out).
 let notice = ''
@@ -243,7 +256,14 @@ export async function checkApproval(challenge: string, secret: string, typed?: s
 }
 
 // Shared access token (APP_TOKEN, demo deployments): same header, no account behind it.
-export const setAccessToken = (t: string) => setToken(t.trim())
+export const setAccessToken = (t: string) => { setToken(t.trim()); tellIn({ token: t.trim(), acct: null }) }
+
+listen({
+  kept: () => { const token = getToken(); return token ? { token, acct: getAccount() } : null },
+  take: k => { if (sandboxOn()) return; setToken(k.token); try { if (k.acct) sessionStorage.setItem('acct', k.acct) } catch { /* storage blocked */ } window.dispatchEvent(new Event('laris:signedin')) },
+  out: () => signedOut(),
+  seen: () => window.dispatchEvent(new Event('laris:busy')),
+})
 
 export async function logout(): Promise<void> {
   if (!MOCK && getToken()) await fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + getToken() } }).catch(() => undefined)
@@ -262,6 +282,9 @@ export class ApiError extends Error {
   approval?: { challenge: string; secret: string; number?: number; qr?: string; seconds: number }
   /** The ways of two-step sign-in this person has on, strongest first. */
   methods?: Way[]
+  /** confirm_needed: where a code would go (masked), and whether recovery codes exist. */
+  to?: string
+  recovery?: boolean
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }
@@ -269,13 +292,14 @@ export class ApiError extends Error {
 
 // ---- licence (docs/licensing.md). A 402 license_required on a write never signs out: it raises an event, the shell refreshes the licence and shows a toast with a link.
 export interface License {
-  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; custom?: { name: string } | null; seats_used: number
+  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required' | 'suspended'; plan: string | null; seats: number | null; custom?: { name: string } | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   link?: { last_ok: string | null; days_left: number; last_error: string | null } | null  // Enterprise with the LARIS licence service on: days left of the 14 without an answer
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
   halts_at?: string | null  // overdue: the day changes pause
+  standing?: { level: 'warning' | 'limited' | 'suspended'; reason: string | null; since: string } | null  // a step the LARIS team took; the reason is for the owner only
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
-  offer?: { plan: string; name: string; seats: number; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
+  offer?: { plan: string; name: string; seats: number | null; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
 }
 const licence402 = (e: unknown) => { if (e instanceof ApiError && e.status === 402 && e.code === 'license_required') window.dispatchEvent(new Event('laris:license402')) }
 
@@ -295,7 +319,7 @@ async function mockFetch(method: string, path: string, r: Role, body: unknown, s
   await sleep((contacts ? Number(mockQ('slow')) || 0 : 0) + 120, signal)
   const err = (status: number, error: object) => new Response(JSON.stringify({ error: { request_id: `mock-${status}-7f3a`, ...error } }), { status, headers: { 'X-Request-Id': `mock-${status}-7f3a` } })
   if (method === 'GET' && p === (mockQ('failpath') ?? '/contacts') && mockQ('fail') === '500') return err(500, { code: 'internal', message: 'Internal error' })
-  try { const out = p.startsWith('/license') ? (await import('./mockLicence')).mockLicence(method, p, body, (m, q) => mock(m, q, r, body)) : mock(method, path, r, body); return new Response(out instanceof Blob ? out : JSON.stringify(out), { status: 200 }) }
+  try { const out = /^\/(forms|inbox\/form-|contacts\/([^/]+\/same|same\/[^/]+)$)/.test(p) ? (await import('./builder/mock')).mockForms(method, path, body) : p.startsWith('/license') ? (await import('./mockLicence')).mockLicence(method, p, body, (m, q) => mock(m, q, r, body)) : mock(method, path, r, body); return new Response(out instanceof Blob ? out : JSON.stringify(out), { status: 200 }) }
   catch (e) {
     if (e instanceof ApiError) return err(e.status, { code: e.code, message: e.message, fields: e.fields, details: e.details })
     return err(500, { code: 'internal', message: String(e) })
@@ -311,7 +335,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
   const f = res.status === 422 && Array.isArray(er?.fields) ? er.fields[0] : undefined
   if (f?.message) message = f.field ? `${cap(String(f.field).replace(/_/g, ' '))}: ${f.message}` : f.message
   const e = new ApiError(res.status, er?.code ?? 'error', message, er?.businesses)
-  e.requestId = rid; e.fields = er?.fields; e.details = er?.details; e.methods = er?.methods
+  e.requestId = rid; e.fields = er?.fields; e.details = er?.details; e.methods = er?.methods; e.to = er?.to; e.recovery = er?.recovery
   if (er?.code === 'app_approval_required') e.approval = { challenge: er.challenge, secret: er.secret, number: er.number, seconds: er.seconds }
   if (er?.code === 'two_step_needed') dispatchEvent(new Event('laris:branding'))  // the owner has just asked for it: /api/me says so, and the app shows the set-up
   const ra = Number(res.headers.get('Retry-After'))
@@ -343,6 +367,9 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   }
 }
 
+// a 503 of LARIS itself carries a code (the database, Telegram, the AI service); a proxy's page has none
+const own = (e: ApiError) => e.code !== 'error' && e.code !== 'http_error'
+const QUIET = /^(ai_unavailable|.*_not_configured)$/  // not switched on here: the page that asked says so, no alarm
 let reachable = true
 function tell(up: boolean) {
   if (up === reachable) return
@@ -357,11 +384,11 @@ async function request<T>(method: string, path: string, o: Req = {}): Promise<T>
   for (let n = 0; ; n++) {
     try { const out = await once<T>(method, path, o, ms); tell(true); return out } catch (e) {
       // the service itself is not answering (no network, server off, a proxy's 502/504 or its own 503 page): the shell says so once, for every screen
-      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !e.code))) tell(false)
-      else if (e instanceof ApiError && e.status > 0 && e.status < 500) tell(true)
+      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !own(e)))) tell(false)
+      else if (e instanceof ApiError && e.status > 0) tell(true)
       if (n === 0 && safe && !o.signal?.aborted && e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) { await sleep(800, o.signal); continue }
       // A 5xx nobody put on screen (msg(), Async) within 300 ms gets the global error toast, once.
-      if (e instanceof ApiError && !o.quiet && ((e.status >= 500 && e.status !== 503) || e.code === 'db_unavailable'))
+      if (e instanceof ApiError && !o.quiet && e.status >= 500 && !QUIET.test(e.code))
         setTimeout(() => { if (!e.shown) { e.toasted = true; window.dispatchEvent(new CustomEvent('laris:error', { detail: e.message })) } }, 300)
       throw e
     }
@@ -372,14 +399,27 @@ async function request<T>(method: string, path: string, o: Req = {}): Promise<T>
 export const publicApi = <T,>(method: 'GET' | 'POST', path: string, body?: unknown, opts?: ReqOpts): Promise<T> => request<T>(method, path, { ...opts, body, quiet: true })
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+// The server wants to know it is really you before this change (ConfirmYou.tsx asks). Two changes at once share one question.
+export type ConfirmAsk = { methods: string[]; to?: string; recovery?: boolean; done: (ok: boolean) => void }
+let asking: Promise<boolean> | undefined
+const confirmYou = (e: ApiError) => asking ??= new Promise<boolean>(done => {
+  const nobody = dispatchEvent(new CustomEvent<ConfirmAsk>('laris:confirm', { cancelable: true, detail: { methods: e.methods ?? [], to: e.to, recovery: e.recovery, done } }))
+  if (nobody) done(false)
+}).finally(() => { asking = undefined })
+const again = async <T,>(e: unknown, send: () => Promise<T>): Promise<T> => {
+  if (!(e instanceof ApiError) || e.code !== 'confirm_needed') throw e
+  if (await confirmYou(e)) return send()
+  throw new ApiError(403, 'not_confirmed', t({ en: 'Not saved, because you did not confirm that it is you.', ms: 'Tidak disimpan, kerana anda tidak mengesahkan bahawa ini anda.', zh: '未保存，因为您没有确认是您本人。', ta: 'சேமிக்கப்படவில்லை, ஏனெனில் இது நீங்கள்தான் என்பதை நீங்கள் உறுதிப்படுத்தவில்லை.' }))
+}
+const send = <T,>(go: () => Promise<T>) => go().catch(e => again(e, go))
 const call = <T,>(method: Method, path: string, r: Role, body: unknown, withUser: boolean, opts?: ReqOpts): Promise<T> =>
-  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
+  send<T>(() => request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r })).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
 
 // File download (PDF, xlsx, csv): same identity headers as api(), result saved through a temporary link.
 export async function download(path: string, filename: string, opts?: ReqOpts): Promise<void> {
   const url = URL.createObjectURL(await request<Blob>('GET', path, { ...opts, auth: true, user: true, as: 'blob' }))
   const a = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
+  a.href = url; a.download = filename.replace(/[\\/:*?"<>|#]/g, '_'); a.click()  // INV/2612/0001.pdf
   URL.revokeObjectURL(url)
 }
 
@@ -399,9 +439,9 @@ export async function imageUrl(path: string, opts?: ReqOpts): Promise<string> {
 
 export const api = <T,>(method: Method, path: string, body?: unknown, opts?: ReqOpts) => call<T>(method, path, role, body, true, opts)
 
-// ---- Telegram bot settings (GET/POST /settings/telegram/bot-settings). days: ISO weekdays, 1 = Monday ... 7 = Sunday.
+// ---- Telegram bot settings (GET/POST /settings/telegram/bot-settings). after_hours: enabled false = open 24 hours; week = seven days from Monday.
 export interface BotSettingsView {
   welcome: string; help: string; language: 'auto' | 'en' | 'ms' | 'zh' | 'ta'; quick_replies: string[]; reactions: boolean
-  after_hours: { enabled: boolean; message: string; open: string; close: string; days: number[] }
+  after_hours: { enabled: boolean; message: string; week: [open: string, close: string][][]; holidays: { from: string; to: string; message: string }[] }
   defaults: { welcome: string; help: string; after_hours_message: string }
 }

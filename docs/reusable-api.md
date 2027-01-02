@@ -58,7 +58,7 @@ Interactive docs for every route are at `/docs` (FastAPI).
 
 ## MCP server for an AI tool
 
-`POST /api/mcp` is a read-only Model Context Protocol server (JSON-RPC over HTTP; `initialize`, `ping`, `tools/list`, `tools/call`). Add `https://<your host>/api/mcp` as a remote MCP server in the AI tool you choose. The tool opens LARIS in the browser, the owner signs in and presses Allow, and there is no key to copy.
+`POST /api/mcp` is a Model Context Protocol server that reads, and can suggest a document template if the owner allows it (JSON-RPC over HTTP; `initialize`, `ping`, `tools/list`, `tools/call`). Add `https://<your host>/api/mcp` as a remote MCP server in the AI tool you choose. The tool opens LARIS in the browser, the owner signs in and presses Allow, and there is no key to copy.
 
 - **Browser sign-in** (`src/api/ai_connect.py`): OAuth 2.1 as the MCP specification asks. Discovery at `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`, registration without a secret, code with PKCE S256, access tokens of one hour, refresh tokens that work once. Return addresses must be https, or http on the person's own computer. The server needs `APP_PUBLIC_URL`.
 - **Several businesses:** one connection can cover up to 10. Each is added by its own owner, signed in to that business. The tools then take a `business` argument and `list_businesses` names them. One call reads one business.
@@ -69,6 +69,7 @@ Interactive docs for every route are at `/docs` (FastAPI).
 - **Consent:** it works only while the owner has agreed to "Guide plus my data, read by the AI" in AI settings (disclosure version 2). Turning that mode off stops every MCP key at once (403 `ai_consent_required`).
 - **Tool:** `search(query)`: short passages from quotes, contacts and catalog, with a link path. Names from the contact book, emails, phone, ID and card numbers are replaced by placeholders that the tool cannot reverse; addresses are not hidden.
 - **`list_orders(status, late, limit)`:** orders with status, due date and what is still to pay, names masked. Off until the owner ticks it, also for connections without limits.
+- **`get_document_template(kind, start_from)` and `save_document_template(kind, edits | xml, start_from)`:** both need the tick `document_templates`, off until the owner sets it. Always listed; without the tick they answer `not_switched_on` with the steps for the owner. A saved version is a draft: papers change only after the owner presses Use it under Document templates. It passes the same checks as an upload, and may use only the pictures that are in the file already. 60 an hour.
 - **The owner's own commands** (`/api/settings/ai-commands`, up to 20) are offered as MCP prompts (`prompts/list`, `prompts/get`); `{word}` in the text is an argument.
 - **Tools:** `list_products()` and `price_items(items)`: the same answers as `/api/v1/recipes` and `/api/v1/quote-price`. They save nothing; costs and margins are never in them.
-- **Not exposed:** any write, any owner-only section, other businesses' data. Each call is counted on the AI activity table (kind MCP) without its text. 60 requests a minute per key.
+- **Not exposed:** any other write, any owner-only section, other businesses' data. Each call is counted on the AI activity table (kind MCP) without its text. 60 requests a minute per key.

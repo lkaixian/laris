@@ -8,9 +8,15 @@ Signs in to LARIS cloud or a company's own server with the phone's fingerprint. 
 2. The page hands a one-time code to the app on the same phone (`my.laris.app://connected`, by package name). Only this phone's key can use it, for two minutes.
 3. From then on each sign-in is one request signed by the key behind the fingerprint. The session stays in memory; after five minutes away the app asks for the fingerprint again. No password or long-lived token is stored.
 
+## A phone that is easier to break into
+
+`lib/safety.dart` shows a warning above every page, with no button to close it, while the phone is rooted (red) or developer options are on (yellow). On a rooted phone each approval asks one question more. It is a warning, not a lock: a hidden root is not found, the phone still works, and nothing about it is sent to the server.
+
 ## QR codes
 
-The phone's own camera reads them, so the app needs no camera permission and no scanner library. Each opens `#/scan` on the server that made it, and that page hands it to the app (`my.laris.app://scan`, by package name; without the app, the download page opens).
+In the app, **Scan the QR code on your computer** (first screen) or **Scan QR code** (the big button on Home, an icon at the top of the other tabs) opens the scanner of Google Play services, so the app needs no camera permission. Play services may fetch the scanner the first time. A phone without Play services gets its camera app instead.
+
+The phone's own camera reads them too: each opens `#/scan` on the server that made it, and that page hands it to the app (`my.laris.app://scan`, by package name; without the app, the download page opens).
 
 | QR code | Where | What the app does |
 |---|---|---|
@@ -48,7 +54,7 @@ A new enquiry, an accepted quote and a payment send a quieter alert to phones th
 ## What it does not do yet
 
 - Without the Firebase setup above there is no push: keep the app open when signing in.
-- Only English and Malay.
+- English, Malay, Chinese and Tamil; the Chinese and Tamil texts are not reviewed by native speakers. The date picker is in English.
 - Android only, no iPhone version.
 - Editing quotes, contacts, reports and settings opens in the browser.
 - It needs the internet: nothing is kept on the phone.
@@ -65,7 +71,7 @@ Without a key of its own the release build is signed with this computer's debug 
 ## Publish a test version
 
 1. Once: `powershell -ExecutionPolicy Bypass -File mobile\make-key.ps1` makes the signing key. Keep a copy of both files it names away from this computer: without them no phone can be updated.
-2. Raise `version:` in `pubspec.yaml` (the number after `+` too) and `versionName` in `android/app/build.gradle.kts`.
+2. Raise `version:` in `pubspec.yaml` (the number after `+` too).
 3. `bash mobile/release.sh` tests, builds, checks the signature and writes `mobile/build/download/`.
 4. Copy the `.apk` and then `latest.json` to `downloads/android/` on the server. `/download/android` shows the button at once.
 

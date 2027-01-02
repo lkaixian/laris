@@ -56,10 +56,10 @@ def test_full_check_in_english_consent_first_then_ten_questions(cc):
     assert got[0][0].startswith("Privacy notice") and got[0][1] is None  # the existing first-contact notice, before the first question
     first = got[1]
     assert first[0].startswith(CHECK["en"]["intro"]) and "Question 1 of 10" in first[0] and "Why buyers ask:" in first[0]
-    assert labels(first[1]) == ["Yes", "No", "Not sure"]
+    assert labels(first[1]) == ["✅ Yes", "❌ No", "🤔 Not sure"]
     questions = [t for t, _ in got if "Question " in t]
     assert len(questions) == 10 and all(CHECK["en"]["q_" + k] in q for k, q in zip(chat_check.KEYS, questions))
-    assert labels(got[-2][1]) == ["Johor Bahru", "Kulai", "Pontian", "Kota Tinggi", "Batu Pahat", "Muar", "Other", "Skip"]
+    assert labels(got[-2][1]) == ["Johor Bahru", "Kulai", "Pontian", "Kota Tinggi", "Batu Pahat", "Muar", "Other", "⏭️ Skip"]
     result, markup = got[-1]
     assert markup == {"remove_keyboard": True} and "Your JS-SEZ readiness: 5 out of 10." in result
     # gaps in the fixed order: docs, then sst (yes), einvoice, chain ... -> docs, einvoice, chain
@@ -82,8 +82,8 @@ def test_full_check_in_malay_from_the_start_button_district_skipped(cc):
     assert labels(start[1])[-1] == CHECK["ms"]["button"]  # the /start keyboard offers the check, in the bot's language
     got = run(e, "ms", ["yes"] * 10, None, start=CHECK["ms"]["button"])
     assert got[0][0].startswith("Privacy notice")  # /start is not a first message: the notice comes with the first question
-    assert "Soalan 1 daripada 10" in got[1][0] and labels(got[1][1]) == ["Ya", "Tidak", "Tidak pasti"]
-    assert CHECK["ms"]["district"] in got[-2][0] and labels(got[-2][1])[-2:] == ["Lain-lain", "Langkau"]
+    assert "Soalan 1 daripada 10" in got[1][0] and labels(got[1][1]) == ["✅ Ya", "❌ Tidak", "🤔 Tidak pasti"]
+    assert CHECK["ms"]["district"] in got[-2][0] and labels(got[-2][1])[-2:] == ["Lain-lain", "⏭️ Langkau"]
     result = got[-1][0]
     assert "Kesediaan JS-SEZ anda: 10 daripada 10." in result and CHECK["ms"]["none"] in result and "?src=chatcheck" in result
     for text, _ in got[1:]:

@@ -128,3 +128,16 @@ def test_entry_detail_scrubs_secrets_and_money_without_view_costs(a):
     assert e.c.get("/api/audit/export?ids=" + str(i), headers=e.O).status_code == 200  # the {entry} route does not swallow export
     x = other_tenant(e)
     assert e.c.get(f"/api/audit/{i}", headers=x).status_code == 404
+
+
+def test_an_entry_names_its_record(env):
+    e = env
+    from src.api.audit import NAMED
+    e.c.post("/api/settings", json={"address": "1 Jalan Satu"}, headers=e.O)
+    seen = lambda q: [e.c.get(f"/api/audit/{x['id']}", headers=e.O).json() for x in e.c.get("/api/audit/search?" + q, headers=e.O).json()["items"]]  # noqa: E731
+    assert seen("module=tenants")[0]["record"] == {"own_business": True}  # not the number of the business, the same on every settings change
+    t, me = e.sql("select tenant_id t, id from users where id=%s", (e.owner,))[0].values()
+    for entity, q in NAMED.items():
+        e.sql(q, (me, t))  # every one of them is a question the database understands
+    e.sql("insert into audit_log(tenant_id, actor, entity, entity_id, event) values (%s,'x','users',%s,'renamed')", (t, me))
+    assert seen("module=users&q=renamed")[0]["record"]["name"] == e.sql("select name from users where id=%s", (me,))[0]["name"]

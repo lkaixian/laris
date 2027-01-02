@@ -1,9 +1,9 @@
 """On-track rules for the tracker: how long something sat in its stage, and whether that is too long. Pure functions, no database.
-Day rules count calendar days in Malaysia time (pipeline.MY) between the stage start and `now`; "older than N days" means days > N.
+Day rules count calendar days on the business's own clock (db.tz()) between the stage start and `now`; "older than N days" means days > N.
 The no-reply rule is exact hours since the quote was sent. Defaults are constants here and are described in docs/tracker.md."""
 from datetime import datetime
 
-from .pipeline import MY
+from . import db
 
 QUOTE_SEND_DAYS = 3        # outbound draft or approved: waiting for approval / sending
 NO_REPLY_HOURS = 48        # outbound sent or read with no decision; a trade template's followup_hours replaces this
@@ -41,7 +41,7 @@ def heat(status: str, days: int) -> str | None:
 
 
 def days_in_stage(since: datetime, now: datetime) -> int:
-    return (now.astimezone(MY).date() - since.astimezone(MY).date()).days
+    return (now.astimezone(db.tz()).date() - since.astimezone(db.tz()).date()).days
 
 
 def overdue_reason(kind: str, status: str, since: datetime, now: datetime, *, sent_at: datetime | None = None,
@@ -51,7 +51,7 @@ def overdue_reason(kind: str, status: str, since: datetime, now: datetime, *, se
         return None
     age = days_in_stage(since, now)
     if kind == "quote":
-        if valid_until is not None and (valid_until - now.astimezone(MY).date()).days <= EXPIRES_DAYS:
+        if valid_until is not None and (valid_until - now.astimezone(db.tz()).date()).days <= EXPIRES_DAYS:
             return "expires soon"
         if status in ("draft", "approved") and age > QUOTE_SEND_DAYS:
             return "quote waiting for approval/sending"
@@ -71,6 +71,6 @@ def overdue_reason(kind: str, status: str, since: datetime, now: datetime, *, se
     elif kind == "order":  # NOT in KINDS (not on the tracker list yet): status is the chain stage, since its start, valid_until the invoice due date
         if status == "awaiting_deposit" and age > DEPOSIT_CHASE_DAYS:
             return "deposit not received"
-        if status == "awaiting_payment" and valid_until is not None and valid_until < now.astimezone(MY).date():
+        if status == "awaiting_payment" and valid_until is not None and valid_until < now.astimezone(db.tz()).date():
             return "invoice unpaid past its due date"
     return None

@@ -17,6 +17,14 @@ interface Conf { configured: boolean; max: number; codes: Code[] }
 interface Pay { bank_details: string | null; max: number; codes: Code[] }
 interface Qr { svg: string; amount: string; amount_in_qr: boolean; reference: string; merchant: string; bank: string }
 const S = {
+  howH: { en: 'How customers pay you', ms: 'Cara pelanggan membayar anda', zh: '客户如何向您付款', ta: 'வாடிக்கையாளர்கள் உங்களுக்குப் பணம் செலுத்தும் முறை' },
+  howP: { en: 'Your bank account or a QR code is enough, for deposits too.', ms: 'Akaun bank atau kod QR anda sudah memadai, untuk deposit juga.', zh: '有银行账户或二维码就够了，订金也一样。', ta: 'உங்கள் வங்கிக் கணக்கு அல்லது QR குறியீடு போதும், முன்பணத்துக்கும்.' },
+  how1: { en: 'The customer sees your bank account and QR on the page of their order.', ms: 'Pelanggan melihat akaun bank dan QR anda pada halaman pesanan mereka.', zh: '客户在订单页面看到您的银行账户和二维码。', ta: 'வாடிக்கையாளர் தங்கள் ஆர்டர் பக்கத்தில் உங்கள் வங்கிக் கணக்கையும் QR ஐயும் காண்பார்.' },
+  how2: { en: 'They pay, press "I have paid", and can add a picture of the slip.', ms: 'Mereka membayar, menekan "Saya sudah bayar", dan boleh menambah gambar resit.', zh: '客户付款后点“我已付款”，并可附上付款凭证照片。', ta: 'பணம் செலுத்தி "நான் செலுத்திவிட்டேன்" என்பதை அழுத்தி, ரசீதுப் படத்தையும் சேர்க்கலாம்.' },
+  how3: { en: 'You look at your account and record the payment. LARIS makes the receipt.', ms: 'Anda menyemak akaun dan merekod bayaran. LARIS membuat resit.', zh: '您核对账户并记录付款，LARIS 开出收据。', ta: 'உங்கள் கணக்கைப் பார்த்து கட்டணத்தைப் பதிவு செய்யுங்கள். LARIS ரசீதை உருவாக்கும்.' },
+  howBank: { en: 'Change your bank account', ms: 'Ubah akaun bank anda', zh: '更改银行账户', ta: 'வங்கிக் கணக்கை மாற்று' },
+  linkH: { en: 'Pay links that record themselves (optional)', ms: 'Pautan bayaran yang merekod sendiri (pilihan)', zh: '自动记录的付款链接（可选）', ta: 'தானாகப் பதிவாகும் கட்டண இணைப்புகள் (விருப்பம்)' },
+  linkP: { en: 'Only if you have an account with Billplz or Stripe: the customer pays the deposit online and LARIS records it for you. They charge their own fee.', ms: 'Hanya jika anda ada akaun Billplz atau Stripe: pelanggan membayar deposit dalam talian dan LARIS merekodnya untuk anda. Mereka mengenakan yuran sendiri.', zh: '仅在您有 Billplz 或 Stripe 账户时使用：客户在线付订金，LARIS 自动记录。对方会收取手续费。', ta: 'Billplz அல்லது Stripe கணக்கு இருந்தால் மட்டும்: வாடிக்கையாளர் முன்பணத்தை ஆன்லைனில் செலுத்துவார், LARIS பதிவு செய்யும். அவர்கள் தங்கள் கட்டணத்தை வசூலிப்பார்கள்.' },
   h: { en: 'Payment QR codes', ms: 'Kod QR bayaran', zh: '收款二维码', ta: 'கட்டண QR குறியீடுகள்' },
   lead: { en: 'Save up to {0} QR codes from your banks and e-wallets. An order can show any of them; a DuitNow QR also gets the amount and invoice number filled in. The money goes to your own account; record the payment on the order when it arrives.', ms: 'Simpan sehingga {0} kod QR daripada bank dan e-dompet anda. Pesanan boleh memaparkan mana-mana satu; QR DuitNow juga diisi dengan jumlah dan nombor invois. Wang masuk ke akaun anda sendiri; rekod bayaran pada pesanan apabila ia diterima.', zh: '最多可保存 {0} 个来自银行和电子钱包的二维码。订单可显示其中任何一个；DuitNow 二维码还会填入金额和发票号。款项进入您自己的账户；到账后请在订单上记录付款。', ta: 'உங்கள் வங்கிகள் மற்றும் மின்பணப்பைகளின் {0} QR குறியீடுகள் வரை சேமிக்கலாம். ஆர்டர் எதையும் காட்டலாம்; DuitNow QR இல் தொகையும் இன்வாய்ஸ் எண்ணும் நிரப்பப்படும். பணம் உங்கள் கணக்கிற்கே செல்லும்; வந்ததும் ஆர்டரில் பதிவு செய்யுங்கள்.' },
   where: { en: 'Use the lasting QR you can print from your bank or e-wallet (Maybank, CIMB, Touch \'n Go, Alipay and others), not a QR made for one payment.', ms: 'Guna QR kekal yang boleh dicetak daripada bank atau e-dompet anda (Touch \'n Go, Maybank, CIMB dan lain-lain), bukan QR untuk satu bayaran.', zh: '请使用银行或电子钱包（Touch \'n Go、Maybank、CIMB 等）可打印的长期二维码，不要用单次付款的二维码。', ta: 'உங்கள் வங்கி அல்லது மின்பணப்பையின் (Touch \'n Go, Maybank, CIMB போன்றவை) அச்சிடக்கூடிய நிரந்தர QR ஐப் பயன்படுத்துங்கள், ஒரே கட்டணத்துக்கான QR அல்ல.' },
@@ -110,7 +118,19 @@ export function DuitNowCard() {
 // Settings > Getting paid: the QR codes most shops use, then online payment for the ones that want it.
 export function GettingPaid() {
   useLang()
-  return <div className="mt-4 grid items-start gap-6 lg:grid-cols-2 [&>.card]:mt-0 [&>.card]:max-w-none"><DuitNowCard /><BillplzCard /><StripeCard /></div>
+  const b = useFetch<{ configured: boolean }>('/settings/billplz'), c = useFetch<{ configured: boolean }>('/settings/stripe')
+  return <div className="mt-4 grid gap-4 [&_.card]:max-w-none">
+    <section className="card" aria-labelledby="gp-h">
+      <h2 id="gp-h" className="text-lg font-semibold">{t(S.howH)}</h2>
+      <p className="text-sm text-muted">{t(S.howP)}</p>
+      <ol className="mt-3 grid list-decimal gap-1 pl-5 text-sm">{[S.how1, S.how2, S.how3].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
+      <p className="mt-3 text-sm"><a className="link" href="#/settings/business">{t(S.howBank)}</a></p>
+    </section>
+    <DuitNowCard />
+    <PageSetup key={String(!!(b.data?.configured || c.data?.configured))} open={!!(b.data?.configured || c.data?.configured)} title={t(S.linkH)} hint={t(S.linkP)} icon="revenue">
+      <div className="grid items-start gap-6 lg:grid-cols-2 [&>.card]:mt-0"><BillplzCard /><StripeCard /></div>
+    </PageSetup>
+  </div>
 }
 
 // On a supplier's page, for people who may record payments. Only the owner changes it: a swapped bank account is how invoice fraud works.

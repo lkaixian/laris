@@ -3,7 +3,7 @@
 For owners and staff. Matches the app on master at build log row 174. A live, editable copy of this manual is kept as a Claude doc ("LARIS User Manual"); this file is its snapshot in the repository.
 
 - **Who it is for:** owners and staff of a made-to-order shop (signage, printing, 3D printing) using LARIS to quote and track work.
-- **Roles:** the **Owner** can do everything. **Staff** see what their role allows; a button you lack permission for says which permission is missing. Owners create custom roles under **Roles**.
+- **Roles:** the **Owner** can do everything. **Staff** see what their role allows; a button you lack permission for says which permission is missing. Owners create custom roles under **Roles**. **Owner powers** (approving quotes, invoices, voiding, supplier prices, erasing a customer) can be switched on there one by one; the team, the roles and the settings always stay with the owner.
 - **Demo data:** the public demo uses synthetic data only. The demo login is in the README.
 
 ## Chapter 1: System navigation
@@ -15,6 +15,9 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 1. Open the LARIS web address in your browser.
 2. Type your email and password, then select **Sign in**.
 3. Forgot your password? Select **Forgot password?** on the sign-in screen and follow the emailed link.
+4. To use another email, open **Account**, then **Your email**. Type the new address and your password, and enter the code we send to the new address. If you own the business, its licence moves with you.
+
+> **Note:** before LARIS changes your password or email, the business name, address or bank details, or how customers pay you, it opens **Confirm it's you**. Approve it in the LARIS app on your phone, or enter a code from your authenticator app or your email. It then counts for 10 minutes.
 
 ### 1.2 Find your way with the sidebar
 
@@ -84,7 +87,7 @@ A job is the work you owe a customer; the Jobs page shows every job as a card on
 ### 2.1 How a job is created from a quote
 
 1. Open the quote from **Tracker**.
-2. When the customer says yes, select **Record customer accepted** (owner only).
+2. When the customer says yes, select **Record customer accepted** (the owner, or a role the owner allows to approve quotes).
 3. Select **Create job from quote**. The quote moves to **Job created** and a card appears in **To do** on **Jobs**.
 4. If you sent the customer an accept link, the job is created by itself when they type their name and accept.
 
@@ -136,7 +139,7 @@ Jobs that are done or have no due date have no colour.
 
 1. **Mine** shows jobs assigned to you; **Overdue** shows late jobs; **Status** shows one column.
 2. Select the cross on a filter chip to remove it, or **Clear all**.
-3. Select **Agenda** for a Monday-to-Sunday week (Malaysia time). Use **Previous week**, **This week** and **Next week**.
+3. Select **Agenda** for a Monday-to-Sunday week (the time zone of your business). Use **Previous week**, **This week** and **Next week**.
 
 ## Chapter 3: Tracking follow-ups
 
@@ -234,7 +237,7 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 
 ### 5.2 Filter
 
-1. Select **Filters**. Search the event words, pick **From** and **To** dates (Malaysia time), and choose **Person**, **Module** and **Action** (Created, Status changed, Other changes).
+1. Select **Filters**. Search the event words, pick **From** and **To** dates (the time zone of your business), and choose **Person**, **Module** and **Action** (Created, Status changed, Other changes).
 2. The days list now shows only days with matching entries. Remove a chip, or **Clear all**, to go back.
 
 ### 5.3 Choose entries and download them
@@ -257,6 +260,17 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 
 1. Open **Settings** and the **Business** tab, then choose a PNG, JPEG or WebP **Logo** up to 10 MB.
 2. LARIS shrinks it in your browser (longest side 512 pixels) so the saved logo stays under 200 KB. Select **Save**.
+
+### 6.3 Your own paper numbers (owner)
+
+1. Open **Settings**, **Quotes**, **Numbers on your papers**, and select **Change** beside a paper.
+2. Type the format. Letters, digits, spaces and `- / . _ # ( )` are allowed; the buttons add the running number, year, month and day.
+3. Enter the next running number and choose when it starts again at 1: every year, every month or never.
+4. Check the example and select **Save**. Papers already made keep their number.
+
+### 6.4 Your own Word paper (owner)
+
+Open **Document templates**. Get the starter file, change its look in Word, keep the words in double braces such as `{{customer_name}}`, and upload it. The list of words is on the same page and in the guide **Use your own Word paper for invoices and other documents** under Support.
 
 ## Chapter 7: The JS-SEZ readiness check in Telegram
 

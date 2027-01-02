@@ -4,7 +4,7 @@
 
 ## English
 
-**Between** SPARK SURGE, a project team in Johor, Malaysia ("we"), represented by [name and IC number of the person who signs], **and** [name of the business], SSM number [ ], represented by [name] ("the shop").
+**Between** Solventure Technologies, a project team in Johor, Malaysia ("we"), represented by [name and IC number of the person who signs], **and** [name of the business], SSM number [ ], represented by [name] ("the shop").
 
 1. **What this is.** The shop tries LARIS free of charge from [date] to [date]. No fee is due and nothing renews by itself. LARIS is a test version: parts can fail or change.
 2. **What the shop does.** It uses LARIS for real quotes and orders if it wishes, checks every quote, invoice and amount before it goes to a customer, keeps its own copy of anything it must not lose, and tells us what does not work.
@@ -19,7 +19,7 @@
 11. **Name and feedback.** We may use the shop's suggestions to improve LARIS. We use its name, logo or results in public only if it agrees in writing.
 12. **Law.** Malaysian law applies. Both sides first try to settle a dispute by talking.
 
-| | For SPARK SURGE | For the shop |
+| | For Solventure Technologies | For the shop |
 |---|---|---|
 | Name | [ ] | [ ] |
 | Phone and email | [ ] | [ ] |
@@ -29,7 +29,7 @@
 
 *Terjemahan pasukan projek, belum disemak oleh peguam atau penterjemah.*
 
-**Antara** SPARK SURGE, sebuah pasukan projek di Johor, Malaysia ("kami"), diwakili oleh [nama dan nombor KP penandatangan], **dan** [nama perniagaan], nombor SSM [ ], diwakili oleh [nama] ("kedai").
+**Antara** Solventure Technologies, sebuah pasukan projek di Johor, Malaysia ("kami"), diwakili oleh [nama dan nombor KP penandatangan], **dan** [nama perniagaan], nombor SSM [ ], diwakili oleh [nama] ("kedai").
 
 1. **Perkara ini.** Kedai mencuba LARIS secara percuma dari [tarikh] hingga [tarikh]. Tiada bayaran dan tiada pembaharuan automatik. LARIS ialah versi ujian: sebahagiannya mungkin gagal atau berubah.
 2. **Tugas kedai.** Kedai boleh menggunakan LARIS untuk sebut harga dan pesanan sebenar, menyemak setiap sebut harga, invois dan amaun sebelum dihantar kepada pelanggan, menyimpan salinan sendiri bagi perkara yang tidak boleh hilang, dan memberitahu kami apa yang tidak berfungsi.
@@ -44,7 +44,7 @@
 11. **Nama dan maklum balas.** Kami boleh menggunakan cadangan kedai untuk menambah baik LARIS. Kami menggunakan nama, logo atau hasil kedai secara terbuka hanya jika kedai bersetuju secara bertulis.
 12. **Undang-undang.** Undang-undang Malaysia terpakai. Kedua-dua pihak cuba menyelesaikan pertikaian melalui perbincangan dahulu.
 
-| | Bagi SPARK SURGE | Bagi kedai |
+| | Bagi Solventure Technologies | Bagi kedai |
 |---|---|---|
 | Nama | [ ] | [ ] |
 | Telefon dan e-mel | [ ] | [ ] |
@@ -52,6 +52,6 @@
 
 ## Before anyone signs
 
-- SPARK SURGE is not a registered business yet, so a person signs and is personally responsible. Ask the lawyer whether to register with SSM first.
+- Solventure Technologies is not a registered business yet, so a person signs and is personally responsible. Ask the lawyer whether to register with SSM first.
 - Clause 8 must match what the server really does on the day of signing: `/status` shows it under Backups.
 - Clause 9 must be done by hand if the shop does not delete its own business under Account (that takes 7 days).

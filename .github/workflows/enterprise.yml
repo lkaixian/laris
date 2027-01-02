@@ -14,6 +14,8 @@ on:
       - "scripts/release.py"
       - "src/license.py"
       - "scripts/first_owner.py"
+      - "scripts/db.Dockerfile"
+      - "scripts/db_tls.sh"
       - "scripts/licence.py"
       - "scripts/whose.sql"
       - "scripts/overview.py"
@@ -51,7 +53,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
-      - name: A vendor key, an installer's public key, a signed release 2026.0.4.BETA and a licence
+      - name: A vendor key, an installer's public key, a signed release 2026.0.11.BETA and a licence
         run: |
           set -euo pipefail
           git config user.email ci@example.test && git config user.name ci
@@ -59,12 +61,12 @@ jobs:
           PUB="$(python -c "import sys; sys.path.insert(0,'scripts'); import issue_license as i; print(i.keygen(__import__('pathlib').Path('$K')))")"
           echo "PUB=$PUB" >> "$GITHUB_ENV"
           echo "K=$K" >> "$GITHUB_ENV"
-          # release 2026.0.4.BETA is made from a commit one version above the one that gets installed
+          # release 2026.0.11.BETA is made from a commit one version above the one that gets installed
           cp VERSION "$RUNNER_TEMP/VERSION.keep"
-          echo 2026.0.4.BETA > VERSION && git commit -qam "ci: 2026.0.4.BETA" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
+          echo 2026.0.11.BETA > VERSION && git commit -qam "ci: 2026.0.11.BETA" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
           git reset -q --hard HEAD~1
           python scripts/issue_license.py issue --email owner@ci.example.test --plan enterprise --days 30 --seats 10 --org CI --key "$K" | grep '^LARIS1\.' > "$RUNNER_TEMP/licence.txt"
-          test "$(cat VERSION)" = "2026.0.4.ALPHA"
+          test "$(cat VERSION)" = "2026.0.11.ALPHA"
           ls -l "$RUNNER_TEMP/rel"
       - name: install
         run: |
@@ -86,6 +88,9 @@ jobs:
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
           PW="$pw" python tests/enterprise_2fa.py http://127.0.0.1:5000 ciowner
+          # every connection over the network to the database is encrypted, LARIS's and the backup's
+          docker compose exec -T backup sh -c 'psql "$DATABASE_URL" -Atc "select ssl from pg_stat_ssl where pid=pg_backend_pid()"' | tr -d '\r' | grep -qx t
+          docker compose exec -T db psql -U laris -d laris -Atc "select count(*), count(*) filter (where not ssl) from pg_stat_ssl join pg_stat_activity using (pid) where client_addr is not null" | tr -d '\r' | tee /dev/stderr | grep -q '|0$'
           ./enterprise/laris.sh devices | tee "$RUNNER_TEMP/devices"
           ./enterprise/laris.sh devices approve "$(sed -n 's/^  \([0-9a-f]\{8\}\)  waiting.*/\1/p' "$RUNNER_TEMP/devices" | head -n 1)"
           ./enterprise/laris.sh devices off
@@ -155,7 +160,7 @@ jobs:
           $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
           sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
           sudo cat "$U"/*.sql.gz.enc | head -c 8 | grep -q Salted__
-          docker run -d --name s3 --network laris_default rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
+          docker run -d --name s3 --network laris_edge rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
           docker exec s3 mkdir -p /data/shop; sleep 2
           OFFSITE_ENDPOINT=http://s3:9000 OFFSITE_BUCKET=shop OFFSITE_KEY_ID=ciid OFFSITE_SECRET=cisecretcisecret $L places add s3 "My bucket" --what records
           $L places change "My bucket" --move first
@@ -170,7 +175,7 @@ jobs:
           $L places remove "My bucket"; ! grep -q s31 backup-config/rclone.conf; docker rm -f s3
           test "$(stat -c %U backup-config/places.json)" = "$(id -un)"
           # LARIS Cloud: this LARIS plays our server, a Versity S3 gateway the storage behind it, which checks every signed link itself
-          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_default -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
+          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_edge -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
           sleep 4; [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7070/cloud)" = 403 ] || { docker logs gw; exit 1; }  # it refuses who has no signature
           cp .env "$RUNNER_TEMP/env"
           sed -i '/^LARIS_CLOUD/d' .env
@@ -230,23 +235,23 @@ jobs:
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail
-          cp "$RUNNER_TEMP/rel/laris-2026.0.4.BETA.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2026.0.4.BETA.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
+          cp "$RUNNER_TEMP/rel/laris-2026.0.11.BETA.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2026.0.11.BETA.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
           echo "tamper" >> "$RUNNER_TEMP/bad.tar.gz"
           if ./enterprise/laris.sh update "$RUNNER_TEMP/bad.tar.gz"; then echo "a tampered release was accepted"; exit 1; fi
-          test "$(cat VERSION)" = "2026.0.4.ALPHA"
+          test "$(cat VERSION)" = "2026.0.11.ALPHA"
           set -e
-          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.4.BETA.tar.gz"
-          test "$(cat VERSION)" = "2026.0.4.BETA"
+          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.11.BETA.tar.gz"
+          test "$(cat VERSION)" = "2026.0.11.BETA"
           curl -fsS http://127.0.0.1:5000/ready
           # the same version again is refused
-          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.4.BETA.tar.gz"; then echo "same version accepted"; exit 1; fi
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.11.BETA.tar.gz"; then echo "same version accepted"; exit 1; fi
       - name: the data survived the update, then roll back
         run: |
           set -euo pipefail
           pw="$(cat "$RUNNER_TEMP/pw")"
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
           ./enterprise/laris.sh rollback
-          test "$(cat VERSION)" = "2026.0.4.ALPHA"
+          test "$(cat VERSION)" = "2026.0.11.ALPHA"
           curl -fsS http://127.0.0.1:5000/ready
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
       - name: security update
@@ -479,7 +484,7 @@ jobs:
           node-version: 24
       - run: pip install pytest -r requirements.txt
       - name: The tool without a database
-        run: python -m pytest -q --noconftest tests/test_enterprise_win.py
+        run: python -m pytest -q --noconftest tests/test_enterprise_win.py tests/test_aitools.py
       # a change to the test alone does not build the same file again
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: exe
@@ -516,7 +521,7 @@ jobs:
       - name: A newer one, to update to
         if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
-        run: enterprise/windows/build.ps1 -Parts parts -Version 2026.0.4.BETA -Out next -Fast
+        run: enterprise/windows/build.ps1 -Parts parts -Version 2026.0.11.BETA -Out next -Fast
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4  # here, not at the end: a failed test must not lose the build
         if: steps.exe.outputs.cache-hit != 'true'
         with:
@@ -530,7 +535,7 @@ jobs:
         run: Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Where-Object Status -eq Running | Stop-Service -Force
       - name: The whole life
         shell: pwsh
-        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.4.BETA.exe "$env:RUNNER_TEMP/fx"
+        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.11.BETA.exe "$env:RUNNER_TEMP/fx"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

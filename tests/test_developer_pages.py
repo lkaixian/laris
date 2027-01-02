@@ -55,19 +55,63 @@ def test_the_numbers_and_names_are_the_real_ones():
     assert ", ".join(mcp.SUPPORTED) in PAGE and all(f"<C>{x['name']}</C>" in PAGE for x in [*mcp.TOOLS, mcp.LIST])
     assert ai_connect.ACCESS_SECONDS == 3600 and f"{ai_connect.REFRESH_DAYS} days" in TEXT
     assert outbound.MAX_FAILURES == 20 and "[t(S.l6), '20']" in PAGE and "After 20 failures" in TEXT
-    for event in ("job.created", "job.done", "payment.recorded", "delivery.signed"):
+    for event in ("enquiry.created", "job.created", "job.done", "payment.recorded", "delivery.signed"):
         assert f"'{event}'" in outbound.EVENTS and f"<C>{event}</C>" in PAGE
-    for x in read_api.r.routes:
-        assert x.path == "/api/v1/openapi.json" or f"<C>{x.path}</C>" in PAGE
-        assert set(re.findall(r"\w+", (re.search(rf"<C>{x.path}</C>.*?(?:, <C>([\w, ]+)</C>\]|, ''\])", PAGE) or [0, ""])[1] or "")) == {q.name for q in x.dependant.query_params} - {"limit", "cursor", "offset"}
     assert f"Up to {ai_commands.MOST} ready-made jobs" in TEXT and "50 records, or up to 200 with limit" in TEXT
-    fields = set(public_api.PriceIn.model_fields) | {"items[]." + f for f in public_api.PriceItem.model_fields}
-    assert all(f"['{f}'," in PAGE for f in fields)
+
+
+def calls(host="") -> list[dict]:
+    """Every call in developers/api.ts, with its samples as a reader copies them."""
+    out = subprocess.run([shutil.which("node"), "--input-type=module", "-e", f"""import {{ APIS, errorBody, request }} from {json.dumps((WEB / 'developers/api.ts').as_uri())}
+console.log(JSON.stringify(APIS.map(a => ({{ ...a, sample: request({json.dumps(host)}, a), errors: a.bad.map(errorBody) }}))))"""], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_each_call_has_a_page_with_its_real_parameters_and_working_samples(tmp_path):
+    routes = {x.path: x for x in [*read_api.r.routes, *public_api.r.routes] if x.path.startswith("/api/v1/") and x.path != "/api/v1/openapi.json"}
+    asked = []
+
+    class Laris(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = self.rfile.read(int(self.headers["Content-Length"])) if self.command == "POST" else b""
+            asked.append((self.command, self.path, self.headers["X-API-Key"], json.loads(body or "null")))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"hello": 1}')
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+
+    fake = HTTPServer(("127.0.0.1", 0), Laris)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    try:
+        all_ = calls(f"http://127.0.0.1:{fake.server_port}")
+        assert {a["path"] for a in all_} == set(routes)
+        for a in all_:
+            route = routes[a["path"]]
+            assert route.methods == {a["how"]} and [q[0] for q in a.get("query", [])] == [q.name for q in route.dependant.query_params], a["id"]
+            if a.get("body"):
+                assert {f[0] for f in a["body"]} == set(public_api.PriceIn.model_fields) | {"items[]." + f for f in public_api.PriceItem.model_fields}
+            (tmp_path / "a.mjs").write_text(a["sample"]["Node.js"], encoding="utf-8")
+            (tmp_path / "a.py").write_text(a["sample"]["Python"], encoding="utf-8")
+            runs = [[shutil.which("node"), "a.mjs"]] + ([[sys.executable, "a.py"]] if importlib.util.find_spec("requests") else [])
+            query = "&".join(f"{k}={v}" for k, v in a.get("ask", {}).items())
+            for run in runs:
+                asked.clear()
+                out = subprocess.run(run, cwd=tmp_path, env={**os.environ, "LARIS_API_KEY": "lar_test"}, capture_output=True, text=True, timeout=30)
+                assert out.returncode == 0 and "hello" in out.stdout, out.stderr
+                assert asked == [(a["how"], a["path"] + ("?" + query if query else ""), "lar_test", a.get("send"))]
+            assert a["path"] in a["sample"]["curl"] and query in a["sample"]["curl"] and ("-X POST" in a["sample"]["curl"]) == (a["how"] == "POST")
+    finally:
+        fake.shutdown()
 
 
 def test_every_text_is_in_four_languages():
     rows = re.findall(r"\bx\(((?:'(?:[^'\\]|\\.)*'(?:, )?)+)\)", TEXT)
-    assert len(rows) > 150
+    assert len(rows) > 220
     for r in rows:
         four = re.findall(r"'((?:[^'\\]|\\.)*)'", r)
         assert len(four) == 4 and all(four), r[:80]
@@ -136,9 +180,12 @@ def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
     chrome, support = ((WEB / n).read_text(encoding="utf-8") for n in ("SiteChrome.tsx", "Support.tsx"))
     nav = re.findall(r"href: '([^']+)' \}", chrome.split("SITE_NAV", 1)[1].split("].filter", 1)[0])
     server = [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.NAV]
-    assert nav == server and not {"#/developers", "/privacy"} & set(nav)
-    foot = re.findall(r"\['([#/][^']+)', ", chrome.split("const FOOT", 1)[1].split("] as [", 1)[0])
-    assert foot + ["#/login"] == [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.FOOT]
+    assert nav == server and len(nav) == 6 and "/status" in nav and "/privacy" not in nav
+    products = re.findall(r"to: '([^']+)', name: \{ en: '([^']+)'.*?line: \{ en: '([^']+)'", chrome.split("PRODUCTS: ", 1)[1].split("\n]", 1)[0])
+    assert len(products) == 6 and products == [(h.removeprefix("/") if h.startswith("/#") else h, n, x) for h, n, x, _ in sitepage.PRODUCTS]
+    foot = chrome.split("const FOOT", 1)[1].split("\n]\n", 1)[0]
+    assert re.findall(r"\n    \['([^']+)', ", foot) == [h.removeprefix("/") if h.startswith("/#") else h for _, links in sitepage.FOOT for h, _ in links]
+    assert re.findall(r"\n  \[\{ en: '([^']+)'", foot) == [t for t, _ in sitepage.FOOT] and f"SALES = '{sitepage.SALES}'" in (WEB / "ContactUs.tsx").read_text(encoding="utf-8")
     for href in ("#/developers/start", *sitepage.PAPERS):  # what left the menu has its own part on the Support page
         assert f"['{href}'," in support, href
     for page in (privacypage.privacy("x.test"), privacypage.terms("x.test"), privacypage.deletion()):
@@ -176,3 +223,37 @@ def test_the_samples_walk_through_every_page_of_a_list(tmp_path):
             assert len(asked) == 2 and all("status=todo" in p and k == "lar_test" for p, k in asked)
     finally:
         fake.shutdown()
+
+
+def test_the_n8n_workflows_hold_no_secret_and_check_the_signature():
+    files = sorted((WEB.parent / "public/n8n").glob("*.json"))
+    assert {f.stem for f in files} == set(re.findall(r"'(laris-[a-z-]+)'\]", PAGE)) and len(files) == 3
+    for f in files:
+        flow = json.loads(f.read_text(encoding="utf-8"))
+        nodes = {n["name"]: n for n in flow["nodes"]}
+        assert not any("credentials" in n for n in nodes.values()) and "pinData" not in flow
+        ends = {to["node"] for kinds in flow["connections"].values() for outs in kinds.values() for out in outs for to in out}
+        assert ends | set(flow["connections"]) == set(nodes) - {"Read me first"}  # every node is joined to another
+        if "LARIS records" in nodes:
+            assert nodes["LARIS records"]["parameters"]["endpointUrl"].endswith("/api/mcp")
+            continue
+        assert nodes["LARIS"]["parameters"]["options"] == {"rawBody": True}
+        signed, event = nodes["Really from LARIS, and the right event"]["parameters"]["conditions"]["conditions"]
+        assert "x-laris-signature" in signed["rightValue"] and f"'{event['rightValue']}'" in outbound.EVENTS
+
+
+def test_the_product_pages_show_real_looks_pictures_and_links():
+    from src.shop_design import DESIGNS
+    text, page = ((WEB / n).read_text(encoding="utf-8") for n in ("productText.ts", "Product.tsx"))
+    looks = re.findall(r"\{ id: '(\w+)', name: x\('([^']+)'.*?bg: '(#\w+)', ink: '(#\w+)', go: '(#\w+)'", text)
+    want = json.dumps(DESIGNS, ensure_ascii=False)
+    assert [k[0] for k in looks] == re.findall(r'"id": "(\w+)"', want) and len(looks) == 7
+    assert all(v in want for k in looks for v in k)
+    pics = {*re.findall(r"pic: '([\w-]+)'", text), *re.findall(r'name="([a-z-]+)"', page.split("function Web", 1)[1]), "owner", "staff"} - {"pr-who", "pr-look"}
+    assert len(pics) > 15 and not [p for p in pics if not (WEB.parent / f"public/shots/product-{p}.webp").exists()]
+    guides = set(re.findall(r"\bart\('([\w-]+)'", (WEB / "help/support.ts").read_text(encoding="utf-8")))
+    links = set(re.findall(r"#/support/([\w-]+)", text + page))
+    assert links and links <= guides, links - guides
+    menu = (WEB / "SiteChrome.tsx").read_text(encoding="utf-8")
+    ids = re.findall(r"^  (\w+): \{\n    name:", text.replace("\r", "").split("PAGES", 1)[1], re.M)
+    assert re.findall(r"#/product/(\w+)", menu) == ids and len(ids) == 5

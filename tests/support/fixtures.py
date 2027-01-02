@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import ai_log, clock, db, pipeline, scheduler
+from src.channels import telegram
 from src.api import deps, webhooks
 from src.api.deps import Services
 from src.app import app
@@ -15,6 +16,7 @@ from src.app import app
 from .pg import pg_url  # noqa: F401  (re-exported fixture)
 
 _TODAY = pipeline.today_my()
+real_today = pipeline.today_my
 pipeline.today_my = lambda: _TODAY  # one date for the whole run: a run that crossed midnight compared yesterday with today
 
 
@@ -50,7 +52,7 @@ class FakeSvc(Services):
         self.ilmu = httpx.Client(transport=httpx.MockTransport(handler))
 
     def send(self, channel, to, text, phone_id=None):
-        self.sent.append((channel, to, text))
+        self.sent.append((channel, to, telegram._rich(text)["text"] if channel == "telegram" else text))  # as the reader sees it
         self.via = getattr(self, "via", []) + [phone_id]
         return f"wamid.{len(self.sent)}"
 
@@ -76,6 +78,10 @@ class Env:
         with db.tx(role, self.owner, tenant=db.ALL_TENANTS) as c:
             cur = c.execute(q, p)
             return cur.fetchall() if cur.description else None
+
+    def confirmed(self):
+        """Every sign-in has just passed "confirm it's you" (src/api/account.py, tests/test_account.py)."""
+        self.sql("update sessions set confirmed_at=now()")
 
     def enquire(self, items, text="10 small parts", headers=None, channel="web"):
         self.ai.payload = {"items": items}

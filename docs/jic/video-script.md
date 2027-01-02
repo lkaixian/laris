@@ -1,6 +1,6 @@
 # JIC video script (3:00, English only)
 
-Record **after** `deploy-checklist.md` is done, on https://laris.larmkx.com, in light mode, with "Load Johor demo" loaded. All data is synthetic. `screens/` shows each screen as it looked on a local build.
+Record **after** `deploy-checklist.md` is done, on https://larisniaga.com, in light mode, with "Load Johor demo" loaded. All data is synthetic. `screens/` shows each screen as it looked on a local build.
 
 Before recording: make the buyer profile link and the SGD accept link, and keep each open in its own tab. Never show a password, key or the link address bar.
 

@@ -152,6 +152,15 @@ def test_containers_are_locked_down():
     assert "latest" not in compose()["tunnel"]["image"] and "cap_add" not in compose()["app"] and "cap_add" not in compose()["tunnel"]
 
 
+def test_the_database_is_reached_encrypted_and_only_with_its_own_certificate():
+    root = Path(__file__).resolve().parents[1]
+    s = compose() | {"maker": yaml.safe_load(root.joinpath("docker-compose.stores.yml").read_text(encoding="utf-8"))["services"]["maker"]}
+    for name in (n for n, x in s.items() if "@db:5432" in str(x.get("environment"))):
+        env = s[name]["environment"]
+        assert (env["PGSSLMODE"], env["PGSSLROOTCERT"]) == ("verify-full", "/certs/server.crt") and "dbcert:/certs:ro" in s[name]["volumes"], name
+    assert "dbcert:/certs" in s["db"]["volumes"] and "ssl=on" in root.joinpath("scripts/db_tls.sh").read_text(encoding="utf-8")
+
+
 def test_every_service_has_a_memory_limit():
     assert all(s.get("mem_limit") for s in compose().values())
 

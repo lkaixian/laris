@@ -9,7 +9,12 @@ export const LANGS: [Lang, string, string][] = [['en', 'English', 'en-MY'], ['ms
 
 const KEY = 'laris.lang'
 const isLang = (v: unknown): v is Lang => v === 'en' || v === 'ms' || v === 'zh' || v === 'ta'
-const read = (): Lang => { try { const v = localStorage.getItem(KEY); return isLang(v) ? v : 'en' } catch { return 'en' } }
+// The first of the browser's own languages that LARIS has: a customer who opens a quotation on a Malay phone reads Malay.
+export const ofBrowser = (list: readonly string[] = []): Lang => list.map(x => x.slice(0, 2).toLowerCase()).find(isLang) ?? 'en'
+const read = (): Lang => {
+  try { const v = localStorage.getItem(KEY); if (isLang(v)) return v } catch { /* storage blocked */ }
+  return typeof document === 'undefined' ? 'en' : ofBrowser(navigator.languages)
+}
 let lang: Lang = read()
 const subs = new Set<() => void>()
 if (typeof document !== 'undefined') document.documentElement.lang = lang

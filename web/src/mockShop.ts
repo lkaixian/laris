@@ -24,12 +24,18 @@ let shop: ShopData = {
     { type: 'faq', title: 'Questions customers ask', items: [{ q: 'Do you install signboards?', a: 'Yes, inside Johor Bahru. Tell us the address when you ask for a price.' }, { q: 'What file do you need?', a: 'A PDF or a clear photo of your design.' }] },
     { type: 'button', text: 'Chat with us on WhatsApp', action: 'whatsapp' }, { type: 'contact', ...contact, hours: 'Mon to Sat, 9 am to 6 pm' }] },
   designs: [D('fresh', 'Fresh', 'Segar', '清新', '#ffffff', '#14211b', '#0b6b4a'), D('harbour', 'Harbour', 'Pelabuhan', '海港', '#f5f9fc', '#12263a', '#0b5cad', { header: 'centre' }), D('clay', 'Clay', 'Tanah liat', '陶土', '#fffaf3', '#33231a', '#a3400f', { corners: 'round', products: 'large' }),
-    D('heritage', 'Heritage', 'Warisan', '传统', '#fbf8f1', '#2a2620', '#7a2e2e', { font: 'classic', corners: 'square', header: 'centre' }), D('night', 'Night', 'Malam', '夜色', '#14181b', '#f2f5f4', '#5fd0a0'), D('plain', 'Plain', 'Ringkas', '简约', '#ffffff', '#111111', '#111111', { corners: 'square', products: 'list' })],
+    D('heritage', 'Heritage', 'Warisan', '传统', '#fbf8f1', '#2a2620', '#7a2e2e', { font: 'classic', corners: 'square', header: 'centre' }), D('bright', 'Bright', 'Ceria', '明亮', '#ffffff', '#1f1633', '#b3246b', { corners: 'round' }), D('night', 'Night', 'Malam', '夜色', '#14181b', '#f2f5f4', '#5fd0a0'), D('plain', 'Plain', 'Ringkas', '简约', '#ffffff', '#111111', '#111111', { corners: 'square', products: 'list' })],
   templates: [{ id: 'catalogue', name: T('Product catalogue', 'Katalog produk', '产品目录'), blocks: [list, { type: 'contact', ...contact }] }, { id: 'services', name: T('Services and past work', 'Servis dan hasil kerja', '服务与作品'), blocks: [...about, gallery, faq, { type: 'contact', ...contact }] },
     { id: 'full', name: T('Full page', 'Halaman penuh', '完整页面'), blocks: [...about, list, gallery, faq, { type: 'contact', ...contact }] }],
 }
 let n = 0
+let site: object | null = null
 export function mockShop(method: string, p: string, body: Record<string, unknown>): unknown {
+  if (p.startsWith('/shop/site')) {
+    if (method === 'PUT' || p.endsWith('/live')) site = { live: p.endsWith('/live') && !!body.live, shop_open: shop.enabled, preview: '#sample-preview', address: '/shop/sample-signs/', files: 12, bytes: 820_000, uploaded_at: new Date().toISOString(), notes: { left_out: ['contact.php'], outside: ['fonts.example.com'], no_enquiry: true } }
+    if (method === 'DELETE') site = null
+    return { site, pages: new URLSearchParams(location.search).get('licence') === 'free' ? 1 : null }
+  }
   if (p.startsWith('/public/shop/')) return { business: shop.business, items: products.map(x => ({ ...x, picture: false })), enquiry_url: '#', logo_url: shop.page.show_logo ? shop.logo_url : null, banner: shop.banner, ...shop.page }
   if (p === '/shop/pictures') return { id: `mock-${++n}` }
   if (p === '/settings/shop') shop = { ...shop, enabled: !!body.enabled, path: body.enabled ? `/#/shop/${shop.slug}` : null }

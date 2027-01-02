@@ -12,12 +12,27 @@ TESS_TIMEOUT = 30
 _SLOTS = threading.BoundedSemaphore(2)  # the engines are the heaviest work on a small server: more uploads at once wait their turn
 
 
+def _endless(data: bytes) -> bool:
+    """A JPEG can hold thousands of tiny passes over a large picture: a small file that takes hours to unpack. A real one has about ten."""
+    return data.startswith(b"\xff\xd8") and data.count(b"\xff\xda") > 100
+
+
+def open_picture(data: bytes, most: int = 40_000_000):
+    """A PNG, JPEG or WebP somebody sent, not unpacked yet. OSError when it is none of these or would take too much to unpack."""
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+    if im.width * im.height > most or _endless(data):
+        raise OSError("too much to unpack")
+    return im
+
+
 def _open_image(image_bytes):
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS  # Pillow raises DecompressionBombError at 2x this; MAX_PIXELS below stops sooner
     im = Image.open(io.BytesIO(image_bytes))
-    if im.width * im.height > MAX_PIXELS:
+    if im.width * im.height > MAX_PIXELS or _endless(image_bytes):
         raise OcrError(f"image too large ({im.width}x{im.height})")
     return im
 

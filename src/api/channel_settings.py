@@ -5,6 +5,7 @@ import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from .. import tgbots
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, write_ctx
 
@@ -23,7 +24,7 @@ def _view(ctx: Ctx) -> dict:
     set_scope(str(ctx.tenant_id))
     me = str(ctx.tenant_id).lower()
     env = lambda k: os.environ.get(k, "").strip().lower() == me
-    return {"wa_phone_number_id": pn, "whatsapp_mapped": bool(pn) or env("WHATSAPP_TENANT_ID"), "telegram_mapped": env("TELEGRAM_TENANT_ID") or bool(ctx.conn.execute("select 1 from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()),
+    return {"wa_phone_number_id": pn, "whatsapp_mapped": bool(pn) or env("WHATSAPP_TENANT_ID"), "telegram_mapped": env("TELEGRAM_TENANT_ID") and not tgbots.server_bot_off(ctx.conn, ctx.tenant_id) or bool(ctx.conn.execute("select 1 from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()),
             "tenants_total_hint": many}  # true = several businesses: an unmapped channel drops unknown senders
 
 

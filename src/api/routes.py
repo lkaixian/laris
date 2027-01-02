@@ -17,12 +17,14 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import doc_mail, features, flags, fx, license as lic
-from .. import pipeline, quote_doc, quote_pdf, quote_send, tgbots
+from .. import db, doc_mail, features, flags, fx, license as lic
+from .. import numbering, pipeline, quote_doc, quote_pdf, quote_send, tgbots
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
+from .auth_routes import must_confirm
+from .license_routes import is_admin
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -98,7 +100,7 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
     t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, app_backdrop, app_glass, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language, u.photo from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
+    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' and (u.telegram_until is null or u.telegram_until > now()) as tg, u.language, u.photo from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
@@ -106,11 +108,14 @@ def me(ctx: Ctx = Depends(read_ctx)):
     off = {"hidden_screens": gone} if gone else {}  # only said when something is off
     if lic.configured() and (b := lic.badge(lic.status(ctx.conn, ctx.tenant_id))):
         off["plan_badge"] = b  # beside the account name
+    if is_admin(ctx):
+        off["desk"] = True  # the LARIS team's own account: its pages show in the menu
     if ctx.set_up_first:
         off["two_step_needed"] = True  # nothing else opens until it is set up
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "photo": ro["photo"], "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
+                               **db.abroad(),
                                **{k: t[k] for k in ("app_backdrop", "app_glass") if t[k]},
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
@@ -118,6 +123,8 @@ def me(ctx: Ctx = Depends(read_ctx)):
 @r.get("/tracker")
 def tracker(ctx: Ctx = Depends(read_ctx)):
     rows = ctx.conn.execute(SUMMARY + " where d.tenant_id = %s order by updated_at desc limit 500", (ctx.tenant_id,)).fetchall()  # newest 500; search finds older ones
+    have = {d["id"] for d in rows}  # and every quote still to be approved or sent, however old: this list is also the Approvals page
+    rows += [d for d in ctx.conn.execute(SUMMARY + " where d.tenant_id = %s and d.direction = 'out' and d.status in ('draft', 'approved') order by d.created_at desc limit 300", (ctx.tenant_id,)).fetchall() if d["id"] not in have]
     return reply(ctx, {"received": [summary(ctx, d) for d in rows if d["direction"] == "in"],
                        "sent": [summary(ctx, d) for d in rows if d["direction"] == "out"]})
 
@@ -181,7 +188,7 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """The quotation exactly as the PDF and the customer exports show it (same model), plus which channels can send it. Selling prices only."""
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p),
+    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "party_id": d["party_id"], "channels": _channels(p),
                        "whatsapp_on": bool(os.environ.get("WHATSAPP_TOKEN") or tgbots.has_number(ctx.conn, ctx.tenant_id)), "own_whatsapp": bool(_own_phone(ctx, doc_id))})
 
 
@@ -194,7 +201,7 @@ def _own_phone(ctx: Ctx, doc_id) -> str | None:
 @r.post("/documents/{doc_id}/whatsapp")
 def whatsapp_quote(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """Owner: a ready message with the customer's page, to send from the shop's own WhatsApp: {phone, text}. Nothing is sent and the status stays."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
@@ -267,13 +274,18 @@ def move(ctx: Ctx, doc_id: UUID, d: dict, to: str, reason: str | None = None):
 
 @r.post("/documents/{doc_id}/transition")
 def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depends(write_ctx)):
-    if not ctx.owner:  # staff-class moves (parsed, reviewed, read ...) are document work; owner-class ones the DB guard refuses a non-owner anyway
+    # staff-class moves (parsed, reviewed, read ...) are document work; the owner-class ones need the power, which the DB guard checks again
+    if not ctx.perms & {"approve_quotes", "promote_to_cost_book"}:
         require_perm(ctx, "upload_documents")
     d = get_doc(ctx, doc_id, lock=True)
+    if ("approve_quotes" if d["direction"] == "out" else "promote_to_cost_book") not in ctx.perms:
+        require_perm(ctx, "upload_documents")
     c, to = ctx.conn, body.to
     if to == d["status"]:  # the DB guard treats same-status as a no-op; we must not re-send / re-stamp
         raise ApiError(409, "conflict", f"document is already {to}")
     if to == "sent" and d["direction"] == "out":
+        if body.deliver and lic.configured() and lic.status(c, ctx.tenant_id)["quiet"]:
+            raise ApiError(403, "account_limited", lic.LIMITED)
         lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))
@@ -296,7 +308,7 @@ class SendQuote(BaseModel, extra="forbid"):
 def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Owner action: send the customer PDF on one channel. From approved it also moves the quote to sent (only once the send worked);
     from sent / read it is a resend and the status stays."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
@@ -424,8 +436,9 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
 SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "app_backdrop", "app_glass", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
             "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label",
-            "chop_data_url", "letterhead_data_url")
+            "chop_data_url", "letterhead_data_url", "time_zone")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
+WHO_IS_PAID = ("display_name", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "issuer_email", "issuer_phone")  # who a customer deals with and where the money goes
 MAX_LOGO = 200_000  # decoded bytes
 IMAGES = {"logo_data_url": (MAX_LOGO, "logo"), "chop_data_url": (MAX_LOGO, "company chop"), "letterhead_data_url": (600_000, "letterhead")}
 
@@ -479,32 +492,68 @@ class SettingsEdit(BaseModel, extra="forbid"):
     invoice_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # INV
     receipt_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # RC
     white_label: bool | None = None  # null = off
+    time_zone: str | None = Field(None, max_length=60)  # the business's own clock, as Area/City; null = Malaysia
 
 
 @r.post("/settings")
-def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
+def edit_settings(body: SettingsEdit, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Margin floor, the issuer details printed on the quote PDF, and branding (name, colour, logo). Owner only; the change is audited."""
     require_owner(ctx)
     sets = body.model_dump(exclude_unset=True)
     if not sets:
         raise ApiError(422, "empty", "nothing to change")
     for k, v in (("quote_validity_days", 30), ("quote_prefix", "QT"), ("doc_language", "en"), ("proforma_prefix", "PF"),
-                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False)):
+                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False), ("time_zone", db.HOME_NAME)):
         if k in sets and sets[k] is None:  # NOT NULL columns: null puts the default back
             sets[k] = v
+    if "time_zone" in sets and not db.known_zone(ctx.conn, sets["time_zone"]):
+        raise ApiError(422, "unknown_time_zone", "Choose a time zone from the list.")
     if sets.get("brand_color"):
         sets["brand_color"] = sets["brand_color"].lower()
     for k, (limit, what) in IMAGES.items():
         if sets.get(k):
             sets[k] = logo_ok(sets[k], limit, what)
     old = ctx.conn.execute(f"select {SEL} from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
+    own = numbering.own(ctx.conn, ctx.tenant_id)
+    if any(col in sets and sets[col] != old[col] and kind in own for kind, (_, col, _t) in numbering.KINDS.items()):
+        raise ApiError(409, "own_numbers", "This paper has its own number format. Change it under Settings, Quotes, Numbers.")
     if (sets.get("sst_registered") or (old["sst_registered"] and "sst_registered" not in sets)) and not (sets.get("sst_no") or old["sst_no"]):
         raise ApiError(422, "sst_no_needed", "an SST-registered business must give its SST number")
+    # a form sends all its fields, so only a real change asks; filling in what was empty does not, except where the money goes
+    if any(k in sets and (sets[k] or None) != (old[k] or None) and (old[k] or k == "bank_details") for k in WHO_IS_PAID):
+        must_confirm(ctx, request)
     new = ctx.conn.execute("update tenants set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(t)s returning " + SEL,
                            {**sets, "t": ctx.tenant_id}).fetchone()
     mask = lambda d: {k: "[image]" if k in IMAGES and v else v for k, v in d.items()}  # the audit log is append-only: no image bytes in it
     audit(ctx, "tenants", ctx.tenant_id, "settings changed: " + ",".join(sorted(sets)), mask({k: old[k] for k in sets}), mask({k: new[k] for k in sets}))
     return reply(ctx, new)
+
+
+@r.get("/settings/numbers")
+def numbers(ctx: Ctx = Depends(read_ctx)):
+    """The number format of every paper, the next number, and what it will look like."""
+    require_owner(ctx)
+    return reply(ctx, numbering.listed(ctx.conn, ctx.tenant_id))
+
+
+Paper = Literal["quote", "proforma", "delivery_order", "invoice", "receipt", "credit_note", "cpo", "so", "spo", "grn"]
+
+
+class NumbersEdit(BaseModel, extra="forbid"):
+    format: str | None = Field(None, max_length=60)  # empty = the standard one; the three below: left out = as it is
+    restart: Literal["year", "month", "never"] | None = None
+    next_number: int | None = Field(None, ge=1, le=99_999_999)
+
+
+@r.put("/settings/numbers/{kind}")
+def edit_numbers(kind: Paper, body: NumbersEdit, ctx: Ctx = Depends(write_ctx)):
+    """How one paper is numbered from now on. Papers already made keep their number. Owner only; the change is audited."""
+    require_owner(ctx)
+    pick = lambda: next({k: x[k] for k in ("kind", "format", "restart", "next_number")} for x in numbering.listed(ctx.conn, ctx.tenant_id) if x["kind"] == kind)
+    old = pick()
+    numbering.save(ctx.conn, ctx.tenant_id, kind, body.format, body.restart, body.next_number)
+    audit(ctx, "tenants", ctx.tenant_id, "settings changed: numbers", old, pick())
+    return reply(ctx, numbering.listed(ctx.conn, ctx.tenant_id))
 
 
 @r.get("/followups")
@@ -517,7 +566,7 @@ def followups(ctx: Ctx = Depends(read_ctx)):
            where d.tenant_id=%s and f.state='pending' and d.direction='out' order by f.due_at, f.id""", (ctx.tenant_id,)).fetchall()
     now = datetime.now(timezone.utc)
 
-    def age(x):  # calendar days since the quote was sent (Malaysia time), the same heat bands as the tracker
+    def age(x):  # calendar days since the quote was sent (the business's own time), the same heat bands as the tracker
         days = tr.days_in_stage(x["sent_at"] or x["due_at"], now)
         return {"days_waiting": days, "heat": tr.heat("sent", days)}
     return reply(ctx, sorted(({**x, **age(x), "suggested_text": pipeline.followup_text(ctx.conn, x["document_id"])} for x in rows),
@@ -541,7 +590,7 @@ def followup_act(fid: UUID, body: FollowupAct, request: Request, ctx: Ctx = Depe
             ok = pipeline.send_followup(c, svc(request).send, f["document_id"])
         except Exception:
             log.exception("follow-up %s not delivered", fid)
-            raise ApiError(502, "delivery_failed", "could not reach the customer; follow-up stays pending")
+            raise ApiError(503, "delivery_failed", "could not reach the customer; follow-up stays pending")
         if not ok:
             raise ApiError(409, "no_contact", "no chat contact on file for this customer; skip it or call them")
     state = "sent" if body.action == "send" else "skipped"
@@ -559,7 +608,7 @@ def fields(ctx: Ctx = Depends(read_ctx)):
 
 @r.get("/field-proposals")
 def field_proposals(ctx: Ctx = Depends(read_ctx)):
-    require_owner(ctx)
+    require_perm(ctx, "decide_field_proposals")
     return reply(ctx, ctx.conn.execute(
         "select id, key, sample_values, status from field_proposals where tenant_id=%s order by status, key",
         (ctx.tenant_id,)).fetchall())
@@ -573,7 +622,7 @@ class Decision(BaseModel, extra="forbid"):
 
 @r.post("/field-proposals/{pid}/decide")
 def decide_proposal(pid: UUID, body: Decision, ctx: Ctx = Depends(write_ctx)):
-    require_owner(ctx)
+    require_perm(ctx, "decide_field_proposals")
     c = ctx.conn
     p = c.execute("select * from field_proposals where id=%s and tenant_id=%s for update", (pid, ctx.tenant_id)).fetchone()
     if not p:
@@ -659,14 +708,15 @@ def import_sent(request: Request, file: UploadFile | None = File(None), text: st
 @r.post("/parties/{party_id}/erase")
 def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """PDPA erasure request for a customer: identity and chat text go, the quote rows stay (financial record)."""
-    require_owner(ctx)
+    require_perm(ctx, "erase_party")
     c = ctx.conn
-    p = c.execute("select id, role from parties where id=%s and tenant_id=%s for update", (party_id, ctx.tenant_id)).fetchone()
+    p = c.execute("select id, role, contact from parties where id=%s and tenant_id=%s for update", (party_id, ctx.tenant_id)).fetchone()
     if not p:
         raise ApiError(404, "not_found", "party not found")
     if p["role"] != "customer":
         raise ApiError(409, "not_customer", "only customer records can be erased here")
-    c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, address = null, email = null, notes = null,
+    c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, phone = null, tg_username = null, address = null, email = null, notes = null,
+                   pending_enquiry = null, pending_info = null, pending_info_at = null, bank_details = null,
                    attention = null, ssm_no = null, sst_no = null, tin = null, postcode = null, city = null, state_code = null, referred_by = null, price_list = null, price_tier = null where id=%s""", (party_id,))
     n = c.execute("""update messages set body = '[erased]', transcript = null, media_key = null
                      where enquiry_id in (select id from enquiries where party_id=%s)
@@ -678,6 +728,9 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     c.execute("""update payment_claims set slip=null, mime=null, reference=null where tenant_id=%s and job_id in
                    (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s)""", (ctx.tenant_id, party_id))  # a slip carries their name and account
     c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
+    c.execute("delete from form_answers where enquiry_id in (select id from enquiries where party_id=%s)", (party_id,))  # their pictures go with them
+    c.execute("delete from same_person where keep_id=%s or other_id=%s", (party_id, party_id))  # it holds the details of a customer who was joined into this one
+    c.execute("delete from telegram_chat_bots where tenant_id=%s and chat=regexp_replace(%s, '^\\s*(tg|telegram):|\\s+$', '', 'gi')", (ctx.tenant_id, p["contact"] or ""))
     c.execute("delete from tin_checks where tenant_id=%s and party_id=%s", (ctx.tenant_id, party_id))  # the TIN and registration number LHDN was asked about
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})

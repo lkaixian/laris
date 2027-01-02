@@ -8,7 +8,7 @@
   python scripts/release.py pack [--out dist] [--public-key <text>]                  laris-<version>.tar.gz, not signed: the files of the Docker edition for Windows
   make, linux and pack take --compiled <file> (once per processor) to ship those in place of src/*.py, and --publish to insist they carry the release's own key
   python scripts/release.py sign <LARIS-Enterprise-2026.0.0.ALPHA.exe or -linux.run> [--key ...]  run by the vendor on a setup file CI built: writes <file>.sig
-  python scripts/release.py newest <address of our site> <ending>                      run inside the app container by `laris update`: version, name, size, SHA-256 and signature of the newest
+  python scripts/release.py newest <address of our site> <ending> [nightly]            run inside the app container by `laris update`: version, name, size, SHA-256 and signature of the newest
                                                                                       file, a line each, empty without a signature
   python scripts/release.py verify <file> <file.sig>                                  run inside the app container; exit 0 only for a genuine file
 The signature covers the version and the SHA-256 of the whole file."""
@@ -194,10 +194,10 @@ def wrap(out: Path, version: str, packed: bytes) -> Path:
     return run
 
 
-def newest(site: str, ending: str) -> list[str]:
+def newest(site: str, ending: str, nightly: bool = False) -> list[str]:
     """Only names, numbers and one line of JSON of the right form get through: the caller is a shell script. Whether the file is ours is checked later, with `verify`."""
     from urllib.request import Request, urlopen
-    with urlopen(Request(site.rstrip("/") + "/download/enterprise/latest.json", headers={"User-Agent": "laris-enterprise"}), timeout=30) as r:
+    with urlopen(Request(site.rstrip("/") + "/download/enterprise/latest.json" + ("?channel=nightly" if nightly else ""), headers={"User-Agent": "laris-enterprise"}), timeout=30) as r:
         m = json.loads(r.read(100_000))
     if not re.fullmatch(VERSION, str(m["version"])):
         raise ValueError("version")
@@ -209,9 +209,9 @@ def newest(site: str, ending: str) -> list[str]:
 
 
 def main(a) -> int:
-    if a[:1] == ["newest"] and len(a) == 3:
+    if a[:1] == ["newest"] and len(a) in (3, 4):
         try:
-            print("\n".join(newest(a[1], a[2])))
+            print("\n".join(newest(a[1], a[2], a[3:] == ["nightly"])))
         except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError) as e:
             print(f"no version could be read from {a[1]} ({type(e).__name__})", file=sys.stderr)
             return 1

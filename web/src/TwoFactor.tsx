@@ -216,7 +216,7 @@ export function GoogleLink() {
     } catch (e) { if (!(e instanceof GoogleCancelled)) toast.error(msg(e)) } finally { setBusy(false) }
   }
   return (
-    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="google-h">
+    <section className="card mt-4 grid max-w-xl gap-3" aria-labelledby="google-h">
       <h2 id="google-h" className="text-base font-semibold">{t(G.h)}</h2>
       <p id="google-hint" className="text-sm text-muted">{t(off ? GOOGLE_OFF : G.hint)}</p>
       {d.linked && <p className="text-sm font-semibold">{t(G.linked).replace('{0}', d.email ?? '')}</p>}
@@ -254,7 +254,7 @@ export function Passkeys() {
     finally { setBusy(false) }
   }
   return (
-    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="passkeys">
+    <section className="card mt-4 grid max-w-xl gap-3" aria-labelledby="passkeys">
       <h2 id="passkeys" className="text-base font-semibold">{t(K.h)}</h2>
       <p className="text-sm text-muted">{t(K.hint)}</p>
       <Async s={s} empty={false}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void proof.run('/me/passkeys/options', (o: PasskeyOptions) => void make(o)) }}>
@@ -283,7 +283,7 @@ export function OnPhone() {
   const [qr, setQr] = useState('')
   if (MOCK) return null
   return (
-    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="on-phone">
+    <section className="card mt-4 grid max-w-xl gap-3" aria-labelledby="on-phone">
       <h2 id="on-phone" className="text-base font-semibold">{t(O.h)}</h2>
       <p className="text-sm text-muted">{t(O.hint)}</p>
       {qr ? <><img className="size-48 bg-white p-2" alt={t(O.h)} src={svgSrc(qr)} /><p role="status" className="text-sm">{t(O.scan)}</p></>
@@ -305,7 +305,7 @@ export function TwoFactor({ onOn }: { onOn?: (on: boolean) => void } = {}) {
     s.reload()
   }
   return (
-    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="tfa">
+    <section className="card mt-4 grid max-w-xl gap-3" aria-labelledby="tfa">
       <h2 id="tfa" className="text-base font-semibold">{t(S.h)}</h2>
       <p className="text-sm text-muted">{t(S.hint)}</p>
       <Async s={s} empty={false}>{d && <>

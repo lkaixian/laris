@@ -26,6 +26,7 @@ What each state means:
    access_key_id = ...
    secret_access_key = ...
    endpoint = https://<account>.r2.cloudflarestorage.com
+   no_check_bucket = true      # the key is for one bucket only
    ```
    Then set `BACKUP_REMOTE=r2:<bucket>/laris` in `.env`. (An `s3://bucket/path` value uses the aws CLI instead if you add it to the image, with `BACKUP_S3_ENDPOINT`.)
 4. **Encryption key.** Pick one. The dump never leaves the Pi unencrypted.

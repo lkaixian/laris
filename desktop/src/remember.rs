@@ -28,7 +28,8 @@ fn decode(text: &str) -> Vec<Saved> {
     text.lines()
         .filter_map(|l| {
             let mut p = l.split('\t');
-            Some(Saved { server: p.next()?.into(), user: p.next()?.into(), token: p.next()?.into() })
+            let server = p.next()?;
+            Some(Saved { server: crate::api::base_url(server).unwrap_or_else(|_| server.into()), user: p.next()?.into(), token: p.next()?.into() })
         })
         .collect()
 }

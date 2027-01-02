@@ -22,18 +22,18 @@ def call(conf: dict, method: str, path: str, **kw) -> dict:
         resp = httpx.request(method, f"https://www.billplz{'-sandbox' if conf['sandbox'] else ''}.com/api{path}", auth=(conf["secret"], ""), timeout=15, **kw)
     except httpx.HTTPError as e:
         log.warning("billplz failed: %s", type(e).__name__)
-        raise ApiError(502, "billplz_unreachable", "Billplz could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "billplz_unreachable", "Billplz could not be reached. Try again in a minute.") from None
     if resp.status_code in (401, 403):
         raise ApiError(422, "billplz_rejected", "Billplz refused the API key. Check the key, and whether it is a sandbox or a live key.")
     if resp.status_code == 429:
         raise ApiError(429, "billplz_busy", "Billplz asks us to wait. Try again in five minutes.")
     if resp.status_code >= 400:
         log.warning("billplz %s: HTTP %s", method, resp.status_code)
-        raise ApiError(502, "billplz_error", "Billplz could not do that. Try again in a minute.")
+        raise ApiError(503, "billplz_error", "Billplz could not do that. Try again in a minute.")
     try:
         return resp.json()
     except ValueError:
-        raise ApiError(502, "billplz_error", "Billplz could not do that. Try again in a minute.") from None
+        raise ApiError(503, "billplz_error", "Billplz could not do that. Try again in a minute.") from None
 
 
 def new_collection(conf: dict, title: str) -> str:

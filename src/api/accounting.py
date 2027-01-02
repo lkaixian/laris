@@ -14,12 +14,12 @@ from .deps import Depends, Ctx, read_ctx, reply, require_perm
 r = APIRouter(prefix="/api")
 
 INVOICES = """
-select d.doc_no, d.kind, (d.issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on, nullif(d.extra->>'due_on', '')::date as due_on,
+select d.doc_no, d.kind, (d.issued_at at time zone current_setting('TimeZone'))::date as issued_on, nullif(d.extra->>'due_on', '')::date as due_on,
        coalesce(p.name, j.title) as customer, p.email, p.address, p.ssm_no, p.tin, d.lines, d.tax_total, d.total, d.extra->>'invoice_no' as against
 from deal_docs d join jobs j on j.id = d.job_id and j.tenant_id = d.tenant_id
 left join documents q on q.id = j.quote_id left join parties p on p.id = coalesce(q.party_id, j.party_id)
 where d.tenant_id = %s and d.kind in ('invoice', 'credit_note') and d.status <> 'void'
-  and (d.issued_at at time zone 'Asia/Kuala_Lumpur')::date between %s and %s order by d.issued_at, d.doc_no
+  and (d.issued_at at time zone current_setting('TimeZone'))::date between %s and %s order by d.issued_at, d.doc_no
 """
 PAYMENTS = """
 select p.paid_on, (select i.doc_no from deal_docs i where i.job_id = p.job_id and i.kind = 'invoice' and i.status <> 'void' limit 1) as invoice_no,

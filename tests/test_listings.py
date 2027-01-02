@@ -193,7 +193,7 @@ def test_upload_validation_supplier_and_media(lenv):
     assert up(e, data=photo() + b"0" * 8_100_000).status_code == 413
     e.vis.answers = ["nope"]
     r = up(e)
-    assert r.status_code == 502 and URL not in r.text and KEY not in r.text and e.sql("select count(*) n from listings")[0]["n"] == 2
+    assert r.status_code == 503 and URL not in r.text and KEY not in r.text and e.sql("select count(*) n from listings")[0]["n"] == 2
 
 
 def test_not_configured_503_names_only(env, monkeypatch):

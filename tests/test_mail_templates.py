@@ -47,7 +47,7 @@ def test_quotation_in_the_shops_look_and_language():
         assert mailer.Q[lang].keys() == mailer.Q["en"].keys()
         s, t, h = mailer.quote_mail(m, lang=lang)
         assert "Shop Sdn Bhd" in s and f'lang="{lang}"' in h and "{" not in s + t and "&lt;b&gt;" in h and "\u2014" not in t
-        assert "1,234.50" in t and t.count("Bunting") == mailer.SHOWN and "#ffd400" in h and "#0f5c47" not in h and "SPARK SURGE" not in h
+        assert "1,234.50" in t and t.count("Bunting") == mailer.SHOWN and "#ffd400" in h and "#0f5c47" not in h and "Solventure Technologies" not in h
     assert "Reply to this email" in mailer.quote_mail(m)[1]
     m["issuer"]["email"] = None
     assert "07-000" in mailer.quote_mail(m)[1] and "do not reach" in mailer.quote_mail(m)[1]

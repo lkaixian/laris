@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="/brand/laris-mark.png" />
+    <title>LARIS on Telegram</title>
+    <style>
+      :root { --bg: var(--tg-theme-secondary-bg-color, #eef2f0); --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #fff)); --ink: var(--tg-theme-text-color, #14211c); --line: color-mix(in srgb, var(--ink) 16%, transparent); --go: var(--tg-theme-button-color, #0b5d44); --go-ink: var(--tg-theme-button-text-color, #fff); }
+      * { box-sizing: border-box; }
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+      main { max-width: 30rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; display: grid; gap: .9rem; }
+      img { height: 28px; width: auto; justify-self: start; background: #fff; border-radius: 8px; padding: 4px 8px; box-sizing: content-box; }
+      h1 { font-size: 1.35rem; line-height: 1.3; margin: .3rem 0 0; }
+      h2 { font-size: 1.05rem; margin: 0; }
+      p { margin: 0; overflow-wrap: anywhere; }
+      ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .35rem; }
+      section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; display: grid; gap: .7rem; }
+      ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+      li button { width: 100%; text-align: start; font-weight: 400; white-space: pre-line; overflow-wrap: anywhere; }
+      section[hidden], [hidden] { display: none; }
+      .talk { list-style: none; padding: 0; gap: .6rem; }
+      .talk li { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; margin-right: 1.5rem; }
+      .talk .sender { margin: 0 0 0 1.5rem; background: var(--bg); }
+      .talk p { white-space: pre-wrap; }
+      small { font-size: .85rem; font-weight: 600; }
+      .files { display: flex; flex-wrap: wrap; }
+      .files img { height: 88px; padding: 0; border-radius: 10px; display: block; }
+      a { color: inherit; display: inline-block; min-height: 44px; overflow-wrap: anywhere; }
+      section > div { display: grid; gap: .3rem; }
+      label { font-weight: 600; }
+      h2:focus { outline: none; }
+      input, select, textarea { font: inherit; width: 100%; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical; }
+      input, select { min-height: 48px; }
+      button:disabled { opacity: .6; }
+      input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+      button { font: inherit; font-weight: 600; min-height: 48px; border: 0; border-radius: 10px; background: var(--go); color: var(--go-ink); cursor: pointer; padding: .5rem 1rem; }
+      button.second { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+      button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+    <script type="module" src="/src/telegramPage.ts"></script>
+  </body>
+</html>

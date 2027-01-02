@@ -14,7 +14,7 @@ from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_p
 from .revenue import ORDERS
 
 r = APIRouter(prefix="/api")
-KL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
+KL = "(%s at time zone current_setting('TimeZone'))::date"
 
 
 @r.get("/insights/staff")
@@ -50,14 +50,14 @@ def staff(days: int = Query(30, ge=1, le=365), ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"days": days, "people": rows})
 
 
-LOCAL = "(%s at time zone 'Asia/Kuala_Lumpur')"
+LOCAL = "(%s at time zone current_setting('TimeZone'))"
 AFTER_HOURS = f"(extract(hour from {LOCAL % 'e.created_at'}) < 9 or extract(hour from {LOCAL % 'e.created_at'}) >= 18 or extract(isodow from {LOCAL % 'e.created_at'}) = 7)"
 
 
 @r.get("/insights/value")
 def value(days: int = Query(30, ge=1, le=365), manual_minutes: int = Query(20, ge=1, le=240), ctx: Ctx = Depends(read_ctx)):
     """What LARIS did for the business in the last `days`, from the records alone: enquiries received (and how many came outside 9am to 6pm
-    Malaysia time or on a Sunday), quotes sent, the median minutes from enquiry to sent quote, and an ESTIMATE of hours saved against the minutes one quote
+    the business's own time or on a Sunday), quotes sent, the median minutes from enquiry to sent quote, and an ESTIMATE of hours saved against the minutes one quote
     takes by hand (`manual_minutes`, the owner's own figure: nothing here knows it). Cost-rise alerts are included only for people who may see costs."""
     require_perm(ctx, "view_business_report")
     c, t = ctx.conn, ctx.tenant_id
@@ -121,7 +121,7 @@ def health(ctx: Ctx = Depends(read_ctx)):
                       where tenant_id=%s and status='done' and due_on is not null and {KL % 'done_at'} > %s""", (t, today - timedelta(days=90))).fetchone()
     q = c.execute(f"""select count(*) as sent, count(*) filter (where exists (select 1 from jobs j where j.quote_id = d.id)) as won from documents d
                       where d.tenant_id=%s and d.direction='out' and d.sent_at is not null and {KL % 'd.sent_at'} > %s""", (t, today - timedelta(days=90))).fetchone()
-    orders = c.execute(ORDERS, (t, t, t, today - timedelta(days=59), today)).fetchall()
+    orders = c.execute(ORDERS, {"t": t, "a": today - timedelta(days=59), "b": today}).fetchall()
     cut = today - timedelta(days=29)
     return reply(ctx, insights.health_score(
         outstanding=ag["outstanding"], overdue=ag["overdue"], done_with_due=j["n"], on_time=j["ok"], quotes_sent=q["sent"], quotes_won=q["won"],
@@ -167,7 +167,7 @@ def put_outcome(doc_id: UUID, body: OutcomeIn, ctx: Ctx = Depends(write_ctx)):
 def orders_by_customer(ctx: Ctx) -> dict:
     """Every order (the Revenue page's definition of one) grouped by customer id."""
     out: dict = {}
-    for o in ctx.conn.execute(ORDERS, (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id, date(2000, 1, 1), pipeline.today_my())).fetchall():
+    for o in ctx.conn.execute(ORDERS, {"t": ctx.tenant_id, "a": date(2000, 1, 1), "b": pipeline.today_my()}).fetchall():
         if o["party_id"]:
             out.setdefault(o["party_id"], []).append(o)
     return out
@@ -221,12 +221,13 @@ def leads(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_followups")
     today = pipeline.today_my()
     rows = ctx.conn.execute(
-        f"""select d.id, d.doc_no, p.name as customer, d.read_at is not null as read, p.referred_by is not null as referred, {KL % 'd.sent_at'} as sent_on,
-                   (select count(*) from jobs j left join documents q on q.id = j.quote_id where j.tenant_id = d.tenant_id and coalesce(q.party_id, j.party_id) = d.party_id) as earlier_orders,
+        f"""with orders as (select coalesce(q.party_id, j.party_id) as party_id, count(*) as n from jobs j left join documents q on q.id = j.quote_id where j.tenant_id=%s group by 1)
+            select d.id, d.doc_no, p.name as customer, d.read_at is not null as read, p.referred_by is not null as referred, {KL % 'd.sent_at'} as sent_on,
+                   coalesce(o.n, 0) as earlier_orders,
                    (select coalesce(sum(round(l.qty * l.unit_price * (1 - coalesce(l.discount_pct, 0) / 100), 2)), 0) from document_lines l where l.document_id = d.id and not l.is_header) as value
-            from documents d left join parties p on p.id = d.party_id
+            from documents d left join parties p on p.id = d.party_id left join orders o on o.party_id = d.party_id
             where d.tenant_id=%s and d.direction='out' and d.status in ('sent','read') and d.sent_at is not null and not exists (select 1 from jobs j where j.quote_id = d.id)""",
-        (ctx.tenant_id,)).fetchall()
+        (ctx.tenant_id, ctx.tenant_id)).fetchall()
     for x in rows:
         x["score"] = insights.lead_score(read=x["read"], earlier_orders=x["earlier_orders"], referred=x["referred"], days_since_sent=(today - x["sent_on"]).days)
     return reply(ctx, sorted(rows, key=lambda x: (-x["score"], -x["value"]))[:30])

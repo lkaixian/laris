@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { waNumber } from './shopLogic'
 import { api, ApiError, blobUrl, can, download, MOCK, why } from './api'
-import { msg, money, useFetch } from './ui'
+import { ActionError, msg, money, useAction, useFetch } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import type { DocDetail } from './api'
@@ -28,7 +28,7 @@ const S = {
   export: { en: 'Export', ms: 'Eksport', zh: '导出', ta: 'ஏற்றுமதி' },
   opening: { en: 'Opening...', ms: 'Membuka...', zh: '正在打开...', ta: 'திறக்கிறது...' },
   openPdf: { en: 'Open PDF in a new tab', ms: 'Buka PDF dalam tab baharu', zh: '在新标签页中打开 PDF', ta: 'PDF ஐ புதிய தாவலில் திற' },
-  ownerOnly: { en: 'Only the owner can send quotes.', ms: 'Hanya pemilik boleh menghantar sebut harga.', zh: '只有所有者可以发送报价。', ta: 'உரிமையாளர் மட்டுமே மேற்கோள்களை அனுப்ப முடியும்.' },
+  ownerOnly: { en: 'You cannot send quotes. The owner chooses who can, under Roles.', ms: 'Anda tidak boleh menghantar sebut harga. Pemilik menentukan siapa yang boleh, di bawah Peranan.', zh: '您不能发送报价。由店主在“角色”中指定谁可以。', ta: 'உங்களால் மேற்கோள்களை அனுப்ப முடியாது. யார் அனுப்பலாம் என்பதை உரிமையாளர் “பங்குகள்” பகுதியில் தேர்வு செய்வார்.' },
   customerLink: { en: 'Customer link', ms: 'Pautan pelanggan', zh: '客户链接', ta: 'வாடிக்கையாளர் இணைப்பு' },
   linkHelp: { en: 'Copy customer link gives you a page where your customer can read this quote and accept it by typing their name. It is a record of agreement, not a certified digital signature.', ms: 'Salin pautan pelanggan memberi anda halaman di mana pelanggan boleh membaca sebut harga ini dan menerimanya dengan menaip nama mereka. Ia rekod persetujuan, bukan tandatangan digital yang diperakui.', zh: '“复制客户链接”会生成一个页面，客户可在其中阅读此报价并输入姓名接受。这是同意的记录，不是经认证的数字签名。', ta: '“வாடிக்கையாளர் இணைப்பை நகலெடு” என்பது, வாடிக்கையாளர் இந்த மேற்கோளைப் படித்து தங்கள் பெயரை உள்ளிட்டு ஏற்கக்கூடிய பக்கத்தை வழங்கும். இது ஒப்புதலின் பதிவு, சான்றளிக்கப்பட்ட டிஜிட்டல் கையொப்பம் அல்ல.' },
   custFiles: { en: 'Customer files', ms: 'Fail pelanggan', zh: '客户文件', ta: 'வாடிக்கையாளர் கோப்புகள்' },
@@ -65,6 +65,9 @@ const S = {
   unavailable: { en: 'Unavailable', ms: 'Tidak tersedia', zh: '不可用', ta: 'கிடைக்காது' },
   notAvailable: { en: 'Not available', ms: 'Tidak tersedia', zh: '不可用', ta: 'கிடைக்காது' },
   msgOpt: { en: 'Message (optional)', ms: 'Mesej (pilihan)', zh: '留言（可选）', ta: 'செய்தி (விருப்பம்)' },
+  reach: { en: 'How can LARIS reach {0}? One of the two is enough. It is saved in your address book.', ms: 'Bagaimana LARIS boleh menghubungi {0}? Satu daripadanya sudah cukup. Ia disimpan dalam buku alamat anda.', zh: 'LARIS 如何联系 {0}？填写其中一项即可，会保存到您的通讯录。', ta: '{0} ஐ LARIS எப்படித் தொடர்புகொள்ளலாம்? இரண்டில் ஒன்று போதும். அது உங்கள் முகவரிப் புத்தகத்தில் சேமிக்கப்படும்.' },
+  waNo: { en: 'WhatsApp number', ms: 'Nombor WhatsApp', zh: 'WhatsApp 号码', ta: 'WhatsApp எண்' },
+  reachSave: { en: 'Save and continue', ms: 'Simpan dan teruskan', zh: '保存并继续', ta: 'சேமித்துத் தொடரவும்' },
   sending: { en: 'Sending...', ms: 'Menghantar...', zh: '发送中...', ta: 'அனுப்புகிறது...' },
   send: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
 } satisfies Record<string, Text>
@@ -80,7 +83,7 @@ export interface Preview {
   issued_on: string | null; valid_until: string | null; currency: string; lines: PLine[]
   subtotal: string | null; tax_total: string | null; total: string | null; payment_terms: string | null; terms_text: string | null
   issuer: { name: string; address: string | null; ssm_no: string | null; sst_no: string | null; email: string | null; phone: string | null; logo_url: string | null; brand_color: string | null; bank_details: string | null }
-  channels: PChannel[]
+  channels: PChannel[]; party_id?: string
   whatsapp_on?: boolean; own_whatsapp?: boolean
 }
 
@@ -200,7 +203,7 @@ const EXPORTS: { label: string; format: string; variant: 'customer' | 'internal'
   { label: 'Excel (.xlsx)', format: 'xlsx', variant: 'internal', ext: 'xlsx' }, { label: 'CSV', format: 'csv', variant: 'internal', ext: 'csv' },
 ]
 
-export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id: string; status: string; owner: boolean; onChanged: () => void; send: boolean; setSend: (v: boolean) => void }) {
+export function QuotePanel({ id, status, may, onChanged, send, setSend }: { id: string; status: string; may: boolean; onChanged: () => void; send: boolean; setSend: (v: boolean) => void }) {
   useLang()
   const pv = useFetch<Preview>(`/documents/${id}/preview`)
   const toast = useToast()
@@ -255,15 +258,15 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
         <h2 id="qd" className="text-md font-semibold">{t(S.quoteDoc)}</h2>
         <div className="flex flex-wrap items-center gap-2" onKeyDown={keyClose}>
           {sendable && status !== 'approved' && <button ref={sendBtn} type="button" className="btn" aria-expanded={send} aria-controls="send-box"
-            {...(owner ? { onClick: () => setSend(!send) } : { 'aria-disabled': true as const, title: why('decide_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
-          {sendable && owner && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
+            {...(may ? { onClick: () => setSend(!send) } : { 'aria-disabled': true as const, title: why('approve_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
+          {sendable && may && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
           <button ref={menuBtn} type="button" className="btn" aria-expanded={menu} aria-controls="export-menu" onClick={() => setMenu(v => !v)}>{t(S.export)}<Icon name="down" className="ml-1 size-4" /></button>
           <button type="button" className="btn" aria-disabled={!!pending || undefined} onClick={openPdf}>{pending === 'open' ? t(S.opening) : t(S.openPdf)}</button>
           <button type="button" className="btn" aria-expanded={open} aria-controls="quote-preview" onClick={() => setOpen(v => !v)}>{open ? t(S.hidePrev) : t(S.showPrev)}</button>
         </div>
       </div>
-      {sendable && !owner && <p className="mt-1 text-sm text-muted">{t(S.ownerOnly)}</p>}
-      {sendable && owner && (lk || lkMsg) && (
+      {sendable && !may && <p className="mt-1 text-sm text-muted">{t(S.ownerOnly)}</p>}
+      {sendable && may && (lk || lkMsg) && (
         <div className="card mt-2 max-w-xl">
           {lk && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.customerLink)}
             <input ref={lkField} readOnly className="input font-normal" value={lk.url} onFocus={e => e.currentTarget.select()} /></label>}
@@ -271,7 +274,7 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
           <p role="status" className="mt-1 text-sm text-warn empty:hidden">{lkMsg}</p>
         </div>
       )}
-      {sendable && owner && <p className="mt-1 text-sm text-muted">{t(S.linkHelp)}</p>}
+      {sendable && may && <p className="mt-1 text-sm text-muted">{t(S.linkHelp)}</p>}
       {menu && (
         <div id="export-menu" className="card mt-2 grid max-w-xl gap-3 shadow-2 sm:grid-cols-2" onKeyDown={keyClose}>
           <div><h3 className="mb-1 text-sm font-semibold">{t(S.custFiles)}</h3><ul className="grid gap-2">{row('customer')}</ul></div>
@@ -279,7 +282,7 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
             <p className="mt-2 text-sm text-warn">{t(S.internalWarn)}</p></div>}
         </div>
       )}
-      {send && p && <SendBox id={id} status={status} p={p} onClose={() => { setSend(false); sendBtn.current?.focus() }} onSent={() => { setSend(false); pv.reload(); onChanged() }} />}
+      {send && p && <SendBox key={p.channels.map(c => +c.available).join('') + p.own_whatsapp} id={id} status={status} p={p} onClose={() => { setSend(false); sendBtn.current?.focus() }} onSent={() => { setSend(false); pv.reload(); onChanged() }} onReach={pv.reload} />}
       <div id="quote-preview" className="mt-3" hidden={!open}>
         <p className="mb-2 flex items-center gap-2 text-sm text-muted"><Icon name="inbox" className="size-4" />{t(S.receives)}</p>
         {pv.error ? <div role="alert" className="card border-warn bg-warn-bg text-sm text-warn"><p>{pv.error}</p><button type="button" className="btn mt-2" onClick={pv.reload}>{tx('common.retry')}</button></div>
@@ -290,19 +293,41 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
   )
 }
 
-function SendBox({ id, status, p, onClose, onSent }: { id: string; status: string; p: Preview; onClose: () => void; onSent: () => void }) {
+// A customer typed in by name has no number and no email yet: ask here, where they are needed.
+function Reach({ pid, name, onDone }: { pid: string; name: string; onDone: () => void }) {
+  const a = useAction()
+  const [f, setF] = useState({ contact: '', email: '' })
+  const save = () => {
+    const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+    if (Object.keys(body).length) void a.run(async () => { await api('POST', `/contacts/${pid}`, body); onDone() })
+  }
+  return (
+    <form className="mt-3 grid gap-3" onSubmit={e => { e.preventDefault(); save() }}>
+      <p className="text-sm">{t(S.reach).replace('{0}', name)}</p>
+      <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.waNo)}
+        <input type="tel" autoComplete="off" className="input font-normal" maxLength={60} placeholder="012-345 6789" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} /></label>
+      <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.email)}
+        <input type="email" autoComplete="off" className="input font-normal" maxLength={120} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></label>
+      <div><button type="submit" className="btn btn-primary" aria-disabled={a.busy || undefined}>{t(S.reachSave)}</button></div>
+      <ActionError err={a.err} onRetry={save} label={tx('common.retry')} />
+    </form>
+  )
+}
+
+function SendBox({ id, status, p, onClose, onSent, onReach }: { id: string; status: string; p: Preview; onClose: () => void; onSent: () => void; onReach: () => void }) {
   useLang()
   const toast = useToast()
   // No WhatsApp Business line on this LARIS: the message is written here and sent from the shop's own WhatsApp.
   const ways: PChannel[] = p.channels.map(c => c.channel === 'whatsapp' && p.own_whatsapp && !p.whatsapp_on ? { ...c, channel: 'own', available: true } : c)
   const first = ways.find(c => c.available)?.channel ?? ''
+  const ask = !first && p.party_id && can('manage_contacts')
   const [opened, setOpened] = useState(false)
   const [ch, setCh] = useState(first)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { (box.current?.querySelector<HTMLElement>('input[type=radio]:not(:disabled)') ?? box.current)?.focus() }, [])
+  useEffect(() => { (box.current?.querySelector<HTMLElement>('input[type=radio]:not(:disabled)') ?? box.current)?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'start' }) }, [])
   const fail = (e: unknown) => {
     if (!(e instanceof ApiError)) return msg(e)
     const m = msg(e)
@@ -343,12 +368,13 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
     } catch (e) { setErr(fail(e)); if (e instanceof ApiError && e.status === 409) onSent() } finally { setBusy(false) }
   }
   return (
-    <div ref={box} id="send-box" role="dialog" aria-labelledby="send-h" tabIndex={-1} className="card mt-2 max-w-xl shadow-3"
+    <div ref={box} id="send-box" role="dialog" aria-labelledby="send-h" tabIndex={-1} className="card mt-2 max-w-xl scroll-mt-20 shadow-3"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <h3 id="send-h" className="text-md font-semibold">{t({ en: `Send quote ${p.doc_no}`, ms: `Hantar sebut harga ${p.doc_no}`, zh: `发送报价 ${p.doc_no}`, ta: `மேற்கோளை அனுப்பு ${p.doc_no}` })}</h3>
       {status === 'approved' && <p className="mt-1 text-sm text-muted">{t(S.marks)}</p>}
+      {ask && <Reach pid={p.party_id!} name={p.customer.name} onDone={onReach} />}
       <form className="mt-2 grid gap-3" onSubmit={e => { e.preventDefault(); go() }}>
-        <fieldset className="grid gap-2">
+        <fieldset className="grid gap-2" hidden={!!ask}>
           <legend className="mb-1 text-sm font-semibold">{t(S.sendBy)}</legend>
           {ways.length === 0 && <p className="text-sm text-muted">{t(S.noChan)}</p>}
           {ways.map(c => (
@@ -372,7 +398,7 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
       </form>
       {status === 'approved' && <div className="mt-4 grid gap-2 border-t border-soft pt-3 text-sm">
         <p role="status" className={opened ? 'font-semibold' : ''}>{t(opened ? S.waThen : S.byHand)}</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${first && !opened ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
+        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${(first || ask) && !opened ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
           {!first && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}</div>
       </div>}
     </div>

@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
-from .. import auth, db, mailer, stores
+from .. import auth, db, mailer, slots, stores
 from ..errors import ApiError
 from ..templates import KEY_RE, TemplateError
 from .deps import svc, throttle
@@ -47,6 +47,7 @@ class Signup(BaseModel, extra="forbid"):
     email: Email
     password: str = Field(min_length=auth.MIN_PASSWORD, max_length=200)
     trade_template: str = Field(pattern=KEY_RE.pattern)
+    time_zone: str | None = Field(None, max_length=60)  # what the browser says; Malaysia when unknown
 
 
 class EmailOnly(BaseModel, extra="forbid"):
@@ -104,7 +105,7 @@ def _echo(code: str) -> dict:
 
 
 def _guard(request: Request, what: str, email: str, n_ip: int, n_email: int, window: int):
-    throttle(f"{what}:ip:{auth.client_ip(request)}", n_ip, window, "Too many requests. Try again later.")
+    throttle(f"{what}:ip:{auth.caller(request)}", n_ip, window, "Too many requests. Try again later.")
     throttle(f"{what}:{email}", n_email, window, "Too many requests for this email. Try again later.")
 
 
@@ -131,7 +132,7 @@ class Check(BaseModel, extra="forbid"):
 def check(body: Check, request: Request):
     """Is this business name free? Taken = a business with an active account has it; an unverified attempt does not block.
     Only names are checked: one email may own several businesses, so an email is never "taken" (and this must not tell who has an account)."""
-    throttle(f"check:ip:{auth.client_ip(request)}", 10, 300, "Too many checks. Try again in a few minutes.")
+    throttle(f"check:ip:{auth.caller(request)}", 10, 300, "Too many checks. Try again in a few minutes.")
     throttle("check:all", 2000, 86400, "Too many checks today. Try again tomorrow.")
     with db.tx("staff", "signup", tenant=db.ALL_TENANTS) as c:
         return {"available": not c.execute(
@@ -149,6 +150,8 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
     _quota(body.email)
     pw = auth.hash_password(body.password)
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
+        if slots.full(c):
+            raise ApiError(409, "server_full", "LARIS is full right now: every place on every plan is taken. Write to us and we will tell you when one opens.")
         # the same email may own other businesses; only an earlier unverified attempt (alone in its own tenant) is replaced
         for u in c.execute("""select id, tenant_id from users u where lower(email)=%s and not active and email_verified_at is null
                               and not exists (select 1 from users o where o.tenant_id=u.tenant_id and o.id<>u.id) for update""", (body.email,)).fetchall():
@@ -156,7 +159,7 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
                 raise ApiError(409, "signup_pending", f"A code was just sent to this email. Enter it, or try again in {PENDING_HOLD_MIN} minutes.")
             _drop_pending(c, u)
         try:
-            tid = db.create_tenant(c, body.business_name, body.trade_template)
+            tid = db.create_tenant(c, body.business_name, body.trade_template, time_zone=body.time_zone)
         except TemplateError:
             raise ApiError(422, "unknown_template", "unknown trade template")
         uid = c.execute("insert into users(tenant_id, name, email, role, password_hash, active) values (%s,%s,%s,'owner',%s,false) returning id",
@@ -170,12 +173,16 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
 
 @r.post("/signup/verify")
 def verify(body: Verify, request: Request):
-    throttle(f"verify:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"verify:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
         us = c.execute("select id from users where lower(email)=%s and not active and email_verified_at is null for update", (body.email,)).fetchall()
         hit = _redeem(c, us, "verify", body.code)  # bound to its own user: another pending account of this email stays pending
         if hit:
+            slots.lock(c)
+            free = slots.places(c).get("free")
             c.execute("update users set active=true, email_verified_at=now() where id=%s", (hit["user_id"],))
+            if free and not free["left"]:
+                c.execute("update tenants set slot='none' where id=(select tenant_id from users where id=%s)", (hit["user_id"],))
     if not hit:
         raise ApiError(400, *BAD_CODE)
     return {"ok": True, **_own_store(hit["user_id"])}
@@ -188,12 +195,12 @@ def _own_store(user_id) -> dict:
         return {}
     try:
         with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-            u = c.execute("""select u.id, u.tenant_id, u.name, u.email, u.password_hash, coalesce(t.display_name, t.name) as business, t.trade_template, t.currency
+            u = c.execute("""select u.id, u.tenant_id, u.name, u.email, u.password_hash, coalesce(t.display_name, t.name) as business, t.trade_template, t.currency, t.time_zone
                              from users u join tenants t on t.id = u.tenant_id where u.id = %s""", (user_id,)).fetchone()
         st, code = stores.make(u["business"])
         try:
             with db.within(st), db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-                tid = db.create_tenant(c, u["business"], u["trade_template"], u["currency"])
+                tid = db.create_tenant(c, u["business"], u["trade_template"], u["currency"], u["time_zone"])
                 c.execute("insert into users(tenant_id, name, email, role, password_hash, active, email_verified_at) values (%s,%s,%s,'owner',%s,true,now())",
                           (tid, u["name"], u["email"], u["password_hash"]))
             with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
@@ -239,7 +246,7 @@ def forgot(body: EmailOnly, request: Request, bg: BackgroundTasks):
 
 @r.post("/password/reset")
 def reset(body: Reset, request: Request):
-    throttle(f"reset:ip:{auth.client_ip(request)}", 30, 900, "Too many requests. Try again later.")
+    throttle(f"reset:ip:{auth.caller(request)}", 30, 900, "Too many requests. Try again later.")
     if why := auth.weak_password(body.new_password, body.email.split("@")[0]):
         raise ApiError(422, "weak_password", why)  # before the code is spent
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:

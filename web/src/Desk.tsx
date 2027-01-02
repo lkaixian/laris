@@ -5,8 +5,8 @@ import { LANGS, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { ConfirmDialog } from './kit'
 import { useToast } from './Toast'
-import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
-import { APPS, KINDS, Thread, nameOf, when } from './ticketKit'
+import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch, useLookAgain } from './ui'
+import { APPS, KINDS, Tag, Thread, hue, nameOf, when } from './ticketKit'
 import type { App, Status, Ticket } from './ticketKit'
 
 // #/tickets and #/tickets/<number>: the LARIS team's side of the help desk (src/api/tickets.py). Same person as Issue licences; anyone else gets 404.
@@ -17,6 +17,10 @@ const S = {
   waiting: { en: 'Answered', ms: 'Sudah dijawab', zh: '已答复', ta: 'பதிலளித்தவை' },
   closed: { en: 'Closed', ms: 'Ditutup', zh: '已关闭', ta: 'மூடியவை' },
   about: { en: 'About', ms: 'Mengenai', zh: '关于', ta: 'எதைப் பற்றி' },
+  first: { en: 'Priority support', ms: 'Sokongan keutamaan', zh: '优先支持', ta: 'முன்னுரிமை ஆதரவு' },
+  late: { en: 'Answer now: {0} working hours', ms: 'Jawab sekarang: {0} jam bekerja', zh: '请立即答复：已等 {0} 个工作小时', ta: 'உடனே பதிலளிக்கவும்: {0} வேலை நேரம்' },
+  help: { en: 'Did our answers help? Last 90 days: {0} yes, {1} no.', ms: 'Adakah jawapan kami membantu? 90 hari lepas: {0} ya, {1} tidak.', zh: '答复是否有帮助？近 90 天：{0} 个有，{1} 个没有。', ta: 'பதில்கள் உதவினவா? கடந்த 90 நாட்கள்: {0} ஆம், {1} இல்லை.' },
+  helped: { en: 'Our answer helped', ms: 'Jawapan kami membantu', zh: '答复有帮助', ta: 'பதில் உதவியது' }, not: { en: 'Our answer did not help', ms: 'Jawapan kami tidak membantu', zh: '答复没有帮助', ta: 'பதில் உதவவில்லை' },
   all: { en: 'All apps', ms: 'Semua aplikasi', zh: '所有应用', ta: 'அனைத்துச் செயலிகள்' },
   none: { en: 'Nothing here', ms: 'Tiada apa-apa di sini', zh: '这里没有内容', ta: 'இங்கே எதுவும் இல்லை' },
   older: { en: 'Older ones', ms: 'Yang lebih lama', zh: '更早的', ta: 'பழையவை' }, newest: { en: 'Newest', ms: 'Terbaharu', zh: '最新', ta: 'புதியவை' },
@@ -28,11 +32,17 @@ const S = {
   andClose: { en: 'Close it with this answer', ms: 'Tutup bersama jawapan ini', zh: '答复后关闭', ta: 'இந்தப் பதிலுடன் மூடு' },
   mail: { en: 'The sender gets this answer by email, in the language of their report.', ms: 'Penghantar menerima jawapan ini melalui e-mel, dalam bahasa laporan mereka.', zh: '发送人会收到包含此答复的邮件，邮件其余文字使用反馈的语言。', ta: 'அனுப்பியவர் இந்தப் பதிலை மின்னஞ்சலில், அவர்களின் அறிக்கையின் மொழியில் பெறுவார்.' },
   find: { en: 'Find by number, title or email', ms: 'Cari nombor, tajuk atau e-mel', zh: '按编号、标题或邮箱查找', ta: 'எண், தலைப்பு அல்லது மின்னஞ்சல் மூலம் தேடு' },
+  tags: { en: 'Tags', ms: 'Tag', zh: '标签', ta: 'குறிச்சொற்கள்' },
+  tagsP: { en: 'Only your team sees them. Press one to take it off.', ms: 'Hanya pasukan anda melihatnya. Tekan satu untuk menanggalkannya.', zh: '仅团队可见。点按标签即可移除。', ta: 'உங்கள் குழு மட்டுமே பார்க்கும். நீக்க ஒன்றை அழுத்தவும்.' },
+  tagNew: { en: 'New tag', ms: 'Tag baharu', zh: '新标签', ta: 'புதிய குறிச்சொல்' }, tagAdd: { en: 'Add', ms: 'Tambah', zh: '添加', ta: 'சேர்' },
+  tagOff: { en: 'Take off: {0}', ms: 'Tanggalkan: {0}', zh: '移除：{0}', ta: 'நீக்கு: {0}' },
+  tagBy: { en: 'Show only these tags', ms: 'Tunjukkan tag ini sahaja', zh: '仅显示这些标签', ta: 'இந்தக் குறிச்சொற்களை மட்டும் காட்டு' }, tagAll: { en: 'Show all', ms: 'Tunjukkan semua', zh: '显示全部', ta: 'அனைத்தையும் காட்டு' },
   ready: { en: 'Ready answers', ms: 'Jawapan sedia', zh: '常用答复', ta: 'தயார் பதில்கள்' },
   readyP: { en: 'Press one to put it in the box, then change it for this person.', ms: 'Tekan satu untuk memasukkannya ke dalam kotak, kemudian ubah untuk orang ini.', zh: '点按一条放入文本框，再按此人的情况修改。', ta: 'ஒன்றை அழுத்தி பெட்டியில் இடவும், பின் இந்த நபருக்கு ஏற்ப மாற்றவும்.' },
   readyNone: { en: 'None yet. Write an answer in the box, name it below and keep it.', ms: 'Belum ada. Tulis jawapan dalam kotak, namakan di bawah dan simpan.', zh: '暂无。在文本框写好答复，在下方命名并保存。', ta: 'இன்னும் இல்லை. பெட்டியில் பதிலை எழுதி, கீழே பெயரிட்டுச் சேமிக்கவும்.' },
   readyName: { en: 'Name for the text in the box', ms: 'Nama untuk teks dalam kotak', zh: '为文本框内容命名', ta: 'பெட்டியில் உள்ள உரைக்குப் பெயர்' },
   keep: { en: 'Keep it', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
+  tg: { en: 'The sender wrote on Telegram and gets this answer in that chat.', ms: 'Penghantar menulis di Telegram dan menerima jawapan ini dalam sembang itu.', zh: '发送人来自 Telegram，会在该聊天中收到此答复。', ta: 'அனுப்பியவர் Telegram இல் எழுதினார்; இந்தப் பதில் அந்த அரட்டையில் கிடைக்கும்.' },
   noMail: { en: 'No email address: the sender sees the answer when they open their link.', ms: 'Tiada e-mel: penghantar melihat jawapan apabila membuka pautan.', zh: '没有邮箱：发送人打开链接时才能看到答复。', ta: 'மின்னஞ்சல் இல்லை: இணைப்பைத் திறக்கும்போது பதிலைப் பார்ப்பார்.' },
   send: { en: 'Send the answer', ms: 'Hantar jawapan', zh: '发送答复', ta: 'பதிலை அனுப்பு' }, save: { en: 'Save the note', ms: 'Simpan nota', zh: '保存备注', ta: 'குறிப்பைச் சேமி' },
   close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' }, reopen: { en: 'Open again', ms: 'Buka semula', zh: '重新打开', ta: 'மீண்டும் திற' },
@@ -81,9 +91,11 @@ function LostPhone() {
 }
 
 function List() {
-  const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0), [q, setQ] = useState(''), [find, setFind] = useState('')
+  const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0), [q, setQ] = useState(''), [find, setFind] = useState(''), [tags, setTags] = useState<string[]>([])
   useEffect(() => { const i = setTimeout(() => setFind(q.trim()), 300); return () => clearTimeout(i) }, [q])
-  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: Omit<Ticket, 'messages' | 'files'>[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
+  const s = useFetch<{ counts: Record<Status, number>; more: boolean; helped?: { yes: number; no: number }; tags?: { tag: string; n: number }[]; rows: (Omit<Ticket, 'messages' | 'files'> & { priority: boolean; late?: boolean; waited?: number | null })[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}${tags.map(x => `&tag=${encodeURIComponent(x)}`).join('')}`)
+  useLookAgain(s.look, 15_000)
+  const shown = s.data?.tags?.filter(x => x.n > 0 || tags.includes(x.tag)) ?? []
   if (hidden(s.err)) return <Nothing />
   return (
     <>
@@ -96,19 +108,25 @@ function List() {
           <select className="input min-h-11 font-normal" value={app} onChange={e => { setApp(e.target.value as App | ''); setBefore(0) }}><option value="">{t(S.all)}</option>{APPS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
       </div>
       <label className="mb-4 grid max-w-md gap-1 text-sm font-semibold">{t(S.find)}<input type="search" className="input min-h-11 font-normal" maxLength={140} value={q} onChange={e => { setQ(e.target.value); setBefore(0) }} /></label>
+      {shown.length > 0 && <div role="group" aria-label={t(S.tagBy)} className="mb-4 flex flex-wrap items-center gap-2">
+        {shown.map(x => <button key={x.tag} type="button" className="tk-tag" style={hue(x.tag)} aria-pressed={tags.includes(x.tag)} onClick={() => { setTags(v => v.includes(x.tag) ? v.filter(y => y !== x.tag) : [...v, x.tag].slice(-10)); setBefore(0) }}>{x.tag}<span className="ml-1.5 tabular-nums">{x.n}</span></button>)}
+        {tags.length > 0 && <button type="button" className="min-h-11 cursor-pointer px-2 text-sm underline" onClick={() => { setTags([]); setBefore(0) }}>{t(S.tagAll)}</button>}
+      </div>}
       <Async s={s} rows={4} empty={!s.data?.rows.length} emptyText={t(S.none)}>
         <ul className="card grid p-0">
           {s.data?.rows.map(x => (
             <li key={x.no} className="border-t border-hairline first:border-t-0">
               <a href={`#/tickets/${x.no}`} className="block px-4 py-3 hover:bg-tint">
-                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}</span>
-                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}</span></a>
+                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}{x.priority && <span className="badge ml-2">{t(S.first)}</span>}{x.late && <span className="chip chip-warn ml-2">{t(S.late).replace('{0}', String(Math.floor((x.waited ?? 0) / 60)))}</span>}</span>
+                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}{x.helped != null && ` · ${t(x.helped ? S.helped : S.not)}`}</span>
+                {!!x.tags?.length && <span className="mt-1.5 flex flex-wrap gap-1.5">{x.tags.map(y => <Tag key={y} name={y} />)}</span>}</a>
             </li>
           ))}
         </ul>
         <p className="mt-4 flex gap-3">{before > 0 && <button type="button" className="btn min-h-11" onClick={() => setBefore(0)}>{t(S.newest)}</button>}
-          {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(s.data!.rows.at(-1)!.no)}>{t(S.older)}</button>}</p>
+          {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(Math.min(...s.data!.rows.map(x => Number(x.no))))}>{t(S.older)}</button>}</p>
       </Async>
+      {!!s.data?.helped && s.data.helped.yes + s.data.helped.no > 0 && <p className="mt-4 text-sm text-muted">{t(S.help).replace('{0}', String(s.data.helped.yes)).replace('{1}', String(s.data.helped.no))}</p>}
       <LostPhone />
     </>
   )
@@ -131,19 +149,40 @@ function ReadyAnswers({ text, use }: { text: string; use: (s: string) => void })
       </div></details>)
 }
 
+const STARTERS = ['bug', 'billing', 'feature', 'sign-in', 'telegram', 'urgent']  // offered while typing, next to the ones in use
+function Tags({ x, path, done }: { x: Ticket; path: string; done: () => void }) {
+  const a = useAction(), [name, setName] = useState(''), have = x.tags ?? []
+  const put = (tags: string[]) => a.run(async () => { await api('PUT', `${path}/tags`, { tags }); setName(''); done() })
+  const add = () => { if (name.trim()) void put([...have, name]) }
+  return (
+    <section aria-labelledby="d-tags" className="mb-6 grid gap-2 border-b border-hairline pb-5">
+      <h2 id="d-tags" className="font-semibold">{t(S.tags)}</h2><p className="text-sm text-muted">{t(S.tagsP)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {have.map(y => <button key={y} type="button" className="tk-tag" style={hue(y)} disabled={a.busy} aria-label={t(S.tagOff).replace('{0}', y)} onClick={() => void put(have.filter(z => z !== y))}>{y}<span aria-hidden className="ml-2">×</span></button>)}
+        {have.length < 10 && <form className="flex gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); add() }}>
+          <input className="input min-h-11 w-40" list="d-tag-list" maxLength={30} aria-label={t(S.tagNew)} placeholder={t(S.tagNew)} value={name} onChange={e => setName(e.target.value.replace(/,/g, ''))} />
+          <datalist id="d-tag-list">{[...new Set([...(x.known_tags ?? []), ...STARTERS])].filter(y => !have.includes(y)).map(y => <option key={y} value={y} />)}</datalist>
+          <button className="btn min-h-11" disabled={a.busy || !name.trim()}>{t(S.tagAdd)}</button></form>}
+      </div>
+      <ActionError err={a.err} onRetry={add} label={t(S.retry)} />
+    </section>)
+}
+
 function One({ no }: { no: string }) {
   const path = `/admin/tickets/${encodeURIComponent(no)}`
   const s = useFetch<Ticket>(path), x = s.data, a = useAction(), toast = useToast()
   const [text, setText] = useState(''), [note, setNote] = useState(false), [shut, setShut] = useState(false), [ask, setAsk] = useState(false)
+  useLookAgain(s.look, 10_000)  // the sender writes while this is open
   if (hidden(s.err)) return <Nothing back />
   const post = (what: string, body: unknown) => a.run(async () => { await api('POST', `${path}/${what}`, body); toast(t(S.done)); setText(''); s.reload() })
   const send = () => void post('reply', { text, note, close: shut && !note })
   return (
     <>
       <PageHeader back={{ href: '#/tickets', label: t(S.title) }} title={x?.title ?? no}
-        description={x && <span className="[overflow-wrap:anywhere]">{x.no} · {t(S[x.status])} · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`}{x.reference && ` · ${x.reference}`}{x.email && ` · ${x.email}`} · {LANGS.find(l => l[0] === x.lang)?.[1]}</span>} />
+        description={x && <span className="[overflow-wrap:anywhere]">{x.no} · {t(S[x.status])} · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`}{x.reference && ` · ${x.reference}`}{x.email && ` · ${x.email}`} · {LANGS.find(l => l[0] === x.lang)?.[1]}{x.helped != null && ` · ${t(x.helped ? S.helped : S.not)}`}</span>} />
       <Async s={s} rows={4}>
         {x && <div className="card max-w-3xl p-5">
+          <Tags x={x} path={path} done={s.look} />
           <Thread x={x} id={x.id!} who={k => t(k === 'team' ? S.team : k === 'note' ? S.note : S.sender)} />
           <form className="tk-form mt-8 grid gap-3 border-t border-hairline pt-5" onSubmit={(e: FormEvent) => { e.preventDefault(); send() }}>
             {!note && <ReadyAnswers text={text} use={b => setText(v => (v.trim() ? v.trimEnd() + '\n\n' : '') + b)} />}
@@ -151,7 +190,7 @@ function One({ no }: { no: string }) {
             <textarea id="d-text" className="input w-full py-2" rows={5} required maxLength={5000} value={text} onChange={e => setText(e.target.value)} />
             <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={note} onChange={e => setNote(e.target.checked)} />{t(S.asNote)}</label>
             {!note && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={shut} onChange={e => setShut(e.target.checked)} />{t(S.andClose)}</label>
-              <p className="text-sm text-muted">{t(x.answers_by_email ? S.mail : S.noMail)}</p></>}
+              <p className="text-sm text-muted">{t(x.answers_by_telegram ? S.tg : x.answers_by_email ? S.mail : S.noMail)}</p></>}
             <ActionError err={a.err} onRetry={send} label={t(S.retry)} />
             <div className="flex flex-wrap gap-3"><button className="btn btn-primary min-h-11" disabled={a.busy}>{t(note ? S.save : S.send)}</button>
               <button type="button" className="btn min-h-11" disabled={a.busy} onClick={() => void post('status', { status: x.status === 'closed' ? 'open' : 'closed' })}>{t(x.status === 'closed' ? S.reopen : S.close)}</button>

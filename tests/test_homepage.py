@@ -93,7 +93,7 @@ def test_php_pages_run_without_our_secrets(php):
     r = c.get("/site/go.php", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/site/" and r.headers.get_list("set-cookie") == ["a=1", "b=2"]
     assert "x-other" not in r.headers and "sandbox" in r.headers["content-security-policy"]
-    assert c.get("/site/bad.php").status_code == 502
+    assert c.get("/site/bad.php").status_code == 500
     for q in "-s", "%2ds", "+-s", "-d+open_basedir":
         assert c.get(f"/site/page.php?{q}").status_code == 400, q
     assert c.post("/site/page.php", content=b"x" * 1_000_001).status_code == 413

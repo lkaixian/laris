@@ -2,6 +2,7 @@
 receipt-photo expenses. Amounts are Decimal and come from the ledger or from the person; no model sets a price."""
 import csv
 import io
+import logging
 from calendar import monthrange
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -13,7 +14,7 @@ from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from . import bills
-from .. import ai_log, ilmu, perms, pipeline
+from .. import ai_log, ilmu, numbering, perms, pipeline
 from ..errors import ApiError
 from ..parse_util import _dec, contact_names
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
@@ -21,6 +22,7 @@ from .listings import IMAGES
 from .routes import MAGIC, read_capped
 
 r = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- credit limits and order hold
 # Everything one customer still owes: each order's total (frozen, else typed, else the quote's lines before SST) less what was paid.
@@ -35,6 +37,38 @@ from (select coalesce(j.order_total, j.amount, l.sales, 0) - coalesce(pay.paid, 
       where j.tenant_id = %(t)s and coalesce(q.party_id, j.party_id) = %(p)s) o
 where o.open > 0
 """
+
+
+# How a customer pays, from fixed rules that the page shows in words (PAYS in web/src/Finance.tsx): change both together. No model, and nothing is blocked by it.
+# Counted: the newest PAYS_LAST invoices with a due date and no end yet other than paid, or unpaid past that date. Late = more than PAYS_GRACE days after the due date.
+PAYS_LAST, PAYS_MIN, PAYS_GRACE, PAYS_LONG = 10, 3, 3, 30
+PAYS = """
+select party_id, count(*) as counted, count(*) filter (where days > %(grace)s) as late, coalesce(round(avg(greatest(days, 0))), 0)::int as avg_days,
+       coalesce(max(days) filter (where settled is null), 0) as open_days
+from (select x.*, coalesce(settled, %(today)s::date) - due_on as days, row_number() over (partition by party_id order by due_on desc, job_id) as n
+      from (select j.id as job_id, coalesce(q.party_id, j.party_id) as party_id, (i.extra->>'due_on')::date as due_on,
+                   (select min(s.paid_on) from (select p.paid_on, sum(p.amount) over (order by p.paid_on, p.created_at, p.id) as so_far from payments p
+                      where p.job_id = j.id and p.tenant_id = %(t)s and p.reverses_payment_id is null
+                        and not exists (select 1 from payments u where u.reverses_payment_id = p.id and not u.is_refund)) s
+                    where s.so_far >= coalesce(j.order_total, j.amount, l.sales)) as settled
+            from jobs j
+            join deal_docs i on i.job_id = j.id and i.kind = 'invoice' and i.status <> 'void' and nullif(i.extra->>'due_on', '') is not null
+            left join documents q on q.id = j.quote_id
+            left join lateral (select sum(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100)) as sales from document_lines where document_id = j.quote_id and not is_header) l on true
+            where j.tenant_id = %(t)s and coalesce(j.order_total, j.amount, l.sales) > 0 and (%(p)s::uuid is null or coalesce(q.party_id, j.party_id) = %(p)s)) x
+      where settled is not null or due_on < %(today)s) y
+where n <= %(last)s and party_id is not null group by party_id
+"""
+
+
+def pays(conn, tenant_id, party_id=None) -> dict:
+    """{party_id: {level: new | good | mixed | late, counted, late, avg_days, open_days}} for one customer, or for all that have an invoice to count."""
+    out = {}
+    for x in conn.execute(PAYS, {"t": tenant_id, "p": party_id, "today": pipeline.today_my(), "grace": PAYS_GRACE, "last": PAYS_LAST}).fetchall():
+        level = ("late" if x["open_days"] > PAYS_LONG else "new" if x["counted"] < PAYS_MIN else "late" if x["late"] * 2 >= x["counted"]
+                 else "good" if x["late"] * 5 <= x["counted"] and x["open_days"] <= PAYS_GRACE else "mixed")
+        out[x["party_id"]] = {"level": level, **{k: x[k] for k in ("counted", "late", "avg_days", "open_days")}}
+    return out
 
 
 def credit_of(conn, tenant_id, party_id) -> dict | None:
@@ -72,7 +106,14 @@ def get_credit(contact_id: UUID, ctx: Ctx = Depends(read_ctx)):
     c = credit_of(ctx.conn, ctx.tenant_id, contact_id)
     if not c:
         raise ApiError(404, "not_found", "no such customer")
-    return reply(ctx, c)
+    return reply(ctx, {**c, "pays": pays(ctx.conn, ctx.tenant_id, contact_id).get(contact_id) or {"level": "new", "counted": 0, "late": 0, "avg_days": 0, "open_days": 0}})
+
+
+@r.get("/customer-standing")
+def customer_standing(ctx: Ctx = Depends(read_ctx)):
+    """{customer: level} for the address book; customers with too little to go by are left out."""
+    require_perm(ctx, "record_payments")
+    return reply(ctx, {str(k): v["level"] for k, v in pays(ctx.conn, ctx.tenant_id).items() if v["level"] != "new"})
 
 
 @r.put("/contacts/{contact_id}/credit")
@@ -148,9 +189,15 @@ def run_recurring(c, tenant_id) -> int:
     if not due or not o or lic.status(c, tenant_id)["read_only"]:
         return 0
     ctx = Ctx(c, "owner", o["id"], tenant_id, "scheduler", perms.ALL)
+    made = 0
     for x in due:
-        raise_invoice(ctx, x["id"])
-    return len(due)
+        try:
+            with c.transaction():  # one that cannot be issued (its number is taken) must not hold back the others
+                raise_invoice(ctx, x["id"])
+            made += 1
+        except Exception as e:
+            log.warning("recurring invoice %s not issued: %s", str(x["id"])[:8], getattr(e, "code", type(e).__name__))
+    return made
 
 
 @r.get("/recurring")
@@ -248,7 +295,7 @@ def bank_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
     by_hand = {(x["paid_on"], x["amount"]) for x in c.execute("""select paid_on, amount from payments where tenant_id=%s and reverses_payment_id is null
                                                                 and idempotency_key not like 'bank:%%'""", (t,)).fetchall()}
     for x in rows:
-        named = lambda o: any(n.lower() in x["text"].lower() for n in o["nos"])
+        named = lambda o: any(numbering.named_in(n, x["text"]) for n in o["nos"])
         found = sorted((o for o in open_ if o["balance"] >= x["amount"] and (o["balance"] == x["amount"] or named(o))), key=lambda o: not named(o))
         x["recorded"], x["maybe_recorded"] = x["key"] in done, (x["date"], x["amount"]) in by_hand
         x["matches"] = [{**{k: o[k] for k in ("job_id", "customer", "ref", "balance")}, "purpose": "balance" if x["amount"] >= o["balance"] else "deposit"} for o in found[:5]]
@@ -308,15 +355,17 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
 # Quoted: the accepted quote (cost only when every priced line has one). Actual: materials that left stock for the job at today's cost book,
 # or, when nothing left stock for it, the supplier bills for orders made for the job; plus running costs tagged to it. ponytail: latest unit cost, not the cost of the batch used; labour counts only if recorded as a cost.
 PROFIT = """
+with recent as (select * from jobs where tenant_id = %s order by created_at desc limit 100)
 select j.id as job_id, coalesce(q.doc_no, j.title) as ref, coalesce(p.name, j.title) as customer, j.status,
        coalesce(l.sales, j.amount) as sales, case when l.complete then l.cost end as quoted_cost, coalesce(m.materials, b.billed) as materials, m.unpriced, x.expenses
-from jobs j
+from recent j
 left join documents q on q.id = j.quote_id
 left join parties p on p.id = coalesce(q.party_id, j.party_id)
-left join lateral (select round(sum(dl.qty * dl.unit_price * (1 - coalesce(dl.discount_pct, 0) / 100)), 2) as sales, round(sum(vm.line_cost), 2) as cost,
+left join (select dl.document_id, round(sum(dl.qty * dl.unit_price * (1 - coalesce(dl.discount_pct, 0) / 100)), 2) as sales, round(sum(vm.line_cost), 2) as cost,
                           bool_and(vm.line_id is not null) as complete
                    from document_lines dl left join v_quote_margin vm on vm.line_id = dl.id
-                   where dl.document_id = j.quote_id and not dl.is_header and dl.qty is not null and dl.unit_price is not null) l on true
+                   where dl.document_id in (select quote_id from recent) and not dl.is_header and dl.qty is not null and dl.unit_price is not null
+                   group by dl.document_id) l on l.document_id = j.quote_id  -- once for all of them: see ORDERS in revenue.py
 left join lateral (select round(sum(-s.qty * c.unit_cost), 2) as materials, count(*) filter (where c.unit_cost is null) as unpriced
                    from stock_moves s join stock_items i on i.id = s.stock_item_id
                    left join lateral (select unit_cost from cost_items where tenant_id = j.tenant_id and item_key = i.item_key and uom = i.uom
@@ -324,7 +373,7 @@ left join lateral (select round(sum(-s.qty * c.unit_cost), 2) as materials, coun
                    where s.job_id = j.id and s.kind in ('bom', 'use')) m on true
 left join lateral (select sum(amount) as expenses from expenses where job_id = j.id and voided_at is null) x on true
 left join lateral (select sum(b.amount) as billed from supplier_bills b join chain_docs s on s.id = b.po_id where s.job_id = j.id and b.voided_at is null) b on true
-where j.tenant_id = %s order by j.created_at desc limit 100
+order by j.created_at desc
 """
 
 

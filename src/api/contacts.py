@@ -155,14 +155,25 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
     jobs = {x["status"]: x["n"] for x in c.execute("select status, count(*) n from jobs where tenant_id=%s group by status", (t,))}
     due = c.execute("""select count(*) filter (where due_on < %(d)s) overdue, count(*) filter (where due_on = %(d)s) today
                        from jobs where tenant_id=%(t)s and status <> 'done'""", {"d": pipeline.today_my(), "t": t}).fetchone()
+    new_orders = c.execute("""select count(*) n from jobs j join documents d on d.id = j.quote_id where j.tenant_id=%s and j.status='todo'
+                              and d.status in ('accepted','job_created') and j.created_at >= now() - interval '3 days'""", (t,)).fetchone()["n"]
+    asking = c.execute(  # customers nobody has answered yet, as the Enquiries page counts them, without those already in a quote; also who wrote again to a person
+        """select count(*) n from enquiries e where e.tenant_id=%s and e.status <> 'closed' and e.created_at >= now() - interval '30 days'
+             and not exists (select 1 from documents d where d.enquiry_id=e.id and d.direction='out')
+             and case when e.person_at > now() - interval '1 day' then (select m.direction from messages m where m.enquiry_id=e.id order by m.created_at desc, m.id desc limit 1) = 'in'
+                      else e.responded_at is null and exists (select 1 from messages m where m.enquiry_id=e.id)
+                           and not exists (select 1 from messages m where m.enquiry_id=e.id and m.direction='out') end""", (t,)).fetchone()["n"] if "manage_contacts" in ctx.perms else 0
+    drafts = c.execute(  # quotes a colleague or the bot prepared, for somebody who may approve them
+        """select count(*) n from documents d where d.tenant_id=%s and d.direction='out' and d.status='draft' and d.created_by is distinct from %s and d.created_at >= now() - interval '30 days'
+             and not exists (select 1 from document_lines l where l.document_id=d.id and l.needs_review)""", (t, ctx.user_id)).fetchone()["n"] if "approve_quotes" in ctx.perms else 0
     # plural keys: "supplier" is a staff-scrubbed key name
     out = {"contacts": {k + "s": by_role.get(k, 0) for k in ("customer", "supplier", "contractor")}, "needs_review": review,
-           "open_quotes": open_quotes, "jobs": {k: jobs.get(k, 0) for k in ("todo", "doing", "done")},
+           "open_quotes": open_quotes, "new_orders": new_orders, "enquiries_waiting": asking, "drafts_waiting": drafts, "jobs": {k: jobs.get(k, 0) for k in ("todo", "doing", "done")},
            "jobs_overdue": due["overdue"], "jobs_due_today": due["today"],
            "recent_contacts": c.execute(
                """select p.id, p.name, p.role::text as role, max(d.created_at) as last_activity from parties p
                   join documents d on d.party_id = p.id where p.tenant_id=%s group by p.id order by last_activity desc limit 5""", (t,)).fetchall(),
-           "recent_documents": [summary(ctx, d) for d in c.execute(SUMMARY + " where d.tenant_id=%s order by d.created_at desc limit 5", (t,)).fetchall()]}
+           "recent_documents": [summary(ctx, d) for d in c.execute(SUMMARY + " where d.tenant_id=%s order by d.created_at desc limit 8", (t,)).fetchall()]}
     # customers who answered a sent quote: the owner still records accept or decline
     out["customer_replies"] = [{**x, "kind": pipeline.classify_reply(x["text"])} for x in c.execute(
         """select m.document_id, d.doc_no, p.name as customer, left(m.body, 200) as text, m.created_at as at

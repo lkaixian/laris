@@ -129,9 +129,25 @@ pub fn parse_fields(spec: &'static str) -> Vec<Field> {
         .collect()
 }
 
-/// (year, month, day, hour, minute) of a Unix time in Malaysia (UTC+8).
+/// Minutes from UTC where the business on screen is, when that is not Malaysia (GET /api/me, org.utc_offset). NONE: Malaysian time.
+static ABROAD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(NONE);
+const NONE: i32 = i32::MIN;
+
+pub fn set_clock(me: &Value) {
+    let v = me["org"]["utc_offset"].as_i64().and_then(|m| i32::try_from(m).ok()).unwrap_or(NONE);
+    ABROAD.store(v, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn abroad() -> Option<i64> {
+    Some(ABROAD.load(std::sync::atomic::Ordering::Relaxed)).filter(|v| *v != NONE).map(i64::from)
+}
+
+/// (year, month, day, hour, minute) of a Unix time where the business is.
 fn civil(unix: i64) -> (i64, i64, i64, i64, i64) {
-    let s = unix + 8 * 3600;
+    civil_utc(unix + abroad().map_or(8 * 3600, |m| m * 60))
+}
+
+fn civil_utc(s: i64) -> (i64, i64, i64, i64, i64) {
     let (days, secs) = (s.div_euclid(86400), s.rem_euclid(86400));
     // Howard Hinnant's civil_from_days
     let z = days + 719_468;
@@ -147,7 +163,7 @@ fn civil(unix: i64) -> (i64, i64, i64, i64, i64) {
 
 /// (year, month, day) of a number of days since 1970-01-01.
 pub fn civil_day(days: i64) -> (i64, i64, i64) {
-    let (y, m, d, ..) = civil(days * 86400 - 8 * 3600);
+    let (y, m, d, ..) = civil_utc(days * 86400);
     (y, m, d)
 }
 
@@ -159,7 +175,7 @@ pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
 }
 
-/// An ISO timestamp with a zone, shown in Malaysian time. Anything else is returned as it is.
+/// An ISO timestamp with a zone, shown on the clock of the business. Anything else is returned as it is.
 pub fn local_time(s: &str) -> String {
     let parse = || -> Option<String> {
         let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
@@ -179,6 +195,9 @@ pub fn local_time(s: &str) -> String {
                 secs
             }
         };
+        if abroad().is_some() {
+            return Some(format!("{} {}", &s[..10], s.get(11..16)?)); // the server writes it on that clock already, summer time included
+        }
         let unix = days_from_civil(n(0, 4)?, n(5, 7)?, n(8, 10)?) * 86400 + n(11, 13)? * 3600 + n(14, 16)? * 60 - offset;
         let (y, m, d, h, min) = civil(unix);
         Some(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"))
@@ -1187,6 +1206,17 @@ mod tests {
         assert!(build(&a, &parse_fields(a.fields), &[String::new()], &[String::new()], &[None], &row, &Value::Null).is_err());
     }
 
+    /// Alone in one test: the clock is one for the whole app, so it goes back to Malaysia at the end.
+    #[test]
+    #[ignore]
+    fn the_clock_of_a_business_abroad() {
+        set_clock(&json!({"org": {"time_zone": "America/New_York", "utc_offset": -300}}));
+        assert_eq!(local_time("2027-01-31T20:30:00.5-05:00"), "2027-01-31 20:30");
+        assert_eq!(civil(1_800_000_000), (2027, 1, 15, 3, 0));
+        set_clock(&json!({"org": {}}));
+        assert_eq!(civil(1_800_000_000), (2027, 1, 15, 16, 0));
+    }
+
     #[test]
     fn pictures_become_data_urls() {
         assert_eq!(data_url(b"\x89PNG!"), "data:image/png;base64,iVBORyE=");
@@ -1201,6 +1231,7 @@ mod tests {
         assert_eq!(local_time("2026-12-31T20:30:00+00:00"), "2027-01-01 04:30");
         assert_eq!(local_time("2026-03-01T00:00:00.123456+08:00"), "2026-03-01 00:00");
         assert_eq!(local_time("2026-03-01"), "2026-03-01");
+        assert_eq!(civil_day(0), (1970, 1, 1));
         // cost columns that the server withheld are not drawn
         assert_eq!(columns(&[json!({"name": "a"})], "name unit_cost"), vec!["name"]);
     }

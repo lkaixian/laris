@@ -1,62 +1,6 @@
 // The samples on the developer pages. tests/test_developer_pages.py runs the two worked examples and both signature checks.
-export const ANSWER = `{
-  "lines": [
-    {
-      "recipe_key": "signboard_60x30",
-      "description": "Signboard 60 x 30 cm",
-      "qty": "2",
-      "uom": "pcs",
-      "unit_price": "85.00",
-      "line_total": "170.00"
-    }
-  ],
-  "total": "170.00",
-  "currency": "RM",
-  "below_margin_floor": false,
-  "needs_review": [],
-  "ai_used": false
-}`
 export const LANGUAGES = ['curl', 'Python', 'Node.js'] as const
 export type Language = typeof LANGUAGES[number]
-export const ASK = (host: string): Record<Language, string> => ({
-  curl: `# what can be priced
-curl -H "X-API-Key: YOUR_API_KEY" \\
-  ${host}/api/v1/recipes
-
-# the price of two signboards
-curl -X POST ${host}/api/v1/quote-price \\
-  -H "X-API-Key: YOUR_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"items":[{"recipe_key":"signboard_60x30","qty":2}]}'`,
-  Python: `import os, requests
-
-laris = requests.Session()
-laris.headers["X-API-Key"] = os.environ["LARIS_API_KEY"]
-
-# what can be priced
-products = laris.get("${host}/api/v1/recipes").json()
-
-# the price of two signboards
-r = laris.post("${host}/api/v1/quote-price",
-               json={"items": [{"recipe_key": "signboard_60x30", "qty": 2}]})
-r.raise_for_status()
-print(r.json()["total"])`,
-  'Node.js': `const headers = {
-  'X-API-Key': process.env.LARIS_API_KEY,
-  'Content-Type': 'application/json',
-}
-
-// what can be priced
-const products = await (await fetch('${host}/api/v1/recipes', { headers })).json()
-
-// the price of two signboards
-const r = await fetch('${host}/api/v1/quote-price', {
-  method: 'POST', headers,
-  body: JSON.stringify({ items: [{ recipe_key: 'signboard_60x30', qty: 2 }] }),
-})
-if (!r.ok) throw new Error((await r.json()).error.message)
-console.log((await r.json()).total)`,
-})
 export const PY = `import hashlib, hmac
 
 def is_from_laris(secret, body, header):
@@ -94,13 +38,6 @@ for p in r.json():
 if (!r.ok) throw new Error((await r.json()).error.message)
 for (const p of await r.json()) console.log(p.recipe_key, p.description, p.uom)`,
 })
-export const RECIPES = `[
-  {
-    "recipe_key": "signboard_60x30",
-    "description": "Signboard 60 x 30 cm",
-    "uom": "pcs"
-  }
-]`
 export const PRICE_SERVER = (host: string) => `// price.mjs   run it: LARIS_API_KEY=... node price.mjs
 import { createServer } from 'node:http'
 
@@ -201,20 +138,3 @@ do {
   cursor = next
 } while (cursor)`,
 })
-export const ORDERS = `{
-  "orders": [ {
-    "id": "7b1e...",
-    "order_no": "QT-2026-0012",
-    "title": null,
-    "status": "todo",
-    "stage": "awaiting_deposit",
-    "priority": "normal",
-    "created_at": "2026-12-20T10:15:00+08:00",
-    "due_on": "2026-12-30",
-    "overdue": false,
-    "done_at": null,
-    "total": "480.00",
-    "balance": "480.00"
-  } ],
-  "next": null
-}`

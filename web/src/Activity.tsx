@@ -4,33 +4,32 @@ import { EmptyState, PageHeader, Skeleton, msg } from './ui'
 import { FilterBar, FilterSelect } from './kit'
 import { useToast } from './Toast'
 import { tx, txOr } from './strings'
-import { locale } from './i18n'
+import { locale, t } from './i18n'
 import { AuditTools } from './AuditTools'
+import { dayThere, tz } from './zone'
 
-// Audit log: grouped by Malaysian calendar day. The page shows only the days (simple buttons with a count); select a day to see its
+// Audit log: grouped by calendar day of the business. The page shows only the days (simple buttons with a count); select a day to see its
 // entries, select an entry to see its details (who, when, what changed). Filters sit behind one Filters button. Tick entries to
 // download only those, or download everything that matches, as CSV or PDF.
 interface Entry { id: number; at: string; actor: string; entity: string; entity_id: string; event: string; action: 'created' | 'status' | 'other' }
-interface Full extends Entry { before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+interface Full extends Entry { record?: { name?: string; own_business?: boolean }; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
 interface Page { items: Entry[]; has_more: boolean }
 interface Day { day: string; entries: number }
 interface Filters { from: string; to: string; actor: string; module: string; action: string; q: string }
 const EMPTY: Filters = { from: '', to: '', actor: '', module: '', action: '', q: '' }
 const DAY_LIMIT = 500
 const MAX_EXPORT = 1000
-const TZ = 'Asia/Kuala_Lumpur'
 
 const ACTION_KEYS = ['created', 'status', 'other'] as const
 const moduleName = (m: string) => txOr(`mod.${m}`, m.replace(/_/g, ' '))
 const actionName = (a: string) => txOr(`act.a.${a}`, a)
-export const myDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ })
 const dayLabel = (d: string) => {
-  const today = myDay(new Date().toISOString())
-  const yest = myDay(new Date(Date.now() - 864e5).toISOString())
-  const long = new Date(`${d}T12:00:00+08:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ })
+  const today = dayThere()
+  const yest = dayThere(Date.now() - 864e5)
+  const long = new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   return d === today ? `${tx('act.today')}, ${long}` : d === yest ? `${tx('act.yesterday')}, ${long}` : long
 }
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: TZ })
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: tz() })
 
 const qs = (f: Partial<Filters>, extra: Record<string, string> = {}) => {
   const p = new URLSearchParams()
@@ -81,7 +80,7 @@ export function ActivityView() {
         const d = await api<Page>('GET', `/audit/search?${qs(filters, { limit: String(DAY_LIMIT) })}`)
         if (my !== seq.current) return
         const g: Record<string, Entry[]> = {}
-        for (const e of d.items) (g[myDay(e.at)] ??= []).push(e)
+        for (const e of d.items) (g[dayThere(e.at)] ??= []).push(e)
         setByDay(g); setDays(Object.keys(g).sort().reverse().map(day => ({ day, entries: g[day].length })))
       } else {
         const d = await api<Day[]>('GET', '/audit/days')
@@ -256,11 +255,12 @@ function EntryDialog({ id, onClose }: { id: number; onClose: () => void }) {
         {err ? <p role="alert" className="text-warn">{err}</p> : !d ? <Skeleton rows={4} shape="text" /> : <>
           <p className="mb-3 break-words text-base font-semibold">{d.event}</p>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
-            <dt className="text-muted">{tx('act.when')}</dt><dd><time dateTime={d.at}>{new Date(d.at).toLocaleString(locale(), { timeZone: TZ })}</time></dd>
+            <dt className="text-muted">{tx('act.when')}</dt><dd><time dateTime={d.at}>{new Date(d.at).toLocaleString(locale(), { timeZone: tz() })}</time></dd>
             <dt className="text-muted">{tx('act.who')}</dt><dd className="break-words">{d.actor}</dd>
             <dt className="text-muted">{tx('act.module')}</dt><dd>{moduleName(d.entity)}</dd>
             <dt className="text-muted">{tx('act.action')}</dt><dd>{actionName(d.action)}</dd>
-            <dt className="text-muted">{tx('act.record')}</dt><dd className="break-all font-mono text-xs">{d.entity_id}</dd>
+            <dt className="text-muted">{tx('act.record')}</dt>{d.record?.own_business ? <dd>{t({ en: 'Your business and its settings', ms: 'Perniagaan anda dan tetapannya', zh: '您的企业及其设置', ta: 'உங்கள் வணிகமும் அதன் அமைப்புகளும்' })}</dd>
+              : d.record?.name ? <dd className="break-words">{d.record.name}</dd> : <dd className="break-all font-mono text-xs">{d.entity_id}</dd>}
           </dl>
           <h3 className="mt-4 mb-2 font-semibold">{tx('act.changes')}</h3>
           {keys.length === 0 ? <p className="text-muted">{tx('act.noChanges')}</p> : (

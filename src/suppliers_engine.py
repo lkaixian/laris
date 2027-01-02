@@ -6,8 +6,9 @@ stock (base units or None), payment_days, certs [str], blocked, reliability (0-1
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, ROUND_CEILING, Decimal
 
+from . import db
+
 CENT, FIVE_SEN = Decimal("0.01"), Decimal("0.05")
-MY_TZ = timezone(timedelta(hours=8))
 DEFAULT_WEIGHTS = {"price": 50, "reliability": 25, "lead": 15, "terms": 10}
 
 
@@ -16,8 +17,8 @@ def D(x) -> Decimal:
 
 
 def today_my(now: datetime | None = None) -> date:
-    """Today's date in Malaysia (UTC+8), whatever the server clock says."""
-    return (now or datetime.now(timezone.utc)).astimezone(MY_TZ).date()
+    """Today's date where the business is, whatever the server clock says."""
+    return (now or datetime.now(timezone.utc)).astimezone(db.tz()).date()
 
 
 # ---------- units ----------

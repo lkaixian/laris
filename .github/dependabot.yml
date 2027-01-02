@@ -5,3 +5,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:  # one pull request a week, not one per action: each starts every check
+      actions:
+        patterns: ["*"]

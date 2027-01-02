@@ -797,7 +797,7 @@ function Invoke-Security {
     Ok "Backed up to $dump"
     Save-Previous $dump
     Step '2/3 Rebuilding on fresh base images'
-    if (-not (DcOk --profile tls pull db caddy)) { Die 'The fresh images could not be downloaded, so nothing was changed. Check the internet connection.' }
+    if (-not (DcOk --profile tls pull caddy)) { Die 'The fresh images could not be downloaded, so nothing was changed. Check the internet connection.' }
     if (-not (DcOk build --pull --no-cache app backup db)) { Undo-Update 'The refreshed images could not be built.' }
     Step '3/3 Starting'
     if (-not ((DcOk up -d) -and (Wait-Ready 420))) { Undo-Update 'The refreshed images did not start.' }
@@ -877,7 +877,7 @@ function Invoke-Uninstall {
     $gone = if ($KeepData) { DcOk --profile tls down --remove-orphans } else { DcOk --profile tls down --remove-orphans -v }
     if (-not $KeepData -and $OnWindows) { Set-OnPath $false }
     if (-not $gone) { Die 'Docker could not remove everything: the lines above say why.' }
-    [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local)
+    [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local laris-db:local)
     if ($KeepData) { Ok "LARIS is removed and your data is kept. To use it again: $Tool start"; return }
     Remove-Item $EnvFile, $DoneFile -Force -ErrorAction SilentlyContinue  # a later install starts clean; the last backup holds a copy
     if ($Purge) { Set-Location $HOME; Remove-Item $Root -Recurse -Force; Ok 'LARIS and its folder are removed.' }

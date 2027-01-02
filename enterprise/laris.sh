@@ -890,7 +890,7 @@ cmd_security() {
   say "Security update: fresh base images and operating-system packages for LARIS, the database and HTTPS. Your data is backed up first."
   local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$(version)" "$dump"
-  dc pull db caddy 2>&1 | tail -n 2 || true
+  dc pull caddy 2>&1 | tail -n 2 || true
   if dc build --pull --no-cache app backup db 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
     ok "Updated. The code is the same version ($(version)); the system layers underneath are current."
     say "Host operating-system updates (apt, dnf) are yours to apply as usual."
@@ -971,7 +971,7 @@ cmd_uninstall() {
   fi
   no_timer; no_watch
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
-  docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
+  docker image rm laris-app:current laris-app:previous laris-backup:local laris-db:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
   rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
   if grep -qs "$ROOT/enterprise/laris.sh" "$(path_file)"; then rm -f "$(path_file)"; fi

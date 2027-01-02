@@ -41,6 +41,7 @@ def test_a_server_set_up_before_we_moved_uses_the_new_address(home):
     assert win.settings()["LARIS_CLOUD_URL"] == "https://elsewhere.test"
 
 
+@windows
 def test_settings_are_private_and_survive_a_change(home):
     win.save({"A_KEY": "x$y \"z\" #1", "B": "2"})
     win.save({"A_KEY": "new=1", "C": "明", "B": None})

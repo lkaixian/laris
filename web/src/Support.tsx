@@ -3,7 +3,7 @@ import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
 import type { ReactNode } from 'react'
 import { ArticleBody } from './Help'
-import { ContactUs } from './ContactUs'
+import { ContactUs, Promised, useDesk } from './ContactUs'
 import { Icon } from './icons'
 import { SiteFooter, SiteHeader, SITE_NAV, kept } from './SiteChrome'
 import { EVERY, TOPICS, findAny, topicOf } from './help/support'
@@ -50,6 +50,7 @@ const S = {
   up: { en: 'LARIS is running', ms: 'LARIS sedang berjalan', zh: 'LARIS 正在运行', ta: 'LARIS இயங்குகிறது' },
   down: { en: 'LARIS is not answering properly now', ms: 'LARIS tidak menjawab dengan betul sekarang', zh: 'LARIS 目前无法正常响应', ta: 'LARIS இப்போது சரியாகப் பதிலளிக்கவில்லை' },
   wait: { en: 'Checking LARIS', ms: 'Menyemak LARIS', zh: '正在检查 LARIS', ta: 'சரிபார்க்கிறது' },  // no longer than `up`: a line that shrinks moves the page
+  tell: { en: 'Email me when something breaks', ms: 'E-mel saya apabila ada gangguan', zh: '出现故障时发邮件通知我', ta: 'ஏதாவது பழுதானால் எனக்கு மின்னஞ்சல் அனுப்பு' },
   see: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
   ent: { en: 'What LARIS Enterprise is and how to ask for it', ms: 'Apa itu LARIS Enterprise dan cara memintanya', zh: '了解并申请 LARIS Enterprise', ta: 'LARIS Enterprise என்றால் என்ன, எப்படிக் கேட்பது' },
 } satisfies Record<string, Text>
@@ -60,13 +61,13 @@ const DEV: Go[] = [  // the same words as developers/text.ts, which is too big t
   ['#/developers/prices', { en: 'Ask for prices', ms: 'Bertanya harga', zh: '查询价格', ta: 'விலை கேட்க' }, { en: 'From your website or order form.', ms: 'Dari laman web atau borang pesanan anda.', zh: '从您的网站或订单表单查询。', ta: 'உங்கள் இணையதளம் அல்லது ஆர்டர் படிவத்திலிருந்து.' }],
   ['#/developers/read', { en: 'Read your records', ms: 'Baca rekod anda', zh: '读取您的记录', ta: 'உங்கள் பதிவுகளைப் படிக்க' }, { en: 'Copy orders, invoices or customers into your own system.', ms: 'Salin pesanan, invois atau pelanggan ke sistem anda sendiri.', zh: '把订单、发票或客户复制到您自己的系统。', ta: 'ஆர்டர்கள், இன்வாய்ஸ்கள் அல்லது வாடிக்கையாளர்களை உங்கள் சொந்த அமைப்பில் நகலெடுக்க.' }],
   ['#/developers/events', { en: 'Hear about events', ms: 'Terima makluman peristiwa', zh: '接收事件通知', ta: 'நிகழ்வுகளை அறிய' }, { en: 'Be told when an order, invoice or payment happens.', ms: 'Dimaklumkan apabila ada pesanan, invois atau bayaran.', zh: '有订单、发票或付款时收到通知。', ta: 'ஆர்டர், இன்வாய்ஸ் அல்லது கட்டணம் நடக்கும்போது அறிய.' }],
-  ['#/developers/ai', { en: 'Connect an AI tool', ms: 'Sambung alat AI', zh: '连接 AI 工具', ta: 'AI கருவியை இணைக்க' }, { en: 'Let Claude or another AI tool look things up.', ms: 'Benarkan Claude atau alat AI lain mencari maklumat.', zh: '让 Claude 或其他 AI 工具查询信息。', ta: 'Claude அல்லது வேறு AI கருவி தகவல் தேட அனுமதிக்க.' }]]
+  ['#/developers/ai', { en: 'Connect an AI tool', ms: 'Sambung alat AI', zh: '连接 AI 工具', ta: 'AI கருவியை இணைக்க' }, { en: 'Let Claude, Codex, OpenClaw or another AI tool look things up.', ms: 'Benarkan Claude, Codex, OpenClaw atau alat AI lain mencari maklumat.', zh: '让 Claude、Codex、OpenClaw 或其他 AI 工具查询信息。', ta: 'Claude, Codex, OpenClaw அல்லது வேறு AI கருவி தகவல் தேட அனுமதிக்க.' }]]
 const LEGAL: Go[] = ([
   ['/privacy', { en: 'Privacy policy', ms: 'Dasar privasi', zh: '隐私政策', ta: 'தனியுரிமைக் கொள்கை' }, { en: 'What personal data is kept, why, and your rights.', ms: 'Data peribadi yang disimpan, sebabnya, dan hak anda.', zh: '保存哪些个人数据、原因以及您的权利。', ta: 'எந்தத் தனிப்பட்ட தரவு வைக்கப்படுகிறது, ஏன், உங்கள் உரிமைகள்.' }],
   ['/terms', { en: 'Terms of service', ms: 'Terma perkhidmatan', zh: '服务条款', ta: 'சேவை விதிமுறைகள்' }, { en: 'What you agree to when you use LARIS.', ms: 'Apa yang anda persetujui apabila menggunakan LARIS.', zh: '使用 LARIS 时您同意的内容。', ta: 'LARIS ஐப் பயன்படுத்தும்போது நீங்கள் ஏற்பவை.' }],
   ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }, { en: 'How to ask, and what happens after.', ms: 'Cara memintanya, dan apa yang berlaku selepas itu.', zh: '如何提出请求，以及之后会怎样。', ta: 'எப்படிக் கேட்பது, அதன் பிறகு என்ன நடக்கும்.' }],
 ] as Go[]).filter(([h]) => kept(h))
-const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
+const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|codex|openclaw|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
 const LEGAL_WORDS = /privacy|pdpa|terms|personal data|delet|erase|privasi|terma|padam|隐私|条款|删除|个人数据|தனியுரிமை|விதிமுறை|நீக்கு/i
 const FIRST = ['create-an-account', 'first-things-to-set-up', 'approve-send-export-quote', 'get-paid-by-qr']  // the order a new shop does them in
 const APPS = ['desktop', 'android', 'enterprise']
@@ -119,7 +120,7 @@ const Part = ({ id, h, p, more, lang, children }: { id: string; h: Text; p: Text
 
 // Asks the server itself, so a person can tell at once whether the problem is LARIS or their own connection.
 function Running({ lang }: { lang: Lang }) {
-  const [up, setUp] = useState<boolean | null>(null)
+  const [up, setUp] = useState<boolean | null>(null), mail = useDesk()?.email
   useEffect(() => {
     let on = true
     const stop = new AbortController(), late = setTimeout(() => stop.abort(), 8000)
@@ -131,6 +132,7 @@ function Running({ lang }: { lang: Lang }) {
       <span role="status" className="inline-flex min-h-11 items-center gap-2.5">
         {up !== null && <Icon name={up ? 'check' : 'warn'} className={`size-5 ${up ? 'text-[#5fe0a5]' : 'text-[#ffd36e]'}`} />}{t(up === null ? S.wait : up ? S.up : S.down, lang)}</span>
       <a className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-[#7fe3ff]" href="/status">{t(S.see, lang)}</a>
+      {mail && <a className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-[#7fe3ff]" href="/status/notify">{t(S.tell, lang)}</a>}
     </p>
   )
 }
@@ -141,8 +143,9 @@ function Stuck({ subject, lang }: { subject: string; lang: Lang }) {
     <section aria-labelledby="stuck" className="card mt-14 grid gap-x-12 gap-y-6 p-6 md:mt-20 md:p-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <div>
         <h2 id="stuck" className="text-2xl font-bold">{t(S.stuck, lang)}</h2>
-        <p className="mb-5 mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
-        <div className="flex flex-wrap items-start gap-3"><a className="btn btn-primary min-h-11" href="#/report">{t(S.report, lang)}</a><ContactUs subject={subject} className="btn min-h-11" /></div>
+        <p className="mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
+        <Promised className="mt-3 max-w-md text-base font-semibold" />
+        <div className="mt-5 flex flex-wrap items-start gap-3"><ContactUs subject={subject} /><a className="btn min-h-11" href="#/report">{t(S.report, lang)}</a></div>
       </div>
       {send && 'steps' in send && (
         <div>

@@ -32,7 +32,7 @@ def box(tmp_path):
     key.write_text("a-long-random-passphrase-for-tests\n")
     d, r = tmp_path / "dumps", tmp_path / "remote"
     r.mkdir()
-    env = {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "DATABASE_URL": "postgresql://x", "BACKUP_KEY_FILE": str(key)}
+    env = {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "DATABASE_URL": "postgresql://x", "BACKUP_KEY_FILE": str(key), "BACKUP_RETRY_WAIT": "0"}
     for k in ("BACKUP_REMOTE", "BACKUP_AGE_RECIPIENT", "BACKUP_GPG_RECIPIENT"):
         env.pop(k, None)
 
@@ -51,6 +51,16 @@ def box(tmp_path):
 def old_dumps(folder: Path, n: int, ext=".sql.gz"):
     for i in range(n):
         (folder / f"laris-2020010{i % 9 + 1}-0{i // 9}0000{ext}").write_text("old")
+
+
+def test_a_dump_that_the_database_ended_is_tried_again(box):
+    """At the start of the server LARIS prepares its tables while pg_dump locks them; PostgreSQL ends one of the two (deadlock)."""
+    stub(box.bin, "pg_dump", f'echo x >> "{box.dir}.tries"; [ "$(wc -l < "{box.dir}.tries")" -ge "$NEED" ] || {{ echo half; exit 1; }}; echo "-- whole dump"')
+    r = box.run(NEED="3")
+    assert r.returncode == 0, r.stderr
+    assert box.marker()["ok"] is True and [gzip.decompress(f.read_bytes()) for f in box.dir.glob("laris-*")] == [b"-- whole dump\n"]
+    Path(f"{box.dir}.tries").unlink()
+    assert box.run(NEED="4").returncode != 0 and box.marker()["ok"] is False
 
 
 def test_local_only_run_records_itself(box):

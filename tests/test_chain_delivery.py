@@ -197,9 +197,9 @@ def test_roles_for_delivery_orders_links_invoices_and_the_pdf(e):
     assert link(e, mine["id"], who=driver)
     assert pdf_of(e, mine["id"], driver)  # its own paper, prices off
     err(e.c.get(f"/api/jobs/{j2}/chain", headers=driver), 403, "permission_required")
-    err(e.c.post(f"/api/jobs/{j2}/invoice", json={}, headers=driver), 403, "owner_only")
-    err(e.c.post(f"/api/deal-docs/{mine['id']}/void", json={"reason": "mine now"}, headers=driver), 403, "owner_only")
-    err(e.c.post(f"/api/jobs/{j2}/invoice", json={}, headers=e.S), 403, "owner_only")
+    err(e.c.post(f"/api/jobs/{j2}/invoice", json={}, headers=driver), 403, "permission_required")
+    err(e.c.post(f"/api/deal-docs/{mine['id']}/void", json={"reason": "mine now"}, headers=driver), 403, "permission_required")
+    err(e.c.post(f"/api/jobs/{j2}/invoice", json={}, headers=e.S), 403, "permission_required")
     assert count(e, "deal_docs", "kind='delivery_order'") == 2
 
 
@@ -422,7 +422,7 @@ def test_a_signed_delivery_order_cannot_be_edited_and_a_void_is_loud(e):
     for q in ("update delivery_signatures set signer_name = 'Mallory'", "delete from delivery_signatures", "update delivery_signatures set problems_note = 'x'"):
         with pytest.raises(psycopg.Error):
             e.sql(q)
-    err(e.c.post(f"/api/deal-docs/{d['id']}/void", json={"reason": "undo it"}, headers=e.S), 403, "owner_only")
+    err(e.c.post(f"/api/deal-docs/{d['id']}/void", json={"reason": "undo it"}, headers=e.S), 403, "permission_required")
     assert e.sql("select status from deal_docs where id=%s", (d["id"],))[0]["status"] == "signed"
     assert e.c.post(f"/api/deal-docs/{d['id']}/void", json={"reason": "goods were returned"}, headers=e.O).status_code == 200
     assert events(e, f"SIGNED delivery_order {d['doc_no']} voided: goods were returned")  # not silent

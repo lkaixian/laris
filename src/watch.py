@@ -174,7 +174,7 @@ def tell(text: str, to: dict, svc=None) -> dict[str, str | None]:
 
     def telegram():
         with db.tx("owner", "system:watch", tenant=to["telegram"]) as c:
-            token, chats = tgbots.token_for(c, to["telegram"]), briefing_chats(c, to["telegram"])
+            token, chats = tgbots.staff_token(c, to["telegram"]), briefing_chats(c, to["telegram"])
         if not token:
             return "Connect your Telegram bot first."
         if not chats:

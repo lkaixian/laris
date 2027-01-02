@@ -8,7 +8,7 @@ import type { Text } from './i18n'
 export type Level = 'ok' | 'info' | 'warn' | 'critical'
 export interface HealthItem { level: Exclude<Level, 'ok'>; code: string; message: string; fix: string }
 export type SvcState = 'ok' | 'set' | 'warn' | 'down' | 'off'
-export interface Service { key: string; state: SvcState; why?: string; ms?: number }
+export interface Service { key: string; state: SvcState; by?: string; why?: string; ms?: number }
 export interface Health { level: Level; items: HealthItem[]; services?: Service[]; checked_at?: string }
 
 // Server health text, translated here by code ([message, fix]; {n} = the first number in the server message, {v} = the setting names in a "Set ... in Secrets" fix).
@@ -56,6 +56,9 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
   ntp_offline: [
     { ms: 'Pelayan tidak dapat mencapai perkhidmatan masa internet, jadi lesen menggunakan jam mesin sendiri.', zh: '服务器无法连接互联网时间服务，因此许可证使用本机时钟。', ta: 'சேவையகத்தால் இணைய நேர சேவையை அடைய முடியவில்லை, எனவே உரிமம் கணினியின் சொந்த கடிகாரத்தைப் பயன்படுத்துகிறது.' },
     { ms: 'Benarkan UDP port 123 keluar (pool.ntp.org, time.google.com).', zh: '允许出站 UDP 端口 123（pool.ntp.org、time.google.com）。', ta: 'வெளிச்செல்லும் UDP போர்ட் 123 ஐ அனுமதிக்கவும் (pool.ntp.org, time.google.com).' }],
+  account_standing: [
+    { ms: 'Pasukan LARIS telah meletakkan notis pada akaun ini.', zh: 'LARIS 团队已对此账户发出通知。', ta: 'LARIS குழு இந்தக் கணக்கில் ஒரு அறிவிப்பை வைத்துள்ளது.' },
+    { ms: 'Pemilik: buka Lesen untuk membaca sebabnya, betulkannya atau rayu.', zh: '负责人：打开“许可证”查看原因，纠正或申诉。', ta: 'உரிமையாளர்: காரணத்தைப் படிக்க உரிமம் பக்கத்தைத் திறந்து, சரிசெய்யுங்கள் அல்லது மேல்முறையீடு செய்யுங்கள்.' }],
   'licence_expiring:critical': [
     { ms: 'Lesen anda telah tamat tempoh dan perubahan dijeda.', zh: '您的许可证已过期，更改已暂停。', ta: 'உங்கள் உரிமம் காலாவதியாகிவிட்டது, மாற்றங்கள் இடைநிறுத்தப்பட்டுள்ளன.' },
     { ms: 'Pemilik: buka Lesen, mohon atau aktifkan lesen baharu.', zh: '店主：打开“许可证”，申请或激活新的许可证。', ta: 'உரிமையாளர்: உரிமம் பக்கத்தைத் திறந்து புதிய உரிமத்தைக் கோரவும் அல்லது செயல்படுத்தவும்.' }],
@@ -128,8 +131,8 @@ const SVC: Record<string, Text> = {
   scheduler: { en: 'Background runner', ms: 'Penjalan latar belakang', zh: '后台任务', ta: 'பின்னணி இயக்கி' },
   rag: { en: 'Record search (RAG)', ms: 'Carian rekod (RAG)', zh: '记录检索 (RAG)', ta: 'பதிவுத் தேடல் (RAG)' },
   mcp: { en: 'MCP server', ms: 'Pelayan MCP', zh: 'MCP 服务器', ta: 'MCP சேவையகம்' },
-  ilmu: { en: 'ILMU (messages, voice)', ms: 'ILMU (mesej, suara)', zh: 'ILMU（消息、语音）', ta: 'ILMU (செய்திகள், குரல்)' },
-  vision: { en: 'Photo reading (RunPod)', ms: 'Bacaan foto (RunPod)', zh: '照片识别 (RunPod)', ta: 'படம் வாசிப்பு (RunPod)' },
+  ilmu: { en: 'Reading messages and voice', ms: 'Bacaan mesej dan suara', zh: '消息和语音识别', ta: 'செய்தி, குரல் வாசிப்பு' },
+  vision: { en: 'Photo reading', ms: 'Bacaan foto', zh: '照片识别', ta: 'படம் வாசிப்பு' },
   ocr: { en: 'Document OCR (Tesseract)', ms: 'OCR dokumen (Tesseract)', zh: '文档 OCR (Tesseract)', ta: 'ஆவண OCR (Tesseract)' },
   email: { en: 'Email (Mailtrap)', ms: 'E-mel (Mailtrap)', zh: '电子邮件 (Mailtrap)', ta: 'மின்னஞ்சல் (Mailtrap)' },
   telegram: { en: 'Telegram bot', ms: 'Bot Telegram', zh: 'Telegram 机器人', ta: 'Telegram பாட்' },
@@ -199,7 +202,7 @@ function Services({ list, at, busy, onCheck }: { list: Service[]; at?: string; b
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {sorted.map(v => (
           <li key={v.key} className={`card flex items-center justify-between gap-2 ${bad(v.state) ? 'border-l-4 border-l-amber' : ''}`}>
-            <span className="font-semibold">{SVC[v.key] ? t(SVC[v.key]) : v.key}</span>
+            <span className="font-semibold">{SVC[v.key] ? t(SVC[v.key]) : v.key}{v.by && ` (${v.by})`}</span>
             <SvcDot v={v} />
           </li>
         ))}
@@ -234,7 +237,7 @@ import { jump } from './jump'
 const FIX: Record<string, [string, string]> = {
   telegram_helper_not_set: ['#/settings/channels', '[data-guide=st-channels]'],
   privacy_dpo_missing: ['#/privacy', '[data-guide=pv-dpo]'], breach_overdue: ['#/privacy', '[data-guide=pv-breach]'],
-  privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
+  privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], account_standing: ['#/licence', '[data-guide=lic-standing]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
   whatsapp_not_set: ['#/settings/channels', '[data-guide=st-channels]'], telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
   no_owner_email: ['#/team', '[data-guide=tm-list]'],
 }

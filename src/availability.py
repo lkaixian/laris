@@ -6,7 +6,7 @@ import time
 from datetime import timedelta
 from decimal import Decimal
 
-from . import ai_log, ilmu, pipeline, pricing
+from . import ai_log, ilmu, numbering, pipeline, pricing
 from .parse_util import contact_names
 
 log = logging.getLogger("laris")
@@ -161,7 +161,7 @@ def _quote(conn, tid, party_id, key, text, terms, qty, uom, channel, external_id
     t = conn.execute("select * from tenants where id=%s", (tid,)).fetchone()
     enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
                        (tid, party_id, channel)).fetchone()["id"]
-    doc_no = pipeline.next_quote_no(conn, tid, t["quote_prefix"])
+    doc_no = numbering.next_no(conn, tid, "quote")
     doc_id = conn.execute(
         """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,
                                  payment_terms,terms_text)

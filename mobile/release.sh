@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ -f android/key.properties ] || { echo "There is no signing key: run make-key.ps1 first. A copy signed with the debug key must not be published."; exit 1; }
 sdk="$(sed -n 's/^sdk.dir=//p' android/local.properties | tr -d '\r' | sed 's/\\\\/\//g')"
-ver="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts)"
+ver="$(sed -n 's/^version: \([^+]*\)+.*/\1/p' pubspec.yaml | tr -d '\r')"; [ -n "$ver" ]
 flutter test
 flutter build apk --release --target-platform android-arm64,android-arm
 apk=build/app/outputs/flutter-apk/app-release.apk

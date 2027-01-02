@@ -31,16 +31,22 @@ LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_C
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
-# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 30 / 150 / 500. The Pricing page (web/src/Pricing.tsx) repeats them.
+# Both are the owner's: ai_month 800 / 3,000 / 8,000 and photos_month 300 / 1,200 / 2,700 (a photo costs about RM0.004, a page full of products up to RM0.03). The Pricing page (web/src/Pricing.tsx) repeats them.
+# Unused photo reads are saved, up to half of photos_month (src/ai_quota.py).
+# voice_month: minutes of customers' voice notes turned into text per calendar month (a minute costs about RM0.013). Not in Enterprise or a custom licence: no limit here.
+# tools_month: lookups by the owner's own AI tools, where it is not TOOLS_TIMES the messages (src/ai_quota.py); None = no limit. They cost us next to nothing: that AI does the thinking.
+# seats None: no limit on people, whatever number is inside the key (seats() below).
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20, "storage_mb": 100},
-         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None, "storage_mb": 1024},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None, "storage_mb": 3072},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None, "storage_mb": 5120},
-         # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
-         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
-         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
+# forms_day: answers to all Builder forms of a business in 24 hours (src/api/forms.py); an owner may set less for a form. None, and a custom licence: no limit.
+# site_pages: web pages in a shop's own uploaded website (src/api/shop_site.py). Only Free has a number: every plan can have a website, Free a small one.
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "voice_month": 20, "quotes_month": 20, "storage_mb": 100, "forms_day": 100, "site_pages": 1},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "tools_month": 2000, "photos_month": 300, "voice_month": 500, "quotes_month": None, "storage_mb": 1024, "forms_day": 300},
+         "standard": {"name": "Standard", "seats": 15, "ai_month": 3000, "tools_month": 10000, "photos_month": 1200, "voice_month": 1500, "quotes_month": None, "storage_mb": 3072, "forms_day": 1000},
+         "pro": {"name": "Pro", "seats": None, "ai_month": 8000, "tools_month": 80000, "photos_month": 2700, "voice_month": 3000, "quotes_month": None, "storage_mb": 5120, "forms_day": 3000},
+         # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md): no limit on people or lookups. REAL DATA needed:
+         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 20,000 photo reads are the owner's, the 30,000 messages are a placeholder until set.
+         "enterprise": {"name": "Enterprise", "seats": None, "ai_month": 30000, "tools_month": None, "photos_month": 20000, "quotes_month": None, "storage_mb": None, "forms_day": None}}
 # A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
 # (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
 CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)
@@ -52,29 +58,40 @@ COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", 
 LIGHT = {"yellow", "amber"}
 BADGE = {"free": "none", "starter": "gray", "standard": "yellow", "pro": "red", "enterprise": "purple"}
 # RM per period, before SST: the owner's numbers, repeated on the Pricing page (tests/test_billing.py compares the two). A year costs ten months.
-PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starter": 590, "standard": 1890, "pro": 4990}}
+PRICE = {"month": {"starter": 39, "standard": 89, "pro": 169}, "year": {"starter": 390, "standard": 890, "pro": 1690}}
 # Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
 ADDONS = {"seats": ("ADDON_SEAT_RM", 1), "storage": ("ADDON_STORAGE_RM", 1), "ai": ("ADDON_AI_RM", 1000)}  # one user; 1 GB; 1,000 AI messages a month
 ADDON_MAX = 100
+SEATS_IN_KEY = 1000  # a key always holds a number (every LARIS ever released checks that): this one stands in it for a plan without a limit
+# Photo reads bought once, used last and kept until used. REAL DATA needed: the owner sets the price of a pack (RM) in PHOTO_PACK_RM; no price = not offered.
+PHOTO_PACK, PHOTO_PACKS_MAX = 500, 20
 GRACE_DAYS = 7                       # a renewal bill may be overdue this long before changes pause (src/api/billing.py)
 LEAD_DAYS = {"month": 7, "year": 14}  # days before the end the next bill is made
 MY = timezone(timedelta(hours=8))
-BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
-ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/2fa", "/api/me/app", "/api/me/passkeys", "/api/settings/devices",
+BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required", "suspended")  # statuses that put an enforced installation into read-only mode
+ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/email", "/api/me/confirm", "/api/me/2fa", "/api/me/app", "/api/me/passkeys", "/api/settings/devices",
            "/api/me/business/deletion")  # writes that stay open: licensing itself, and keeping one's own account safe
 _CACHE: dict = {}
+
+
+def _env_sen(env: str) -> int:
+    """A price in RM from the environment, in sen; 0 = none set, so not offered."""
+    try:
+        return max(0, round(float(os.environ.get(env, "").strip() or 0) * 100))
+    except ValueError:
+        log.error("%s is not a number: that add-on is not offered", env)
+        return 0
+
+
+def photo_pack_sen() -> int:
+    return _env_sen("PHOTO_PACK_RM")
 
 
 def addon_prices() -> dict:
     """{key: {unit, month, year}} in sen, only the add-ons the owner has priced."""
     out = {}
     for k, (env, unit) in ADDONS.items():
-        try:
-            sen = round(float(os.environ.get(env, "").strip() or 0) * 100)
-        except ValueError:
-            log.error("%s is not a number: that add-on is not offered", env)
-            continue
-        if sen > 0:
+        if sen := _env_sen(env):
             out[k] = {"unit": unit, "month": sen, "year": sen * 10}
     return out
 
@@ -159,6 +176,17 @@ def public_key() -> Ed25519PublicKey | None:
     if raw and key is None:
         log.error("the licence public key (env / src/license_public.key / dashboard) is not a base64 Ed25519 public key (32 bytes): no licence can verify")
     return key
+
+
+def key_seats(plan: str, extra: int = 0) -> int:
+    """The number of people to write into a new key for this plan."""
+    n = PLANS[plan]["seats"]
+    return SEATS_IN_KEY if n is None else n + extra
+
+
+def seats(p: dict) -> int | None:
+    """How many people a key covers; None = no limit."""
+    return None if PLANS.get(p["plan"], p)["seats"] is None else p["seats"]
 
 
 # ---- issue (the issuer's tool and tests; the app itself never signs)
@@ -298,6 +326,22 @@ def _link(conn, tenant_id, now) -> dict:
     return {"last_ok": _iso(row["ok"]), "days_left": max(0, LINK_GRACE_DAYS - max(0, int((now - row["ok"]) // 86400))), "last_error": row["last_error"]}
 
 
+# What waits while an account is limited: whatever goes out to people who are not in the business, and its public pages (shut()). Everything else works.
+SENDS = re.compile(r"/api/(documents/[^/]+/(send|whatsapp)|deal-docs/[^/]+/(send|delivery-link)|jobs/[^/]+/deposit-link|receivables/reminders/run|rfq|inbox/[^/]+/reply|followups/[^/]+|chain/[^/]+/shipping-requests)")
+LIMITED = "Your LARIS account is limited, so nothing can be sent to customers now. The owner can see why, and appeal, under Licence."
+
+
+def standing(conn, tenant_id) -> dict | None:
+    """The step the LARIS team set for this account, {level, reason, since}; None = good."""
+    x = conn.execute("select level, reason, set_at as since from account_standing where tenant_id=%s order by id desc limit 1", (tenant_id,)).fetchone()
+    return None if not x or x["level"] == "good" else {**x, "since": x["since"].isoformat()}
+
+
+def shut(conn, tenant_id) -> bool:
+    """Its public pages (shop, forms, bookings) are closed: the account is limited or suspended."""
+    return configured() and (status(conn, tenant_id).get("standing") or {}).get("level") in ("limited", "suspended")
+
+
 def status(conn, tenant_id) -> dict:
     """missing | active | expiring (<=14 days; a plan paid through LARIS: when its next bill is out) | overdue (unpaid, GRACE_DAYS more) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
@@ -307,18 +351,18 @@ def status(conn, tenant_id) -> dict:
         return hit[1]
     enforced = configured()
     out = {"status": "missing", "plan": None, "seats": None, "seats_used": conn.execute("select count(*) n from users where tenant_id=%s and active", (tenant_id,)).fetchone()["n"],
-           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "custom": None, "addons": {}, "halts_at": None}
+           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "custom": None, "addons": {}, "halts_at": None, "standing": None, "quiet": False}
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
-        tok = conn.execute("select license_token from tenants where id=%s", (tenant_id,)).fetchone()
+        tok = conn.execute("select license_token, slot from tenants where id=%s", (tenant_id,)).fetchone()
         if tok and tok["license_token"]:
             p, _ = inspect(tok["license_token"])  # re-verified each time: a row edited by hand falls to 'invalid'
             if not p or revoked(conn, p["lid"]):
                 out["status"] = "invalid"
             else:
                 left = (p["expires_at"] - clk["now"]) / 86400
-                out.update(plan=p["plan"], custom=p.get("custom"), seats=p["seats"], expires_at=ends(p), days_left=int(left // 1) if ends(p) else None)
+                out.update(plan=p["plan"], custom=p.get("custom"), seats=seats(p), expires_at=ends(p), days_left=int(left // 1) if ends(p) else None)
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
                 sub = conn.execute("""select period, renew, addons, extract(epoch from paid_until)::bigint until from plan_subscriptions where tenant_id=%s""", (tenant_id,)).fetchone()
@@ -332,9 +376,13 @@ def status(conn, tenant_id) -> dict:
                     out["link"] = _link(conn, tenant_id, clk["now"])
                     if out["link"]["days_left"] <= 0 and out["status"] in ("active", "expiring"):
                         out["status"] = "check_required"
-        if out["status"] == "missing" and free_tier():
+        if out["status"] == "missing" and free_tier() and not (tok and tok["slot"] == "none"):  # none: it signed up while the Free plan was full (src/slots.py)
             out.update(status="free", plan="free", seats=PLANS["free"]["seats"])
+        out["standing"] = standing(conn, tenant_id)
+        if out["standing"] and out["standing"]["level"] == "suspended":
+            out["status"] = "suspended"
         out["read_only"] = out["status"] in BLOCKING
+        out["quiet"] = out["read_only"] or bool(out["standing"] and out["standing"]["level"] == "limited")
     _CACHE[tenant_id] = (time.monotonic(), out)
     return out
 
@@ -351,6 +399,10 @@ def gate(path: str, ctx):
     if not configured() or path.startswith(ALLOWED):
         return
     s = status(ctx.conn, ctx.tenant_id)
+    if s.get("status") == "suspended":
+        raise ApiError(402, "license_required", "Your LARIS account is suspended: you can read and download everything, but not change it. The owner can see why, and appeal, under Licence.")
+    if s.get("quiet") and not s["read_only"] and SENDS.fullmatch(path):
+        raise ApiError(403, "account_limited", LIMITED)
     if s["read_only"]:
         raise ApiError(402, "license_required", f"Licence {s['status'].replace('_', ' ')}: changes are paused and the app is read-only. "
                        "The owner can activate or request a licence under Licence.")

@@ -1,6 +1,8 @@
 """The business's own programs read its orders, papers and customers (src/api/read_api.py), and the owner's own commands for AI tools (src/api/ai_commands.py)."""
 import json
+import shutil
 
+import pytest
 from support.fixtures import env, pg_url  # noqa: F401
 from test_chain_api import hand_job
 from test_mcp import call, mcp_key, opt_in, staff_role_id
@@ -65,6 +67,48 @@ def test_papers_and_customers_carry_no_cost_and_no_other_business(env):
     assert [x["name"] for x in c] == ["Ah Meng"] and "notes" not in c[0] and "Secret Supplier" not in get(e, k, "customers").text and jid
     other = e.c.post("/api/settings/api-keys", json={"name": "x", "reads": ["orders", "papers", "customers"]}, headers=other_tenant_owner(e)).json()
     assert [get(e, other, p).json()[p] for p in ("orders", "papers", "customers")] == [[], [], []]
+
+
+def names(x, at=""):
+    """Every field of an answer, as the developer pages write it: orders[].customer.id"""
+    if isinstance(x, dict):
+        return {n for k, v in x.items() for n in names(v, f"{at}.{k}" if at else k)}
+    return {n for v in x for n in names(v, at + "[]")} or {at + "[]"} if isinstance(x, list) else {at}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_the_developer_pages_show_the_real_answers_and_errors(env):
+    from src import app
+    from src.api import public_api
+    from test_developer_pages import calls
+    e = env
+    e.sql("insert into parties(tenant_id, role, name) select id, 'customer', 'Ah Meng' from tenants limit 1")
+    hand_job(e, "10.00", title="Banner")
+    e.sql("update jobs set party_id = (select id from parties where name='Ah Meng') where title='Banner'")
+    e.sql("""insert into deal_docs(tenant_id, job_id, kind, doc_no, lines, subtotal, total, layout_snapshot) select tenant_id, id, 'invoice', 'INV-1',
+             '[{"no": 1, "description": "Banner", "qty": "1", "uom": "pcs", "unit_price": "10.00", "amount": "10.00"}]', 10, 10, '{}' from jobs where title='Banner'""")
+    full, plain = key(e, "orders", "papers", "customers"), mk(e)
+    first = get(e, plain, "recipes").json()[0]["recipe_key"]
+    wrong = {"orders": {"status": "gone"}, "papers": {"kind": "gone"}, "customers": {"limit": 500}}
+
+    def send(a, k, **q):
+        H = {"X-API-Key": k}
+        return e.c.post(a["path"], json=q, headers=H) if a["how"] == "POST" else e.c.get(a["path"], params=q, headers=H)
+    for a in calls():
+        page = {f[0] for f in a["back"]}
+        shown = names(json.loads(a["answer"]))
+        assert shown | {"needs_review[]"} & page == page, a["id"]  # the table explains each field of the sample, and no other
+        real = send(a, full["key"], **({"items": [{"recipe_key": first, "qty": 2}]} if a["how"] == "POST" else {}))
+        assert real.status_code == 200, real.text
+        assert names(real.json()) - {"[].fixed_rate", "lines[]", "needs_review[]"} <= page and page - names(real.json()) <= {"[].fixed_rate", "needs_review[]", *(p for p in page if p.startswith("lines[]."))}, a["id"]
+        for (status, code, *_), text in zip(a["bad"], a["errors"]):
+            body = json.loads(text)["error"]
+            if status == 429:
+                assert (body["message"], body["retry_after"]) == (f"at most {public_api.PER_MIN} requests a minute per key", app.RETRY_AFTER[429])
+                continue
+            got = (send(a, "lar_wrong") if status == 401 else send(a, plain["key"]) if status == 403
+                   else send(a, full["key"], **({"items": [{"recipe_key": "nope", "qty": 1}]} if a["how"] == "POST" else wrong[a["id"]])))
+            assert got.status_code == status and {**got.json()["error"], "request_id": ""} == {**body, "request_id": ""}, (a["id"], got.text)
 
 
 def test_the_map_names_the_public_calls_only(env):

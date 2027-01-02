@@ -16,16 +16,17 @@ class ApiError implements Exception {
   /// The service, not the request, is the problem: no answer, a proxy's 502/504 or bare 503, or LARIS's own 503 (database down).
   /// Same rules as the web and desktop apps and docs/API_ERRORS.md.
   bool get serviceDown => (status == 0 && (code == 'network' || code == 'timeout')) || status == 502 || status == 504 || (status == 503 && (code == 'error' || code == 'http_error'));
-  bool get serviceUnavailable => status == 503 && !serviceDown;
+  bool get serviceUnavailable => code == 'db_unavailable'; // another 503 is one service (Telegram, the AI), not LARIS
 
   @override
   String toString() => message;
 }
 
 class Challenge {
-  Challenge(this.id, this.ip, this.agent, this.seconds);
+  Challenge(this.id, this.ip, this.agent, this.seconds, {this.change = false});
   final String id, ip, agent;
   final int seconds;
+  final bool change; // not a sign-in: a change to the account waits for "it is me"
 }
 
 /// https only: a sign-in approval over plain http could be read and replayed on the way. A debug build may also use a server on this computer.
@@ -61,7 +62,7 @@ class Api {
   /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
   Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
     q.followRedirects = false;
-    q.headers.addAll({'User-Agent': agent, 'Accept-Language': tr('en', 'ms'), if (token != null) 'Authorization': 'Bearer $token'});
+    q.headers.addAll({'User-Agent': agent, 'Accept-Language': tr('en', 'ms', 'zh', 'ta'), if (token != null) 'Authorization': 'Bearer $token'});
     return http.Response.fromStream(await _line.send(q));
   }
 
@@ -134,7 +135,7 @@ class Api {
   Future<Map<String, dynamic>> _signed(String what, String title, String subtitle) async {
     final ts = _ts;
     final sig = await PhoneKeys.signApproval(server, '$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true);
-    if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.')); // the server would blame the phone's clock
+    if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.', '用时太久了，请再试一次。', 'அதிக நேரம் ஆனது. மீண்டும் முயலவும்.')); // the server would blame the phone's clock
     return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': sig});
   }
 
@@ -164,7 +165,7 @@ class Api {
     final ts = _ts;
     final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList(server, 'list\n$deviceId\n$ts')});
     return (data['challenges'] as List)
-        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
+        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt(), change: c['purpose'] == 'confirm'))
         .toList();
   }
 

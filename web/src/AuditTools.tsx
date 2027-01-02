@@ -6,11 +6,12 @@ import { api, can, why } from './api'
 import { msg } from './ui'
 import { t, useLang, locale } from './i18n'
 import { useToast } from './Toast'
+import { dayThere, tz } from './zone'
 
 interface Entry { id: number; at: string; actor: string; entity: string; entity_id: string; event: string; action: string }
 interface Full extends Entry { before: Record<string, unknown> | null; after: Record<string, unknown> | null }
-const TZ = 'Asia/Kuala_Lumpur', CAP = 1000, DETAIL_CAP = CAP  // the full-details file covers every entry pulled (it used to stop at 300)
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ })
+const CAP = 1000, DETAIL_CAP = CAP  // the full-details file covers every entry pulled (it used to stop at 300)
+const day = dayThere
 
 const S = {
   h: { en: 'Summary and full download', ms: 'Ringkasan dan muat turun penuh', zh: '摘要与完整下载', ta: 'சுருக்கமும் முழு பதிவிறக்கமும்' },
@@ -95,7 +96,7 @@ export function AuditTools({ people, module, action, q }: { people: string; modu
       const head = ['id', 'time (Malaysia)', 'who', 'module', 'record', 'action', 'event', 'field', 'before', 'after'], out = [head.join(',')]
       for (const e of got) {
         const keys = [...new Set([...Object.keys(e.before ?? {}), ...Object.keys(e.after ?? {})])]
-        const base = [e.id, new Date(e.at).toLocaleString('en-GB', { timeZone: TZ }), e.actor, e.entity, e.entity_id, e.action, e.event]
+        const base = [e.id, new Date(e.at).toLocaleString('en-GB', { timeZone: tz() }), e.actor, e.entity, e.entity_id, e.action, e.event]
         if (!keys.length) out.push([...base, '', '', ''].map(csv).join(','))
         else keys.forEach(k => out.push([...base, k, e.before?.[k], e.after?.[k]].map(csv).join(',')))
       }

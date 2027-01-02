@@ -77,7 +77,7 @@ pub fn icon_for(id: &str) -> Icon {
     match id {
         "home" => Icon::Home,
         "inbox" | "channels" | "telegram" | "bot" | "assistant" | "ask" | "feedback" | "ai-setup" => Icon::Chat,
-        "tracker" | "supplier-docs" | "templates" | "quote-rules" | "einvoices" | "einvoice-settings" | "paper" | "field-proposals" => Icon::File,
+        "tracker" | "supplier-docs" | "templates" | "quote-rules" | "numbers" | "einvoices" | "einvoice-settings" | "paper" | "field-proposals" => Icon::File,
         "customers" | "contacts" | "team" | "invites" | "roles" | "account" | "staff" | "portal" | "branches" => Icon::People,
         "receivables" | "payables" | "bukku" | "claims" | "duitnow" | "billplz" | "costs" | "cashflow" | "profit" | "discounts" | "currency" | "plans" | "bills" | "price-rules" | "loyalty" => Icon::Money,
         "recurring" | "reorders" | "followups" | "auto-followups" | "automation" | "outdated" => Icon::Repeat,

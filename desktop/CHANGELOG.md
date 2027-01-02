@@ -1,5 +1,19 @@
 # LARIS desktop: what changed
 
+## 2026.3.5.BETA
+
+Beta. Compared with 2026.3.4.BETA.
+
+### Every day
+
+- Home shows customers waiting for an answer, and quotes waiting for your approval
+
+### Problems fixed
+
+- When only Telegram or the AI does not answer, the message says so and LARIS goes on working
+- Phone numbers written as 0060 or +60 (0) open the right WhatsApp chat
+- A security update in the part that talks to the Linux desktop
+
 ## 2026.3.4.BETA
 
 Beta. Compared with 2026.3.3.BETA.
@@ -13,6 +27,7 @@ Beta. Compared with 2026.3.3.BETA.
 - Let only devices you approved sign in, and approve or refuse them from here
 - Add your own picture on the Account page
 - Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it
+- Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner
 
 ### Quotes and orders
 
@@ -21,6 +36,7 @@ Beta. Compared with 2026.3.3.BETA.
 - Go from a quote to its order in one press
 - Send a paper by email or Telegram, and be told when one was not sent
 - Choose what each paper shows, and see a sample PDF first
+- Number each paper your own way, and carry on from your last number
 - A purchase order from another LARIS shop arrives as an order, ready for you to accept
 
 ### Money
@@ -40,6 +56,8 @@ Beta. Compared with 2026.3.3.BETA.
 - Choose your own colours, corners, spacing and animations, or follow Windows
 - Arrange your own menu and your own Home
 - Set your own keyboard shortcuts
+- Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on
+- Dates follow the time zone of your business
 - Lists do more: right-click a row, choose the columns, move with J and K, edit with F2
 - Switch off the parts of LARIS your shop does not use
 - Write your own words for the emails LARIS sends

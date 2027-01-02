@@ -10,8 +10,11 @@ import { guardFetch, sandboxOn } from './sandbox'
 import { PublicRoot, isPublicPage } from './PublicPages'
 import { HOME } from './own'
 import { getToken } from './api'
+import { askTabs } from './tabs'
 
 const App = lazyNamed(() => import('./App').then(m => ({ App: m.default })), 'App')
+
+if (!sandboxOn()) await askTabs(() => !!getToken())
 
 const goHome = HOME && !getToken() && ['', '#', '#/', '#/welcome'].includes(location.hash)
 if (goHome) location.replace(HOME)

@@ -79,7 +79,7 @@ export function AiSettingsView() {
   const fail = (e: unknown) => {
     if (e instanceof ApiError) e.shown = true
     const c = e instanceof ApiError ? CODES.find(x => x === e.code) : undefined
-    setErr(c ? t(S[c], lang) : e instanceof ApiError && (e.code === 'ai_unavailable' || e.status === 503) ? t(S.unavailable, lang) : e instanceof Error ? e.message : t({ en: 'Something went wrong.', ms: 'Sesuatu tidak kena.', zh: '出了点问题。', ta: 'ஏதோ தவறு நடந்துவிட்டது.' }, lang))
+    setErr(c ? t(S[c], lang) : e instanceof ApiError && e.code === 'ai_unavailable' ? t(S.unavailable, lang) : e instanceof Error ? e.message : t({ en: 'Something went wrong.', ms: 'Sesuatu tidak kena.', zh: '出了点问题。', ta: 'ஏதோ தவறு நடந்துவிட்டது.' }, lang))
   }
   const save = async () => {
     setErr(''); setResult(undefined)

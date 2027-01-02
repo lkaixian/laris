@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, getRole, needs, why, can } from './api'
 import type { Assignee, Job, Me } from './api'
 import { Async, OverdueChip, PageHeader, TableRegion, msg, rm, useFetch } from './ui'
-import { FilterBar, FilterSelect, ToggleChip } from './kit'
+import { Capped, FilterBar, FilterSelect, ToggleChip } from './kit'
 import { useToast } from './Toast'
 import { flagOn, hashParams } from './Track'
 import { locale, t } from './i18n'
@@ -11,6 +11,7 @@ import { fill } from './Finance'
 import { STAGE_NAME } from './orderStage'
 import { DriverRoute } from './DriverRoute'
 import { tx, txOr } from './strings'
+import { dayThere } from './zone'
 
 // Jobs page: Board (todo / doing / done) and Agenda (one week). Edits go through POST /api/jobs/{id} and send only what changed.
 const STATUSES: Job['status'][] = ['todo', 'doing', 'done']
@@ -24,10 +25,9 @@ const colName = (s: string) => txOr(`jobs.col.${s}`, s)
 const MAX_NOTES = 2000
 const jl = (j: Job) => j.label ?? j.quote_no ?? j.title ?? tx('jobs.job')  // a job made by hand has no quote number
 
-// ---- dates (Malaysia calendar, like the server)
+// ---- dates (the business's own calendar, like the server)
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const addDays = (s: string, n: number) => iso(new Date(new Date(s + 'T00:00:00Z').getTime() + n * 864e5))
-export const todayMY = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date())
 const mondayOf = (s: string) => { const d = new Date(s + 'T00:00:00Z'); return addDays(s, -((d.getUTCDay() + 6) % 7)) }
 const fmt = (s: string, o: Intl.DateTimeFormatOptions) => new Date(s + 'T00:00:00Z').toLocaleDateString(locale(), { timeZone: 'UTC', ...o })
 
@@ -207,8 +207,8 @@ function Board({ f, me, people }: { f: Filters; me: Me; people: Assignee[] }) {
           const list = (s.data ?? []).filter(j => j.status === st)
           return (
             <section key={st} aria-labelledby={`jobs-${st}`} className="min-w-0 glass-lite p-2">
-              <h2 id={`jobs-${st}`} className="mb-2 flex items-baseline gap-2 text-md font-semibold">{title}<span className="text-sm font-normal tabular-nums text-muted">{list.length}</span></h2>
-              <ul className="grid gap-2">{list.map(j => <JobCard key={j.id} j={j} people={people} me={me} onChanged={s.reload} />)}</ul>
+              <h2 id={`jobs-${st}`} className="mb-2 flex items-baseline gap-2 text-md font-semibold">{title}<span className="text-sm font-normal tabular-nums text-muted">{list.length}{(s.data?.length ?? 0) >= 200 && '+'}</span></h2>
+              <Capped rows={list} step={30}>{l => <ul className="grid gap-2">{l.map(j => <JobCard key={j.id} j={j} people={people} me={me} onChanged={s.reload} />)}</ul>}</Capped>
               {list.length === 0 && <p className="text-sm text-muted">{tx('jobs.nothingHere')}</p>}
             </section>
           )
@@ -221,7 +221,7 @@ function Board({ f, me, people }: { f: Filters; me: Me; people: Assignee[] }) {
 interface Agenda { from: string; to: string; days: { date: string; weekday: string; jobs: Job[] }[]; unscheduled: Job[]; overdue: Job[] }
 
 function AgendaView({ f, me, people }: { f: Filters; me: Me; people: Assignee[] }) {
-  const today = todayMY()
+  const today = dayThere()
   const [from, setFrom] = useState(mondayOf(today))
   const to = addDays(from, 6)
   const s = useFetch<Agenda>(`/jobs/agenda?from=${from}&to=${to}`)

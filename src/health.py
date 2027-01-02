@@ -65,6 +65,8 @@ def ntp_offline(ctx):
 
 def licence(ctx):
     s = lic.status(ctx.conn, ctx.tenant_id)
+    if s["standing"]:
+        return _item("warn" if s["standing"]["level"] == "warning" else "critical", "account_standing", "The LARIS team has put a notice on this account.", "Owner: open Licence to read the reason, put it right or appeal.")
     if s["status"] == "expired":
         return _item("critical", "licence_expiring", "Your licence has expired and changes are paused.", "Owner: open Licence, request or activate a new licence.")
     if s["status"] == "overdue":
@@ -106,14 +108,14 @@ def _own_bot(ctx) -> bool:
 
 
 def telegram_not_set(ctx):
-    if not _set("TELEGRAM_BOT_TOKEN") and not _own_bot(ctx):
+    if not _own_bot(ctx) and (not _set("TELEGRAM_BOT_TOKEN") or tgbots.server_bot_off(ctx.conn, ctx.tenant_id)):
         return _item("info", "telegram_not_set", "Telegram is not connected.", "Connect your Telegram bot under Channels.")
 
 
 def telegram_helper_not_set(ctx):
-    if not (_set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET")) and not own.own():  # there the business's own bot does it
-        return _item("info", "telegram_helper_not_set", "The LARIS helper bot is not set up, so owners and staff cannot link their Telegram accounts.",
-                     "Set LARIS_HELPER_BOT_TOKEN and LARIS_HELPER_WEBHOOK_SECRET in Secrets, then register its webhook.")
+    if not tgbots.helper() and not _own_bot(ctx) and not tgbots.shared_for(ctx.conn, ctx.tenant_id):  # without a helper the business's own bot does it
+        return _item("info", "telegram_helper_not_set", "Owners and staff cannot link their Telegram accounts yet.",
+                     "Connect your Telegram bot under Channels: your own people are linked through it.")
 
 
 def ocr_missing(ctx):
@@ -138,12 +140,14 @@ def proxy_not_trusted(ctx):
 
 def no_owner_email(ctx):
     if not ctx.conn.execute("select 1 from users where role = 'owner' and active and email is not null and email <> '' limit 1").fetchone():
-        return _item("warn", "no_owner_email", "No active owner has an email address, so nobody can recover a lost password.", "Add an email to the owner's account under Team.")
+        return _item("warn", "no_owner_email", "No active owner has an email address, so nobody can recover a lost password.", "Open Account from the menu under your name, then Your email, Add an email.")
 
 
 def privacy_dpo_missing(ctx):
     if not ctx.conn.execute("select 1 from tenant_privacy where tenant_id=%s and dpo_name <> '' and (dpo_email <> '' or dpo_phone <> '')", (ctx.tenant_id,)).fetchone():
-        return _item("warn", "privacy_dpo_missing", "No data protection officer contact is recorded (the amended PDPA asks for one).", "Owner: add the officer's name and email or phone under Settings, Privacy.")
+        new = ctx.conn.execute("select min(email_verified_at) > now() - interval '7 days' as new from users where tenant_id=%s and role='owner'", (ctx.tenant_id,)).fetchone()["new"]
+        return _item("info" if new else "warn", "privacy_dpo_missing",  # not the first thing a new shop reads: on Home after a week
+                     "No data protection officer contact is recorded (the amended PDPA asks for one).", "Owner: add the officer's name and email or phone under Settings, Privacy.")
 
 
 def breach_overdue(ctx):
@@ -206,7 +210,9 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     def add(key, fn):
         try:
-            out.append(_svc(key, fn()))
+            with ctx.conn.transaction():
+                state = fn()
+            out.append(_svc(key, state))
         except Exception as e:  # a broken probe shows as down, the type only is logged
             log.warning("service probe %s failed: %s", key, type(e).__name__)
             out.append(_svc(key, "down"))
@@ -244,8 +250,8 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     add("vision", lambda: "off" if vision.missing_env() else "set")
     add("ocr", lambda: "ok" if shutil.which("tesseract") or os.path.isdir(ocr.TESS_DIR) else "off")
     add("email", lambda: "off" if not mailer.enabled() else "warn" if _set("MAILTRAP_INBOX_ID") else "set")
-    add("telegram", lambda: "set" if _set("TELEGRAM_BOT_TOKEN") or _own_bot(ctx) else "off")
-    add("telegram_helper", lambda: "set" if _set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET") else "off")
+    add("telegram", lambda: "set" if _own_bot(ctx) or _set("TELEGRAM_BOT_TOKEN") and not tgbots.server_bot_off(ctx.conn, ctx.tenant_id) else "off")
+    add("telegram_helper", lambda: "set" if tgbots.helper() else "off")
     def backups_state():
         st = backup_state.assess()
         return "off" if not st else {"ok": "ok", "warn": "warn", "bad": "down"}[st["level"]]
@@ -256,6 +262,9 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     def shown(v):  # a remembered result never hides that the service was switched off or has a problem in its settings
         f = found.get(v["key"], {})
         return v if v["state"] not in ("set", "warn") or (v["state"] == "warn" and f.get("state") == "ok") else {**v, **f}
+    for v in out:  # which service it is, as its owner named it: nothing to rename here when another one takes over
+        if (kind := {"ilmu": "text", "vision": "photo"}.get(v["key"])) and v["state"] != "off" and (able := ai_services.use(kind)):
+            v["by"] = able[0]["name"]
     return [shown(v) for v in out], at
 
 
@@ -263,7 +272,9 @@ def report(ctx, live: bool = False, force: bool = False) -> dict:
     items = []
     for chk in CHECKS if runs_server(ctx) else [c for c in CHECKS if c in SHOP]:
         try:
-            if it := chk(ctx):
+            with ctx.conn.transaction():  # a database error in one must not end the others
+                it = chk(ctx)
+            if it:
                 items.append(it)
         except Exception as e:  # one broken check yields no item; the type only, the text could carry a URL or a secret
             log.warning("health check %s failed: %s", chk.__name__, type(e).__name__)

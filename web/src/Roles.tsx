@@ -13,7 +13,7 @@ interface Roles { roles: RoleRow[]; catalog: Perm[]; non_assignable: { key: stri
 
 const CODES: Record<string, Text> = {
   name_taken: { en: 'Another role already has that name. Choose a different name.', ms: 'Peranan lain sudah menggunakan nama itu. Pilih nama lain.', zh: '已有其他角色使用该名称，请换一个名称。', ta: 'வேறொரு பங்கு ஏற்கெனவே அந்தப் பெயரைக் கொண்டுள்ளது. வேறு பெயரைத் தேர்வு செய்யவும்.' },
-  not_assignable: { en: 'One of those permissions is always owner-only and cannot be given to a role.', ms: 'Salah satu kebenaran itu sentiasa untuk pemilik sahaja dan tidak boleh diberikan kepada peranan.', zh: '其中一项权限始终仅限店主，不能授予角色。', ta: 'அந்த அனுமதிகளில் ஒன்று எப்போதும் உரிமையாளருக்கு மட்டுமே; அதை ஒரு பங்குக்கு வழங்க முடியாது.' },
+  not_assignable: { en: 'The team, the roles and the settings always stay with the owner. They cannot be given to a role.', ms: 'Pasukan, peranan dan tetapan sentiasa kekal dengan pemilik. Ia tidak boleh diberikan kepada peranan.', zh: '团队、角色和设置始终由店主掌握，不能授予角色。', ta: 'குழு, பங்குகள், அமைப்புகள் எப்போதும் உரிமையாளரிடமே இருக்கும். அவற்றை ஒரு பங்குக்கு வழங்க முடியாது.' },
   unknown_permission: { en: 'One of those permissions is not recognised. Reload the page and try again.', ms: 'Salah satu kebenaran itu tidak dikenali. Muat semula halaman dan cuba lagi.', zh: '其中一项权限无法识别。请刷新页面后重试。', ta: 'அந்த அனுமதிகளில் ஒன்று அடையாளம் காணப்படவில்லை. பக்கத்தை மீண்டும் ஏற்றி முயற்சிக்கவும்.' },
   role_in_use: { en: 'People still hold this role. Move them to another role on the Team page first.', ms: 'Masih ada orang yang memegang peranan ini. Pindahkan mereka ke peranan lain di halaman Pasukan dahulu.', zh: '仍有成员拥有此角色。请先在“团队”页面把他们改为其他角色。', ta: 'இந்தப் பங்கை இன்னும் சிலர் வகிக்கிறார்கள். முதலில் குழு பக்கத்தில் அவர்களை வேறு பங்குக்கு மாற்றவும்.' },
   system_role: { en: 'The Owner and Staff roles cannot be renamed or deleted.', ms: 'Peranan Pemilik dan Kakitangan tidak boleh dinamakan semula atau dipadam.', zh: '“店主”和“员工”角色不能重命名或删除。', ta: 'உரிமையாளர், ஊழியர் பங்குகளின் பெயரை மாற்றவோ நீக்கவோ முடியாது.' },
@@ -27,9 +27,10 @@ const S = {
   allow: { en: 'Allow all', ms: 'Benarkan semua', zh: '全部允许', ta: 'அனைத்தையும் அனுமதி' },
   clear: { en: 'Clear all', ms: 'Kosongkan semua', zh: '全部清除', ta: 'அனைத்தையும் அழி' },
   ownerBadge: { en: 'Owner only', ms: 'Pemilik sahaja', zh: '仅限店主', ta: 'உரிமையாளர் மட்டும்' },
-  ownerHow: { en: 'To let someone do these, give them the Owner role on the Team page. They will then be able to do everything you can.', ms: 'Untuk membenarkan seseorang melakukan ini, beri mereka peranan Pemilik di halaman Pasukan. Mereka akan boleh melakukan semua yang anda boleh.', zh: '若要让某人执行这些操作，请在“团队”页面授予其店主角色。对方将拥有与您相同的全部权限。', ta: 'ஒருவரை இவற்றைச் செய்ய அனுமதிக்க, குழு பக்கத்தில் அவருக்கு உரிமையாளர் பங்கைக் கொடுங்கள். உங்களால் செய்ய முடிந்த அனைத்தையும் அவராலும் செய்ய முடியும்.' },
-  ownerOnly: { en: 'Only owners can do these', ms: 'Hanya pemilik boleh melakukan ini', zh: '只有店主可以执行这些操作', ta: 'உரிமையாளர்கள் மட்டுமே இவற்றைச் செய்யலாம்' },
-  ownerOnlyHint: { en: 'These cannot be given to any role. Only people who hold the Owner role can do them.', ms: 'Ini tidak boleh diberikan kepada mana-mana peranan. Hanya orang yang memegang peranan Pemilik boleh melakukannya.', zh: '这些权限不能授予任何角色。只有拥有“店主”角色的人才能执行。', ta: 'இவற்றை எந்தப் பங்குக்கும் வழங்க முடியாது. உரிமையாளர் பங்கை வகிப்பவர்கள் மட்டுமே இவற்றைச் செய்ய முடியும்.' },
+  ownerHow: { en: 'To share these, make the person an owner on the Team page. An owner can do everything you can, so choose with care.', ms: 'Untuk berkongsi, jadikan orang itu pemilik di halaman Pasukan. Seorang pemilik boleh melakukan semua yang anda boleh, jadi pilih dengan teliti.', zh: '若要共享，请在“团队”页面将对方设为店主。店主能做您能做的一切，请谨慎选择。', ta: 'இவற்றைப் பகிர, குழு பக்கத்தில் அவரை உரிமையாளராக்கவும். உரிமையாளர் நீங்கள் செய்யும் அனைத்தையும் செய்யலாம்; கவனமாகத் தேர்ந்தெடுக்கவும்.' },
+  ownerOnly: { en: 'Always with the owner', ms: 'Sentiasa dengan pemilik', zh: '始终由店主掌握', ta: 'எப்போதும் உரிமையாளரிடம்' },
+  ownerOnlyHint: { en: 'Whoever can change these could give themselves every power, or change the account your customers pay into.', ms: 'Sesiapa yang boleh mengubahnya boleh memberi diri sendiri semua kuasa, atau menukar akaun tempat pelanggan membayar.', zh: '能更改这些的人可以给自己所有权限，或更改客户付款的账户。', ta: 'இவற்றை மாற்றக்கூடியவர் தமக்கே எல்லா அதிகாரங்களையும் கொடுக்கலாம், அல்லது வாடிக்கையாளர்கள் பணம் செலுத்தும் கணக்கை மாற்றலாம்.' },
+  powers: { en: 'Off for everyone until you switch them on. In a bigger business, give one to a partner or a manager you trust.', ms: 'Ditutup untuk semua sehingga anda menghidupkannya. Dalam perniagaan yang lebih besar, beri kepada rakan kongsi atau pengurus yang anda percayai.', zh: '在您开启之前，对所有人关闭。在较大的公司，可授予您信任的合伙人或经理。', ta: 'நீங்கள் இயக்கும் வரை அனைவருக்கும் அணைந்திருக்கும். பெரிய வணிகத்தில், நம்பிக்கையான கூட்டாளர் அல்லது மேலாளருக்குக் கொடுக்கவும்.' },
   changed: { en: 'Changed', ms: 'Diubah', zh: '已更改', ta: 'மாற்றப்பட்டது' },
   roleList: { en: 'Roles', ms: 'Peranan', zh: '角色', ta: 'பங்குகள்' },
   danger: { en: 'Delete this role', ms: 'Padam peranan ini', zh: '删除此角色', ta: 'இந்தப் பங்கை நீக்கு' },
@@ -52,6 +53,7 @@ function Switch({ label, desc, id, on, changed, disabled, onChange }: { label: s
   )
 }
 
+const POWERS = 'Owner powers'  // the server's name for the group (src/perms.py); shown last, with a word of warning
 interface DelProps { confirm: string; setConfirm: (id: string) => void; remove: (r: RoleRow) => void; busy: boolean }
 
 function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data: Roles; onDone: (note: string, stay?: boolean) => void; focus: boolean; del: DelProps }) {
@@ -65,7 +67,7 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
   const nameRef = useRef<HTMLInputElement>(null)
   const headRef = useRef<HTMLHeadingElement>(null)
   const readOnly = role?.class === 'owner'   // the Owner role always holds everything
-  const groups = [...new Set(data.catalog.map(p => p.group))]
+  const all = [...new Set(data.catalog.map(p => p.group))], groups = [...all.filter(g => g !== POWERS), ...all.filter(g => g === POWERS)]
   const staff = data.roles.find(r => r.key === 'staff')
   const toggle = (k: string) => setPerms(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]))
   const setGroup = (g: string, on: boolean) => setPerms(p => { const ks = data.catalog.filter(x => x.group === g).map(x => x.key); return on ? [...new Set([...p, ...ks])] : p.filter(k => !ks.includes(k)) })
@@ -108,19 +110,20 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
         const edited = !readOnly && items.some(p => !same(p.key))
         const isOpen = !!open[g], pid = `pg-${g.replace(/\W+/g, '-')}`
         return (
-        <section key={g} className="border-t border-hairline" aria-label={permGroup(g)}>
-          <div className="flex items-center justify-between gap-2 bg-surface-2 px-3 py-1">
-            <button type="button" className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={isOpen} aria-controls={pid} onClick={() => setOpen({ ...open, [g]: !isOpen })}>
+        <section key={g} className="border-t border-hairline" aria-label={permGroup(g)} data-guide={g === POWERS ? 'rl-powers' : undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 bg-surface-2 px-3 py-1">
+            <button type="button" className="flex min-h-11 min-w-0 flex-auto items-center gap-2 text-left" aria-expanded={isOpen} aria-controls={pid} onClick={() => setOpen({ ...open, [g]: !isOpen })}>
               <Icon name={isOpen ? 'down' : 'right'} className="size-4 shrink-0 text-muted" />
-              <h3 className="text-sm font-semibold">{permGroup(g)}</h3>
-              <span className="text-xs text-muted tabular-nums">{on} / {items.length}</span>
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">{g === POWERS && <Icon name="key" className="size-4" />}{permGroup(g)}</h3>
+              <span className="whitespace-nowrap text-xs text-muted tabular-nums">{on} / {items.length}</span>
               {edited && <span className="badge">{t(S.changed)}</span>}
             </button>
-            {!readOnly && <span className="flex gap-1">
+            {!readOnly && <span className="ml-auto flex gap-1">
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => setGroup(g, true)}>{t(S.allow)}<span className="sr-only"> {permGroup(g)}</span></button>
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => setGroup(g, false)}>{t(S.clear)}<span className="sr-only"> {permGroup(g)}</span></button>
             </span>}
           </div>
+          {g === POWERS && <p className="bg-surface-2 pb-2 pl-9 pr-3 text-xs text-muted">{t(S.powers)}</p>}
           {isOpen && <div id={pid} className="divide-y divide-hairline">
             {items.map(p => (
               <Switch key={p.key} id={`pd-${p.key}`} label={permLabel(p.key, p.label)} desc={permDesc(p.key, p.description)} disabled={readOnly} on={readOnly || perms.includes(p.key)} changed={!readOnly && !same(p.key)} onChange={() => toggle(p.key)} />
@@ -140,7 +143,7 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
           <p className="p-3 text-sm">{t(S.ownerHow)} <a className="link" href="#/team">{t({ en: 'Open Team', ms: 'Buka Pasukan', zh: '打开团队', ta: 'குழுவைத் திற' })}</a></p>
         </div>}
       </section>
-      <div className="sticky bottom-0 z-10 grid gap-2 rounded-b-card border-t border-line bg-surface p-3 max-sm:pr-28">
+      <div className="sticky bottom-0 z-10 grid gap-2 rounded-b-card border-t border-line bg-[var(--surface-solid)] p-3 max-sm:pr-28">
         {formErr && <p role="alert" className="text-sm text-warn">{formErr}</p>}
         <ActionError err={a.err} onRetry={save} label={t({ en: 'Try saving again', ms: 'Cuba simpan lagi', zh: '重新保存', ta: 'மீண்டும் சேமிக்க முயற்சிக்கவும்' })} />
         <div className="flex flex-wrap items-center gap-2">

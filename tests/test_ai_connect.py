@@ -170,7 +170,8 @@ def test_one_connection_two_businesses_each_kept_apart(env):
     _, t = connected(e, A, B)
     tok = t["access_token"]
     tools = {x["name"]: x for x in rpc(e, tok, "tools/list").json()["result"]["tools"]}
-    assert set(tools) == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
+    off = {n for n, x in tools.items() if x["description"].startswith("NOT SWITCHED ON")}
+    assert off == {"get_document_template", "save_document_template"} and set(tools) - off == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
     assert {b["business"] for b in tool(e, tok, "list_businesses")[0]} == {first, "Second Sdn Bhd"}
     out, bad = tool(e, tok, "search", query="filament OR secondonly OR supplier OR customer")
     assert bad and "Say which business" in out["error"]
@@ -222,7 +223,7 @@ def test_the_owners_limits_hold_and_can_be_changed_later(env):
     H = sign_in(e, e.owner, "boss")
     _, t = connected(e, H, tools=["search"], sources=["contacts"], note="Answer in Malay.")
     tok = t["access_token"]
-    assert [x["name"] for x in rpc(e, tok, "tools/list").json()["result"]["tools"]] == ["search"]
+    assert [x["name"] for x in rpc(e, tok, "tools/list").json()["result"]["tools"] if not x["description"].startswith("NOT SWITCHED ON")] == ["search"]
     assert "Answer in Malay." in rpc(e, tok, "initialize").json()["result"]["instructions"]
     assert tool(e, tok, "price_items", items=[{"recipe_key": "print_part_small", "qty": 1}])[1] is True
     a = tool(e, tok, "search", query="filament")[0]
@@ -264,3 +265,48 @@ def test_a_copied_key_takes_the_same_limits(env):
     assert edit(plain, paused=False).status_code == 200 and price() == 200
     e.sql("update api_keys set expires_at = now() - interval '1 second'")
     assert price() == 401 and rpc(e, ai["key"], "ping").json()["error"]["code"] == "expired"
+
+
+# ---- document templates: only when the owner ticked it, and never in use before the owner says so
+def test_a_tool_without_the_tick_says_how_the_owner_switches_it_on(env):
+    H = sign_in(env, env.owner, "boss")
+    tok = connected(env, H)[1]["access_token"]
+    listed = {x["name"]: x["description"] for x in rpc(env, tok, "tools/list").json()["result"]["tools"]}
+    assert listed["save_document_template"].startswith("NOT SWITCHED ON") and "list_orders" not in listed
+    for name in ("get_document_template", "save_document_template"):
+        got, bad = tool(env, tok, name, kind="invoice", xml="<x/>")
+        assert bad and got["code"] == "not_switched_on" and "Claude Code" in got["tell_the_user"] and "Suggest a new look" in got["tell_the_user"]
+    assert not env.sql("select 1 from doc_template_drafts")
+
+
+def test_a_suggested_template_waits_for_the_owner(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    tok = connected(e, H, tools=["document_templates", "list_orders"])[1]["access_token"]  # every tick of the page is accepted
+    page, bad = tool(e, tok, "get_document_template", kind="invoice")
+    assert not bad and "{{doc_no}}" in page["xml"] and "bank_details" in page["words"]
+    base = "/api/settings/doc-templates"
+    state = lambda: next(x for x in e.c.get(base, headers=H).json()["stages"] if x["stage"] == "invoice")  # noqa: E731
+    for edits, why in (([{"old": "nowhere to be found", "new": "x"}], "occurs 0 times"), ([{"old": "<w:p>", "new": "x"}], "Nothing was saved"), ([{"old": "{{bank_details}}", "new": "</w:t>"}], "damaged"),
+                       ([{"old": "{{bank_details}}", "new": '</w:t></w:r><w:r><w:instrText>DDEAUTO c:\\\\x</w:instrText></w:r><w:r><w:t>'}], "opens another program"),
+                       ([{"old": "<w:body>", "new": '<w:body><w:p r:id="rId999"/>'}], "not in the file")):
+        got, bad = tool(e, tok, "save_document_template", kind="invoice", edits=edits)
+        assert bad and why in got["error"], (edits, got)
+    assert state()["draft"] is None
+    got, bad = tool(e, tok, "save_document_template", kind="invoice", edits=[{"old": "{{bank_details}}", "new": "Pay to 1234567890"}])
+    assert not bad and got["saved"] == "waiting for the owner"
+    x = state()
+    assert x["filename"] is None, "nothing is in use before the owner says so"
+    assert any("1234567890" in line for line in x["draft"]["added"]) and x["draft"]["left_out"] == ["bank_details"] and x["draft"]["made_by"] == "Claude Code"
+    assert e.c.get(f"{base}/invoice/draft", headers=H).content[:2] == b"PK"
+    assert e.c.post(f"{base}/invoice/draft", json={"use": False}, headers=H).status_code == 200 and state()["draft"] is None and state()["filename"] is None
+    assert not tool(e, tok, "save_document_template", kind="invoice", edits=[{"old": "{{bank_details}}", "new": "Thank you. {{bank_details}}"}])[1]
+    assert e.c.post(f"{base}/invoice/draft", json={"use": True}, headers=H).json()["used"] and state()["filename"] == "invoice-template.docx" and state()["draft"] is None
+    assert "Thank you." in tool(e, tok, "get_document_template", kind="invoice")[0]["xml"]
+    assert any(a["actor"] == "AI tool: Claude Code" for a in e.sql("select actor from audit_log where event like 'template for invoice suggested%%'"))
+
+
+def test_the_words_of_the_message_are_the_words_on_the_page():
+    from pathlib import Path
+    from src.api import ai_connect, mcp
+    page = (Path(__file__).parents[1] / "web/src/aiLimits.tsx").read_text(encoding="utf-8")
+    assert set(mcp.LABEL) == set(ai_connect.TOOLS) and all(f"['{k}', x('{v}'" in page for k, v in mcp.LABEL.items())

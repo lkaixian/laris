@@ -66,7 +66,7 @@ const S = {
   decision: { en: 'Decision', ms: 'Keputusan', zh: '决定', ta: 'முடிவு' },
   linkWaiting: { en: 'The customer answers on the link we sent, and their answer is recorded here by itself. There is nothing to record by hand.', ms: 'Pelanggan menjawab melalui pautan yang kami hantar, dan jawapan mereka direkodkan di sini secara automatik. Tiada apa perlu direkod secara manual.', zh: '客户在我们发出的链接上作答，答复会自动记录在这里，无需手动记录。', ta: 'நாங்கள் அனுப்பிய இணைப்பில் வாடிக்கையாளர் பதிலளிக்கிறார்; அவர் பதில் இங்கே தானாகப் பதிவாகும். கையால் பதிவு செய்ய எதுவும் இல்லை.' },
   linkSent: { en: 'Link sent', ms: 'Pautan dihantar', zh: '链接已发出', ta: 'இணைப்பு அனுப்பப்பட்டது' }, linkOpened: { en: 'opened by the customer', ms: 'dibuka oleh pelanggan', zh: '客户已打开', ta: 'வாடிக்கையாளர் திறந்தார்' }, linkNotOpened: { en: 'not opened yet', ms: 'belum dibuka', zh: '尚未打开', ta: 'இன்னும் திறக்கப்படவில்லை' }, linkEnds: { en: 'Works until', ms: 'Sah sehingga', zh: '有效期至', ta: 'செல்லுபடியாகும் வரை' },
-  ownerDecides: { en: 'Only the owner can decide on this quote.', ms: 'Hanya pemilik boleh membuat keputusan mengenai sebut harga ini.', zh: '只有所有者可以对此报价作决定。', ta: 'இந்த மேற்கோளில் உரிமையாளர் மட்டுமே முடிவு செய்ய முடியும்.' },
+  ownerDecides: { en: 'You can see this document, but not decide on it. The owner chooses who can, under Roles.', ms: 'Anda boleh melihat dokumen ini, tetapi tidak membuat keputusan. Pemilik menentukan siapa yang boleh, di bawah Peranan.', zh: '您可以查看此文档，但不能作决定。由店主在“角色”中指定谁可以。', ta: 'இந்த ஆவணத்தைப் பார்க்கலாம், ஆனால் முடிவு செய்ய முடியாது. யார் செய்யலாம் என்பதை உரிமையாளர் “பங்குகள்” பகுதியில் தேர்வு செய்வார்.' },
   reason: { en: 'Reason (optional, saved to the activity log)', ms: 'Sebab (pilihan, disimpan dalam log audit)', zh: '原因（可选，将保存到审计日志）', ta: 'காரணம் (விருப்பம், தணிக்கைப் பதிவில் சேமிக்கப்படும்)' },
   working: { en: 'Working...', ms: 'Memproses...', zh: '处理中...', ta: 'செயல்படுகிறது...' },
   prov: { en: 'Cost provenance', ms: 'Asal usul kos', zh: '成本来源', ta: 'செலவு மூலம்' },
@@ -163,7 +163,7 @@ const HINT: Record<string, Text> = {
 
 export function DetailView({ id, owner }: { id: string; owner: boolean }) {
   useLang()
-  const costs = can('view_costs')  // cost, margin and provenance follow the permission; deciding on a quote stays owner-class
+  const costs = can('view_costs')  // cost, margin and provenance follow the permission; deciding on a quote is an owner power
   const s = useFetch<DocDetail>(`/documents/${id}`)
   const f = useFetch<Field[]>('/fields')
   const [reason, setReason] = useState('')
@@ -172,6 +172,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
   const [busy, setBusy] = useState('')  // the status being moved to, shown on that button while it runs
   const toast = useToast()
   const d = s.data
+  const decide = !!d && can(d.doc.direction === 'out' ? 'approve_quotes' : 'promote_to_cost_book')
   const cols = (f.data ?? []).filter(x => x.show_in_grid).sort((a, b) => a.sort_order - b.sort_order)
   const link = d?.doc.accept_link ?? null
   // While the customer's link is live it records their answer, so the buttons that record it by hand are not offered (they come back if the link ends unused).
@@ -230,7 +231,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
             <Messages list={d.messages} />
             </div>
   )
-  const why_ = owner && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.reason)}
+  const why_ = decide && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.reason)}
                     <input className="input max-w-md font-normal" value={reason} onChange={e => setReason(e.target.value)} />
                   </label>
   const next = d && (
@@ -241,16 +242,16 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
                 <p className="text-muted">{t(S.linkSent)} {new Date(link.created_at).toLocaleDateString(locale())}, {t(link.first_viewed_at ? S.linkOpened : S.linkNotOpened)}. {t(S.linkEnds)} {new Date(link.expires_at).toLocaleDateString(locale())}.</p></div>}
               {out && d.job_id && <p className="mt-2 flex flex-wrap items-center gap-3"><span>{t(S.isOrder)}</span><a className="btn btn-primary" href={`#/deals/${d.job_id}`}>{t(S.openOrder)}</a></p>}
               {!actions.length && !waitingOnLink && !(out && d.job_id) && <p className="text-sm text-muted">{t({ en: `This document is ${stageLabel(d.doc.status)}. No further actions.`, ms: `Dokumen ini ${stageLabel(d.doc.status)}. Tiada tindakan lanjut.`, zh: `此文档状态为${stageLabel(d.doc.status)}。无需进一步操作。`, ta: `இந்த ஆவணம் ${stageLabel(d.doc.status)}. மேலும் செயல்கள் இல்லை.` })}</p>}
-              {actions.length > 0 && !owner && !actions.some(a => !a.owner) && <p className="text-sm text-muted">{t(S.ownerDecides)}</p>}
-              {actions.some(a => !a.owner || owner) && (
+              {actions.length > 0 && !decide && !actions.some(a => !a.owner) && <p className="text-sm text-muted">{t(S.ownerDecides)}</p>}
+              {actions.some(a => !a.owner || decide) && (
                 <>
                   {!out && why_}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {actions.filter(a => !a.owner || owner).map(a => (
+                    {actions.filter(a => !a.owner || decide).map(a => (
                       <button key={a.to} aria-disabled={!!busy || undefined} {...(a.owner ? { onClick: () => move(a.to) } : needs('upload_documents', () => move(a.to)))} className={`btn ${a.primary ? 'btn-primary' : ''} ${a.danger ? 'btn-danger' : ''}`}>{busy === a.to ? t(S.working) : (ACT[a.label] && t(ACT[a.label])) || a.label}</button>
                     ))}
                   </div>
-                  {out && owner && <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">{t(S.addReason)}</summary>{why_}</details>}
+                  {out && decide && <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">{t(S.addReason)}</summary>{why_}</details>}
                 </>
               )}
               {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
@@ -332,7 +333,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
 
             {out && <div className="mt-4 grid gap-4"><LostMail list={d.messages} />{next}</div>}
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:items-start">
-            {out && <div className="min-w-0"><QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} send={sending} setSend={setSending} /></div>}
+            {out && <div className="min-w-0"><QuotePanel key={id} id={id} status={d.doc.status} may={decide} onChanged={s.reload} send={sending} setSend={setSending} /></div>}
             {main}{side}
             </div>
           </>

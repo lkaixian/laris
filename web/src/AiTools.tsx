@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from './api'
-import { EndsAfter, FRESH, LimitsFields, READS, ReadsFields, SOURCES, TOOLS } from './aiLimits'
+import { clawAdd, CLAW, CODEX, codexAdd, EndsAfter, FRESH, LimitsFields, READS, ReadsFields, SOURCES, TOOLS } from './aiLimits'
 import type { Limits } from './aiLimits'
 import { useToast } from './Toast'
 import { Async, msg } from './ui'
@@ -19,7 +19,7 @@ export const isAi = (k: Key) => k.linked || !!k.mcp_role
 const x = (en: string, ms: string, zh: string, ta: string): Text => ({ en, ms, zh, ta })
 const S = {
   h: x('AI tools', 'Alat AI', 'AI 工具', 'AI கருவிகள்'),
-  p: x('Let an AI tool look things up in LARIS and work out prices. It cannot save, send or approve anything.', 'Benarkan alat AI mencari maklumat dalam LARIS dan mengira harga. Ia tidak boleh menyimpan, menghantar atau meluluskan apa-apa.', '让 AI 工具在 LARIS 中查询资料并计算价格。它不能保存、发送或批准任何内容。', 'AI கருவி LARIS இல் தேடவும் விலை கணக்கிடவும் அனுமதிக்கவும். எதையும் சேமிக்க, அனுப்ப, அங்கீகரிக்க முடியாது.'),
+  p: x('Let an AI tool look things up in LARIS and work out prices. It cannot send or approve anything. If you allow it, it can also suggest a new look for your papers, which you accept or refuse.', 'Benarkan alat AI mencari maklumat dalam LARIS dan mengira harga. Ia tidak boleh menghantar atau meluluskan apa-apa. Jika anda benarkan, ia juga boleh mencadangkan rupa baharu untuk dokumen anda, yang anda terima atau tolak.', '让 AI 工具在 LARIS 中查询资料并计算价格。它不能发送或批准任何内容。若您允许，它还可以为单据建议新样式，由您决定是否采用。', 'AI கருவி LARIS இல் தகவல்களைத் தேடி விலை கணக்கிட அனுமதிக்கவும். அது எதையும் அனுப்பவோ அங்கீகரிக்கவோ முடியாது. நீங்கள் அனுமதித்தால் உங்கள் ஆவணங்களுக்குப் புதிய தோற்றத்தையும் பரிந்துரைக்கும்; ஏற்பதும் மறுப்பதும் நீங்களே.'),
   addr: x('Address to give your AI tool', 'Alamat untuk diberikan kepada alat AI anda', '提供给 AI 工具的地址', 'உங்கள் AI கருவிக்குக் கொடுக்க வேண்டிய முகவரி'),
   cmd: x('Run this once', 'Jalankan ini sekali', '运行一次此命令', 'இதை ஒருமுறை இயக்கவும்'),
   file: x('Add this to .gemini/config/mcp_config.json in your home folder', 'Tambah ini dalam .gemini/config/mcp_config.json di folder rumah anda', '加入主文件夹中的 .gemini/config/mcp_config.json', 'முகப்புக் கோப்புறையில் .gemini/config/mcp_config.json இல் சேர்க்கவும்'),
@@ -121,6 +121,8 @@ export function AiTools({ s }: { s: Keys }) {
     ['Claude', t(S.addr), url, S.claude],
     ['Claude Code', t(S.cmd), `claude mcp add --transport http --scope user laris ${url}`, S.code],
     ['Antigravity', t(S.file), `{ "mcpServers": { "laris": { "serverUrl": "${url}" } } }`, S.anti],
+    ['Codex', t(S.cmd), codexAdd(url), CODEX],
+    ['OpenClaw', t(S.cmd), clawAdd(url), CLAW],
     [t(S.other), t(S.addr), url, S.any]]
   const [, label, text, then] = how[at]
   return (

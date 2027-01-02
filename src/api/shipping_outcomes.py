@@ -78,7 +78,7 @@ def put_outcome(rid: UUID, body: Outcome, ctx: Ctx = Depends(write_ctx)):
         tok = secrets.token_urlsafe(24)
         ctx.conn.execute("""insert into shipment_reviews(tenant_id, shipment_id, company_id, rating, body, reply_token_hash, reply_expires_at) values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 day')""",
                          (ctx.tenant_id, s["id"], s["company_id"], body.rating, body.review, auth.token_hash(tok), REPLY_DAYS))
-        if not excluded and d.get("contact_email"):
+        if not excluded and d.get("contact_email") and mailer.base_url():
             link = (d["contact_email"], f"{mailer.base_url()}/#/shipping/reply/{tok}")
     audit(ctx, "shipments", s["id"], "shipment outcome recorded" + (" (excluded: same email domain)" if excluded else ""))
     if link:
@@ -131,7 +131,7 @@ def _review(c, token: str):
 
 @r.get("/public/shipping/reply/{token}")
 def public_review(token: str, request: Request):
-    throttle(f"shiprv:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"shiprv:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "shipping:reply", tenant=db.ALL_TENANTS) as c:
         v = _review(c, token)
     return JR({"company": v["company"], "rating": v["rating"], "text": v["body"], "answered": bool(v["reply"])})  # no business, no person
@@ -148,7 +148,7 @@ class Reply(BaseModel, extra="forbid"):
 
 @r.post("/public/shipping/reply/{token}", status_code=201)
 def public_reply(token: str, body: Reply, request: Request):
-    throttle(f"shiprvw:{auth.client_ip(request)}", 20, 600, "Too many requests. Try again later.")
+    throttle(f"shiprvw:{auth.caller(request)}", 20, 600, "Too many requests. Try again later.")
     with db.tx("staff", "shipping:reply", tenant=db.ALL_TENANTS) as c:
         v = _review(c, token)
         if c.execute("update shipment_reviews set reply=%s, replied_at=now() where id=%s and reply is null returning id", (body.text, v["id"])).fetchone() is None:

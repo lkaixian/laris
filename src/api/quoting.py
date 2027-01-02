@@ -14,7 +14,7 @@ from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from .. import fx, pipeline, pricing, tgbots
+from .. import db, fx, numbering, pipeline, pricing, tgbots
 from ..errors import ApiError
 from ..templates import load_template
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -374,7 +374,7 @@ def typed_quote(body: TypedQuote, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     c, tid = ctx.conn, ctx.tenant_id
     t = c.execute("select * from tenants where id=%s", (tid,)).fetchone()
-    doc_no = pipeline.next_quote_no(c, tid, t["quote_prefix"])
+    doc_no = numbering.next_no(c, tid, "quote")
     new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,created_by,payment_terms,terms_text)
                        values (%s,'out','quotation',%s,%s,'draft',%s,%s,'upload',%s,%s,%s) returning id""",
                     (tid, pipeline.party(c, tid, "customer", body.customer.strip()), doc_no, pipeline.today_my() + timedelta(days=t["quote_validity_days"]),
@@ -400,6 +400,8 @@ def revise(doc_id: UUID, body: Revision, ctx: Ctx = Depends(write_ctx)):
     if any(l.id and l.id not in old for l in body.lines):
         raise ApiError(422, "bad_line", "a line does not belong to this quote")
     base = re.sub(r"-R\d+$", "", d["doc_no"] or "")
+    if base != d["doc_no"] and not c.execute("select 1 from documents where tenant_id=%s and direction='out' and doc_no=%s", (ctx.tenant_id, base)).fetchone():
+        base = d["doc_no"]  # the shop's own number ends like that
     n = 2
     while c.execute("select 1 from documents where tenant_id=%s and direction='out' and doc_no=%s", (ctx.tenant_id, f"{base}-R{n}")).fetchone():
         n += 1
@@ -559,7 +561,7 @@ def refresh_rate(ctx: Ctx = Depends(write_ctx)):
 def put_currency(body: DefaultCurrency, ctx: Ctx = Depends(write_ctx)):
     """The default for NEW draft quotes; quotes already made keep theirs. An automatic source is read now, so a broken one is never saved."""
     require_owner(ctx)
-    source, today = body.source if body.currency else "typed", datetime.now(pipeline.MY).date()
+    source, today = body.source if body.currency else "typed", datetime.now(db.tz()).date()
     if source == "typed":
         (cur, rate), on, enc = body.pair(), today, None
     else:
@@ -587,7 +589,7 @@ def put_currency(body: DefaultCurrency, ctx: Ctx = Depends(write_ctx)):
 def put_quote_currency(doc_id: UUID, body: Currency, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     draft_quote(ctx, doc_id)
-    ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone 'Asia/Kuala_Lumpur')::date where id=%s", (*body.pair(), doc_id))
+    ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone current_setting('TimeZone'))::date where id=%s", (*body.pair(), doc_id))
     audit(ctx, "documents", doc_id, f"quote currency set to {body.currency or 'business currency'}")
     return reply(ctx, {"currency": body.currency, "rate": fx.plain(body.rate)})
 

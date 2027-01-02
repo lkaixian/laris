@@ -70,7 +70,7 @@ def fetch(ctx: Ctx, where: str = "", params: dict | None = None, order: str = "j
 
 @r.get("/jobs")
 def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_length=36), overdue: bool = False,
-         due_before: date | None = None, limit: int = Query(200, ge=1, le=500), ctx: Ctx = Depends(read_ctx)):
+         due_before: date | None = None, limit: int | None = Query(None, ge=1, le=500), ctx: Ctx = Depends(read_ctx)):
     """Job board. Filters: status, assignee (a user id or 'me'), overdue=1, due_before=YYYY-MM-DD (jobs with a due date only)."""
     who = None
     if assignee:
@@ -80,13 +80,16 @@ def jobs(status: STATUS | None = None, assignee: str | None = Query(None, max_le
             raise ApiError(422, "bad_param", "assignee is a user id or 'me'")
     where = ["(%(s)s::text is null or j.status = %(s)s)", "(%(a)s::uuid is null or j.assignee_id = %(a)s)",
              "(%(b)s::date is null or j.due_on < %(b)s)", "(not %(o)s or (j.due_on < %(today)s and j.status <> 'done'))"]
-    return reply(ctx, fetch(ctx, "and " + " and ".join(where), {"s": status, "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()},
-                            limit=limit))
+    rows = fetch(ctx, "and " + " and ".join(where), {"s": status, "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()},
+                            order="(j.status = 'done'), j.created_at desc, j.id", limit=limit or 200)  # unfinished ones first: an old open job must not fall off the end
+    if limit is None and status is None and len(rows) == 200 and rows[-1]["status"] != "done":  # open work fills the board: still show what was finished lately
+        rows += fetch(ctx, "and " + " and ".join(where), {"s": "done", "a": who, "b": due_before, "o": overdue, "today": pipeline.today_my()}, limit=50)
+    return reply(ctx, rows)
 
 
 @r.get("/jobs/agenda")
 def agenda(from_: date | None = Query(None, alias="from"), to: date | None = None, ctx: Ctx = Depends(read_ctx)):
-    """Jobs by due date over a range (default: this Monday to Sunday, Malaysia time), plus jobs with no date and jobs overdue from before the range."""
+    """Jobs by due date over a range (default: this Monday to Sunday, the business's own time), plus jobs with no date and jobs overdue from before the range."""
     today = pipeline.today_my()
     if from_ is None:
         from_ = to - timedelta(days=6) if to else today - timedelta(days=today.weekday())

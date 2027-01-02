@@ -103,8 +103,8 @@ section > .shop-h2 { margin-bottom: 1rem; }
 .studio { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .studio-bar { position: sticky; top: 5.25rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .6rem .9rem; border: 1px solid var(--hairline); border-radius: var(--radius-tile); background: linear-gradient(var(--surface), var(--surface)), var(--bg); }  /* the panel colour is see-through in some skins: solid under it, because the page scrolls behind */
 .studio-side { min-width: 0; border: 1px solid var(--hairline); border-radius: var(--radius-tile); background: var(--surface); }
-.studio-tabs { display: flex; border-bottom: 1px solid var(--hairline); }
-.studio-tabs button { flex: 1; min-height: 48px; padding: 0 .5rem; border-bottom: 3px solid transparent; font-size: .95rem; font-weight: 500; }
+.studio-tabs { display: flex; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hairline); }
+.studio-tabs button { flex: 1 0 auto; min-height: 48px; padding: 0 .5rem; border-bottom: 3px solid transparent; font-size: .95rem; font-weight: 500; }
 .studio-tabs button[aria-selected="true"] { border-color: var(--accent); font-weight: 700; }
 .studio-panel { display: grid; gap: 1.4rem; padding: 1rem; }
 .studio-designs { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }

@@ -89,7 +89,7 @@ def decrypt(src: Path, dst: Path, key_file: Path) -> None:
 
 
 # ---- dump and load
-def dump(pg, out: Path) -> Path:
+def dump(pg, out: Path, tries: int = 3) -> Path:
     """Written under another name first: a dump that failed half way must not look like a backup."""
     part = out.with_name(out.name + ".part")
     with tempfile.TemporaryFile() as err:
@@ -100,7 +100,11 @@ def dump(pg, out: Path) -> Path:
         if p.wait():
             err.seek(0)
             part.unlink(missing_ok=True)
-            raise Problem("the database could not be copied: " + err.read(300).decode("utf-8", "replace").strip())
+            why = err.read(300).decode("utf-8", "replace").strip()
+            if "deadlock detected" in why and tries > 1:  # LARIS is starting and prepares the same tables
+                time.sleep(10)
+                return dump(pg, out, tries - 1)
+            raise Problem("the database could not be copied: " + why)
     part.replace(out)
     return out
 

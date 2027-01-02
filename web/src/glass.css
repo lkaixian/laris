@@ -100,7 +100,7 @@ body::after {
 .glass { background-color: var(--surface); background-image: var(--glass-highlight); border-color: var(--glass-border); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-glow); }
 /* Menus, drawers and dialogs sit over busy content: give them a firmer fill than page panels. */
-[role="menu"], [role="listbox"], [role="dialog"] { background-color: var(--surface-solid); }
+:root[data-theme] :is([role="menu"], [role="listbox"], [role="dialog"], .card.fixed, .card.absolute) { background-color: var(--surface-solid); }
 header.bg-surface, aside.bg-surface { border-color: var(--glass-border); }
 ::selection { background: var(--accent); color: var(--on-accent); }
 
@@ -155,7 +155,7 @@ header.bg-surface, aside.bg-surface { border-color: var(--glass-border); }
 
 .rev-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
 @media (min-width: 1024px) { .rev-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.rev-card { position: relative; display: grid; gap: 6px; align-content: start; width: 100%; min-height: 9.5rem; padding: 16px; text-align: left; cursor: pointer; border-radius: 18px;
+.rev-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 6px; align-content: start; width: 100%; min-height: 9.5rem; padding: 16px; text-align: left; cursor: pointer; border-radius: 18px;
   color: var(--ink); background: var(--surface); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-glow);
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); transition: transform 0.2s var(--ease-tile), border-color 0.2s;
   animation: tile-in 480ms var(--ease-tile) both; animation-delay: calc(var(--i, 0) * 60ms); }
@@ -164,6 +164,7 @@ header.bg-surface, aside.bg-surface { border-color: var(--glass-border); }
 .rev-card:hover { transform: translateY(-2px); }
 .rev-card[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow-glow); }
 .rev-num { font-size: 1.75rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .rev-num { font-size: 1.35rem; } }  /* RM 999,999.99 in two lines, never cut inside the number */
 .rev-how { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--accent); }
 
 .rev-note { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 14px; font-size: 0.875rem; color: var(--ink); background: var(--warn-bg); border: 1px solid var(--hairline); }

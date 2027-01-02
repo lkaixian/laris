@@ -14,7 +14,7 @@ const PAINT: Record<string, [bg: string, ink: string, name: Text]> = {
   amber: ['#f59e0b', '#3b2a00', { en: 'Amber', ms: 'Ambar', zh: '琥珀色' }], orange: ['#b23a0a', '#fff', { en: 'Orange', ms: 'Jingga', zh: '橙色' }], pink: ['#be185d', '#fff', { en: 'Pink', ms: 'Merah jambu', zh: '粉色' }],
   teal: ['#0f6b64', '#fff', { en: 'Teal', ms: 'Hijau kebiruan', zh: '蓝绿色' }],
 }
-const NAMES: Record<string, string> = { free: 'Free', starter: 'Lite', standard: 'Standard', pro: 'Pro', enterprise: 'Enterprise', custom: 'Custom' }  // src/license.py PLANS
+export const NAMES: Record<string, string> = { free: 'Free', starter: 'Lite', standard: 'Standard', pro: 'Pro', enterprise: 'Enterprise', custom: 'Custom' }  // src/license.py PLANS
 const ownName = (k: string) => k.startsWith('custom:') ? k.slice(7) : NAMES[k]  // src/license.py look_key
 export const planName = (plan: string, custom?: { name: string } | null) => custom?.name ?? NAMES[plan] ?? plan
 

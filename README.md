@@ -20,7 +20,7 @@
 
 LARIS lets a small made-to-order business quote from the chat apps it already uses. A customer asks on **WhatsApp or Telegram**, by text or voice note. AI reads the request, **rules set the price** (never the AI), and the owner approves before anything is sent. Then LARIS tracks the job, the delivery, the invoice and the payment, and chases quotes nobody answered.
 
-**Live:** https://laris.larmkx.com · [Status](https://laris.larmkx.com/status) · [Privacy](https://laris.larmkx.com/privacy) · [Terms](https://laris.larmkx.com/terms)
+**Live:** https://larisniaga.com · [Status](https://larisniaga.com/status) · [Privacy](https://larisniaga.com/privacy) · [Terms](https://larisniaga.com/terms)
 
 ## What is in it
 
@@ -37,7 +37,7 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 | **Safe by design** | Each business isolated inside the database (row-level security), roles and permissions, two-step sign-in, signed webhooks, PDPA tools: consent, export and erase, breach register. |
 | **Buy overseas (guide only)** | Foreign supplier records, an import guide, landed-cost estimate, customs declaration worksheet, self-billed e-invoice (pressed by the user), a shipping directory with quote requests and neutral ranking. Off by default behind two flags. It is guidance, not a freight forwarder or customs agent, and every rule card is marked "not fully confirmed". See [`docs/crossborder/`](docs/crossborder/REPORT.md). |
 | **Every-user pack** | Encrypted off-site backups with a monthly restore drill, web push alerts, customer import from CSV, XLSX or vCard (with undo), ask-by-default pricing for new businesses, and an owner-only onboarding funnel. See [`docs/everyuser/`](docs/everyuser/REPORT.md). |
-| **Run it anywhere** | Docker Compose with daily backups (encrypted off-site copy and monthly restore drill, [`docs/backups.md`](docs/backups.md)) and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
+| **Run it anywhere** | Docker Compose with daily backups (encrypted off-site copy and monthly restore drill, [`docs/backups.md`](docs/backups.md)) and a Cloudflare tunnel, a public [status page](https://larisniaga.com/status) with 90-day history, and a native desktop client. |
 
 ## Desktop app (beta)
 
@@ -72,7 +72,7 @@ Try it with the live app and the Telegram bot. All data is synthetic.
 
 | What | Where |
 |---|---|
-| Web app | https://laris.larmkx.com |
+| Web app | https://larisniaga.com |
 | Telegram bot | [@Gyser3DPrintBot](https://t.me/Gyser3DPrintBot) |
 | Sign-in | Create your own business account on the web app. No shared login is published. Use synthetic data only. |
 

@@ -1,0 +1,3 @@
+# Advisories we looked at and cannot fix yet. Everything not named here still turns the audit red.
+[advisories]
+ignore = []

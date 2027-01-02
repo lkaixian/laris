@@ -10,13 +10,13 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, pipeline, snapshots
+from .. import auth, pipeline, snapshots
 from ..errors import ApiError
 from ..invite_mail import partner_invite_mail
 from .chat_check import DISTRICTS
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 from .invites import _base
-from .license_routes import _all_tenants, _owner_email
+from .license_routes import _all_tenants, is_admin
 from .signup import Email
 
 from ..flags import need  # noqa: E402
@@ -109,9 +109,7 @@ def leave(ctx: Ctx = Depends(write_ctx)):
 
 # ---------------------------------------------------------------- the platform admin (the owner whose verified email is LICENSE_ISSUER_EMAIL)
 def _admin(ctx: Ctx):
-    import os
-    issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
-    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
+    if not is_admin(ctx):
         raise ApiError(404, "not_found", "Not found.")  # the page does not advertise itself
 
 

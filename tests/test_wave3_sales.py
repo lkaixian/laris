@@ -30,6 +30,22 @@ def test_web_form_stores_an_enquiry_only_when_on(env):
     assert e.c.get(path).status_code == 404
 
 
+def test_web_form_speaks_the_visitors_language(env):
+    from src.api.inbox import LANGS, SAY
+    e = env
+    assert all(len(set(v)) == len(LANGS) and all(v.values()) for v in SAY.values())
+    url = e.c.put("/api/settings/web-form", json={"enabled": True}, headers=e.O).json()["url"]
+    path = url[url.index("/api/"):]
+    en, ms, zh = (e.c.get(path, params=p, headers=h).text for p, h in (({}, {}), ({}, {"Accept-Language": "ms-MY"}), ({"lang": "zh", "about": 'Mug "<b>'}, {"Accept-Language": "ms-MY"})))
+    assert '<html lang="en">' in en and ">Send<" in en and "Hantar" not in en
+    assert '<html lang="ms">' in ms and ">Hantar<" in ms and "?lang=zh" in ms
+    assert '<html lang="zh">' in zh and ">发送<" in zh and "?lang=ta&amp;about=Mug%20%22%3Cb%3E" in zh and "<b>" not in zh  # the product stays when the language changes
+    assert '<html lang="en">' in e.c.get(path, params={"lang": "<x>"}).text
+    bad = e.c.post(path, params={"lang": "zh"}, data={"name": "Aina", "message": "3 banners"})
+    assert bad.status_code == 422 and SAY["e_reach"]["zh"] in bad.text and "3 banners" in bad.text
+    assert SAY["gone"]["ta"] in e.c.get("/api/public/enquire/" + "x" * 20, params={"lang": "ta"}).text
+
+
 def test_inbox_assignment_timer_and_draft(env):
     from test_rfq import other_tenant
     e = env
@@ -38,6 +54,8 @@ def test_inbox_assignment_timer_and_draft(env):
     e.c.post(path[path.index("/api/"):], data={"name": "Aina", "email": "a@example.test", "message": "10 small parts"})
     e.sql("update enquiries set created_at = now() - interval '5 hours'")
     box = e.c.get("/api/inbox", headers=e.S).json()
+    waiting = lambda who=e.O: e.c.get("/api/dashboard", headers=who).json()["enquiries_waiting"]
+    assert waiting() == 1 and waiting(other_tenant(e)) == 0  # Home and the menu say so
     x = box["enquiries"][0]
     assert x["late"] and x["waiting_minutes"] >= 300 and box["average_response_minutes_30d"] is None
     url = f"/api/inbox/{x['id']}"

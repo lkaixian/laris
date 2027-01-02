@@ -7,7 +7,9 @@ import { ConfirmDialog, DataTable, FilterBar, FilterSelect, MoreMenu, Tabs, Togg
 import type { Col } from './kit'
 import { shrinkLogo } from './App'
 import { useToast } from './Toast'
-import { TelegramLinkControls } from './TelegramLink'
+import { useLicense } from './Licence'
+import { MyTelegram, TelegramLinkControls } from './TelegramLink'
+import { MyEmail } from './MyEmail'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -28,6 +30,8 @@ const S = {
   all: { en: 'All', ms: 'Semua', zh: '全部', ta: 'அனைத்தும்' },
   status: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' },
   active: { en: 'Active', ms: 'Aktif', zh: '正常', ta: 'செயலில்' },
+  full: { en: 'Your plan has room for {0} and every place is taken. A bigger plan lets more people sign in; everything you have entered stays.', ms: 'Pelan anda ada tempat untuk {0} orang dan semuanya sudah diisi. Pelan yang lebih besar membolehkan lebih ramai orang log masuk; semua yang anda masukkan kekal.', zh: '您的套餐可供 {0} 人使用，名额已满。升级套餐后可让更多人登录，已输入的资料都会保留。', ta: 'உங்கள் திட்டத்தில் {0} பேருக்கு இடம் உள்ளது; அனைத்தும் நிரம்பிவிட்டன. பெரிய திட்டத்தில் அதிகமானோர் உள்நுழையலாம்; நீங்கள் உள்ளிட்ட அனைத்தும் அப்படியே இருக்கும்.' },
+  plans: { en: 'See the plans', ms: 'Lihat pelan', zh: '查看套餐', ta: 'திட்டங்களைப் பார்' }, notNow: { en: 'Not now', ms: 'Bukan sekarang', zh: '暂时不用', ta: 'இப்போது வேண்டாம்' },
   invited: { en: 'Invited', ms: 'Dijemput', zh: '已邀请', ta: 'அழைக்கப்பட்டது' },
   expired: { en: 'Invite expired', ms: 'Jemputan tamat tempoh', zh: '邀请已过期', ta: 'அழைப்பு காலாவதியானது' },
   deactivated: { en: 'Deactivated', ms: 'Dinyahaktifkan', zh: '已停用', ta: 'செயலிழக்கப்பட்டது' },
@@ -232,6 +236,7 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
         <div data-row={r.id} className="ml-auto flex justify-end" data-guide={r.id === shown.find(x => !x.invite)?.id ? 'tm-password' : undefined}>
           <MoreMenu label={<>{t({ en: 'More', ms: 'Lagi', zh: '更多', ta: 'மேலும்' })}<span className="sr-only"> {t({ en: `actions for ${who}`, ms: `tindakan untuk ${who}`, zh: `${who} 的操作`, ta: `${who} க்கான செயல்கள்` })}</span></>  as unknown as string}>
             {m ? <>
+              {r.id === meId && <a data-close className={item} href="#/account">{t({ en: 'Your email and password', ms: 'E-mel dan kata laluan anda', zh: '您的邮箱和密码', ta: 'உங்கள் மின்னஞ்சலும் கடவுச்சொல்லும்' })}</a>}
               {!locked && <button type="button" data-close className={item} onClick={() => setDlg({ k: 'role', r })}>{t({ en: 'Change role', ms: 'Tukar peranan', zh: '更改角色', ta: 'பங்கை மாற்று' })}</button>}
               <button type="button" data-close className={item} onClick={() => setDlg({ k: 'pw', r })}>{t({ en: 'Set a new password', ms: 'Tetapkan kata laluan baharu', zh: '设置新密码', ta: 'புதிய கடவுச்சொல்லை அமை' })}</button>
               <div className="grid gap-0.5 [&_.btn]:w-full [&_.btn]:px-3 [&_.btn]:justify-start [&_.btn]:border-transparent [&_.btn]:bg-transparent [&_.btn]:text-sm [&_.btn]:font-medium"><TelegramLinkControls base={`/users/${m.id}`} who={m.name} linked={!!m.telegram_linked} onChange={s.reload} /></div>
@@ -249,6 +254,8 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
 
   const dm = dlg && dlg.k !== 'invite' ? dlg.r : undefined
   const err = <ActionError err={a.err} onRetry={() => last.current?.()} label={t(S.again)} />
+  const { lic } = useLicense()
+  const full = !!lic?.enforced && lic.seats != null && members.filter(m => m.active).length >= lic.seats  // say it before anybody types
   const soloHint = !inv.loading && members.filter(m => m.active).length === 1 && !rows.some(r => r.invite)
 
   return (
@@ -278,9 +285,11 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
 
       <FormDialog open={dlg?.k === 'invite'} title={t(S.invite)} onClose={() => close()}>
         {err}
-        <InviteBody opts={opts} busy={a.busy} onCancel={() => close()}
+        {full ? <div className="grid gap-3"><p>{t(S.full).replace('{0}', String(lic?.seats))}</p>
+          <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn" onClick={() => close()}>{t(S.notNow)}</button><a className="btn btn-primary" href="#/purchase">{t(S.plans)}</a></div></div>
+        : <InviteBody opts={opts} busy={a.busy} onCancel={() => close()}
           onEmail={(em, role) => run(async () => { await api('POST', '/invites', { email: em, role }); close() }, t({ en: `Invitation sent to ${em}`, ms: `Jemputan dihantar kepada ${em}`, zh: `邀请已发送给 ${em}`, ta: `${em} க்கு அழைப்பு அனுப்பப்பட்டது` }))}
-          onPw={f => run(async () => { await api('POST', '/users', f); close() }, t({ en: `${f.name} can now sign in.`, ms: `${f.name} kini boleh log masuk.`, zh: `${f.name} 现在可以登录了。`, ta: `${f.name} இப்போது உள்நுழையலாம்.` }))} />
+          onPw={f => run(async () => { await api('POST', '/users', f); close() }, t({ en: `${f.name} can now sign in.`, ms: `${f.name} kini boleh log masuk.`, zh: `${f.name} 现在可以登录了。`, ta: `${f.name} இப்போது உள்நுழையலாம்.` }))} />}
       </FormDialog>
       <FormDialog open={dlg?.k === 'role'} title={t({ en: 'Change role', ms: 'Tukar peranan', zh: '更改角色', ta: 'பங்கை மாற்று' })} onClose={() => close(dm?.id)}>
         {err}
@@ -327,7 +336,7 @@ export function relTime(iso: string | null): string {
   return t({ en: 'just now', ms: 'sebentar tadi', zh: '刚刚', ta: 'இப்போது' })
 }
 
-interface Session { id: string; created_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean }
+interface Session { id: string; created_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean; tabs?: number }
 
 // Own devices. The current one is signed out with the header Sign out button, never by DELETE of its own row.
 function Sessions() {
@@ -340,9 +349,9 @@ function Sessions() {
   const head = useRef<HTMLHeadingElement>(null)
   const go = (fn: () => Promise<void>) => { last.current = fn; a.run(fn) }
   const done = (text: string) => { setConfirm(''); toast(text); s.reload(); head.current?.focus() }
-  const others = (s.data ?? []).filter(x => !x.current).length
+  const others = (s.data ?? []).filter(x => !x.current || (x.tabs ?? 1) > 1).length
   return (
-    <section className="mt-8 max-w-xl border-t border-soft pt-6" aria-labelledby="dev">
+    <section className="card mt-4 max-w-xl" aria-labelledby="dev">
       <h2 id="dev" ref={head} tabIndex={-1} className="text-base font-semibold">{t({ en: 'Devices and sessions', ms: 'Peranti dan sesi', zh: '设备和会话', ta: 'சாதனங்களும் அமர்வுகளும்' })}</h2>
       <p className="mb-3 text-sm text-muted">{t({ en: 'Places you are signed in. Sign out any you do not recognise.', ms: 'Tempat anda log masuk. Log keluar mana-mana yang anda tidak kenali.', zh: '你登录过的设备。请退出任何你不认识的设备。', ta: 'நீங்கள் உள்நுழைந்துள்ள இடங்கள். உங்களுக்குத் தெரியாதவற்றிலிருந்து வெளியேறவும்.' })}</p>
       <Async s={s} rows={2} empty={!s.data?.length} emptyText={t({ en: 'No active sessions.', ms: 'Tiada sesi aktif.', zh: '没有活动会话。', ta: 'செயலில் உள்ள அமர்வுகள் இல்லை.' })}>
@@ -350,12 +359,13 @@ function Sessions() {
           {s.data?.map(x => {
             const name = deviceLabel(x.user_agent)
             return (
-              <li key={x.id} className="card">
+              <li key={x.id} className="border-t border-soft pt-3">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 break-words font-semibold">{name}</span>
                   {x.current && <span className="badge">{t({ en: 'This device', ms: 'Peranti ini', zh: '此设备', ta: 'இந்த சாதனம்' })}</span>}
                 </p>
                 <p className="mt-1 text-sm text-muted">{t({ en: `Signed in ${relTime(x.created_at)}. Last active ${relTime(x.last_seen_at)}.`, ms: `Log masuk ${relTime(x.created_at)}. Aktif kali terakhir ${relTime(x.last_seen_at)}.`, zh: `登录于${relTime(x.created_at)}。最后活动：${relTime(x.last_seen_at)}。`, ta: `உள்நுழைந்தது: ${relTime(x.created_at)}. கடைசியாகச் செயல்பட்டது: ${relTime(x.last_seen_at)}.` })}</p>
+                {(x.tabs ?? 1) > 1 && <p className="text-sm text-muted">{t({ en: `Signed in in ${x.tabs} tabs of this browser. A closed tab counts until its sign-in runs out.`, ms: `Log masuk dalam ${x.tabs} tab pelayar ini. Tab yang ditutup masih dikira sehingga log masuknya tamat.`, zh: `此浏览器有 ${x.tabs} 个标签页已登录。已关闭的标签页在登录过期前仍会计入。`, ta: `இந்த உலாவியின் ${x.tabs} தாவல்களில் உள்நுழைந்துள்ளீர்கள். மூடிய தாவலும் அதன் உள்நுழைவு முடியும் வரை கணக்கிடப்படும்.` })}</p>}
                 {!x.current && (confirm === x.id ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={t({ en: `Confirm signing out ${name}`, ms: `Sahkan log keluar ${name}`, zh: `确认退出 ${name}`, ta: `${name} இலிருந்து வெளியேறுவதை உறுதிப்படுத்தவும்` })}>
                     <span className="text-sm font-semibold">{t({ en: `Sign out ${name}?`, ms: `Log keluar ${name}?`, zh: `退出 ${name}？`, ta: `${name} இலிருந்து வெளியேறவா?` })}</span>
@@ -395,7 +405,7 @@ function MyPicture({ name, photo, onChange }: { name: string; photo?: string | n
     } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
   return (
-    <section className="mb-8 flex max-w-xl flex-wrap items-center gap-4" aria-labelledby="mypic">
+    <section className="card flex max-w-xl flex-wrap items-center gap-4" aria-labelledby="mypic">
       <Avatar name={name} photo={photo} className="size-20! text-2xl!" />
       <div className="grid min-w-0 flex-1 basis-60 gap-2">
         <h2 id="mypic" className="text-base font-semibold">{t({ en: 'Your picture', ms: 'Gambar anda', zh: '您的头像', ta: 'உங்கள் படம்' })}</h2>
@@ -412,8 +422,9 @@ function MyPicture({ name, photo, onChange }: { name: string; photo?: string | n
   )
 }
 
-export function AccountView({ name, photo, role, linked, onChange }: { name: string; photo?: string | null; role: string; linked?: boolean; onChange?: () => void }) {
+export function AccountView({ name, photo, role, onChange }: { name: string; photo?: string | null; role: string; onChange?: () => void }) {
   useLang()
+  const [mails, setMails] = useState(0)  // the address changed: two-step sign-in shows the new one
   const [cur, setCur] = useState('')
   const [nw, setNw] = useState('')
   const [err, setErr] = useState('')
@@ -439,7 +450,9 @@ export function AccountView({ name, photo, role, linked, onChange }: { name: str
     <>
       <PageHeader title={t({ en: 'Account', ms: 'Akaun', zh: '账户', ta: 'கணக்கு' })} description={t({ en: `Signed in as ${name} (${role}).`, ms: `Log masuk sebagai ${name} (${role}).`, zh: `已登录为 ${name}（${role}）。`, ta: `${name} (${role}) ஆக உள்நுழைந்துள்ளீர்கள்.` })} />
       <MyPicture name={name} photo={photo} onChange={onChange} />
-      <form className="grid max-w-sm gap-3" onSubmit={e => { e.preventDefault(); save() }}>
+      {getAccount() && !MOCK && <MyEmail onChange={() => setMails(n => n + 1)} />}
+      <form className="card mt-4 grid max-w-xl gap-3" aria-labelledby="mypw" onSubmit={e => { e.preventDefault(); save() }}>
+        <h2 id="mypw" className="text-base font-semibold">{t({ en: 'Your password', ms: 'Kata laluan anda', zh: '您的密码', ta: 'உங்கள் கடவுச்சொல்' })}</h2>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Current password', ms: 'Kata laluan semasa', zh: '当前密码', ta: 'தற்போதைய கடவுச்சொல்' })}
           <input className="input font-normal" type="password" autoComplete="current-password" value={cur} onChange={e => setCur(e.target.value)} /></label>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'New password', ms: 'Kata laluan baharu', zh: '新密码', ta: 'புதிய கடவுச்சொல்' })}
@@ -452,16 +465,13 @@ export function AccountView({ name, photo, role, linked, onChange }: { name: str
         {err && <p role="alert" className="text-sm text-warn">{err}</p>}
         <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t({ en: 'Changing...', ms: 'Menukar...', zh: '更改中...', ta: 'மாற்றுகிறது...' }) : t({ en: 'Change password', ms: 'Tukar kata laluan', zh: '更改密码', ta: 'கடவுச்சொல்லை மாற்று' })}</button></div>
       </form>
-      <section className="mt-8 max-w-xl border-t border-soft pt-6" aria-labelledby="tgme" data-tour="account-telegram">
+      <section className="card mt-4 max-w-xl" aria-labelledby="tgme" data-tour="account-telegram">
         <h2 id="tgme" className="text-base font-semibold">Telegram</h2>
         <p className="mb-3 text-sm text-muted">{t({ en: 'Link your Telegram to send product photos and supplier price lists to LARIS from your phone.', ms: 'Pautkan Telegram anda untuk menghantar gambar produk dan senarai harga pembekal ke LARIS dari telefon anda.', zh: '链接你的 Telegram，即可用手机把产品照片和供应商价格表发送给 LARIS。', ta: 'உங்கள் தொலைபேசியிலிருந்து பொருள் புகைப்படங்களையும் சப்ளையர் விலைப் பட்டியல்களையும் LARIS க்கு அனுப்ப உங்கள் Telegram ஐ இணைக்கவும்.' })}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {linked !== undefined && <span>{t({ en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' })}: <span className="font-semibold text-ink">{linked ? t(S.linked) : t(S.notLinked)}</span></span>}
-          <TelegramLinkControls base="/me" who={t({ en: 'yourself', ms: 'diri anda', zh: '你自己', ta: 'நீங்களே' })} linked={linked} onChange={onChange} />
-        </div>
+        <MyTelegram onChange={onChange} />
       </section>
       {(MOCK || getAccount()) && <Sessions />}
-      {getAccount() && <><OnPhone /><Passkeys /><TwoFactor /><GoogleLink /></>}
+      {getAccount() && <><OnPhone /><Passkeys /><TwoFactor key={mails} /><GoogleLink /></>}
     </>
   )
 }

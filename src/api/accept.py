@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
 from ..error_words import say
 from ..errors import ApiError
-from .deps import Depends, JR, Ctx, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, require_perm, throttle, write_ctx
 from .routes import _out_doc
 from . import customer, deposits
 
@@ -49,7 +49,7 @@ def _name(s: str) -> str:
 @r.post("/documents/{doc_id}/accept-link")
 def create_link(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """A fresh link for the customer to review and accept this quote; older unused links for it stop working."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_linkable", f"quote is {d['status']}; a link works while it is approved, sent or read")
@@ -67,13 +67,14 @@ def _open(c, token: str):
     link = c.execute("select accept_link_open(%s, to_timestamp(%s)) as l", (auth.token_hash(token), now)).fetchone()["l"]
     if not link:
         return None, _gone()
-    c.execute("select set_config('laris.role', 'staff', true), set_config('laris.tenant', %s, true)", (link["tenant_id"],))
+    c.execute("select set_config('laris.role', 'staff', true)")
+    db.enter(c, link["tenant_id"])
     return link, None
 
 
 @r.get("/public/quote/{token}")
 def view(token: str, request: Request):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     if bad := _slow(f"pq-get:ip:{ip}", 30, 60):
         return bad
     if not TOKEN.fullmatch(token):
@@ -144,7 +145,7 @@ class Decline(BaseModel, extra="forbid"):
 
 
 def _decide(request: Request, token: str, decision: str, name: str | None, reason: str | None, chosen: list[str] | None = None):
-    ip, cl = auth.client_ip(request), request.headers.get("content-length") or "0"
+    ip, cl = auth.caller(request), request.headers.get("content-length") or "0"
     if not cl.isdigit() or int(cl) > MAX_BODY:
         return _err(413, "too_large", "request body too large")
     h = auth.token_hash(token)

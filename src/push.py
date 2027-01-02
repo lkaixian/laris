@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from . import db, fcm, perms, stores, webpush
 
 log = logging.getLogger("laris")
-SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue", "payment_claim": "record_payments", "mail_failed": "manage_contacts"}  # who may be told: an alert is data too
+SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue", "payment_claim": "record_payments", "mail_failed": "manage_contacts", "form_busy": "manage_contacts", "voice_full": "manage_contacts"}  # who may be told: an alert is data too
 
 
 def first_name(name: str | None) -> str:
@@ -23,7 +23,9 @@ def _label(ua: str) -> str:
 
 PHONE = {"enquiry": "A customer is waiting for an answer.", "quote_accepted": "A customer accepted a quote.", "payment": "A payment was recorded.",
          "payment_claim": "A customer says they have paid. Check your account.",
-         "mail_failed": "An email to a customer did not arrive."}  # no names, no amounts
+         "mail_failed": "An email to a customer did not arrive.",
+         "form_busy": "Your forms have taken as many answers as your plan allows in a day.",
+         "voice_full": "This month's voice note minutes are used up. Customers are asked to type instead."}  # no names, no amounts
 
 
 def recipients(c, tenant_id, event: str) -> list[dict]:
@@ -113,6 +115,10 @@ def notify(tenant_id, event: str, **info) -> None:
                 payload = {"title": "A customer says they have paid", "body": "Check your account, then record it.", "url": f"/#/deals/{info.get('job_id')}", "tag": "payment"}
             elif event == "mail_failed":
                 payload = {"title": "An email did not arrive", "body": "Check the customer's address, then send it again.", "url": info.get("url") or "/#/", "tag": "mail"}
+            elif event == "form_busy":
+                payload = {"title": "Your forms are full for today", "body": "They took as many answers as your plan allows in 24 hours.", "url": "/builder", "tag": "form"}
+            elif event == "voice_full":
+                payload = {"title": "Voice note minutes are used up", "body": "Customers are asked to type instead until the 1st.", "url": "/#/licence", "tag": "voice"}
             else:
                 payload = {"title": "Payment received", "body": "", "url": "/#/receivables", "tag": "payment"}
         stores.thread(_deliver, tenant_id, subs, payload)

@@ -1,0 +1,267 @@
+{
+ "name": "LARIS: payment recorded, add a row and tell the team",
+ "nodes": [
+  {
+   "parameters": {
+    "content": "## Payment recorded: a row in Google Sheets and a message\n1. Open the node **LARIS** and copy its **Production URL**.\n2. In LARIS, open Settings, Advanced, Webhooks and add that address. LARIS shows a signing secret once: copy it.\n3. In **Work out the signature**, create a Crypto credential and paste the secret under **Hmac Secret**.\n4. In **Add to Google Sheets**, choose your Google credential, the file and the sheet. An empty sheet is fine.\n5. In **Tell the team**, choose your Telegram credential and type the chat ID, or replace this node.\n6. Publish the workflow, then press **Send a test** in LARIS. The test stops at the check on purpose: it is not a payment.\n\nLARIS sends the time, the reference and an id, never an amount.",
+    "height": 480,
+    "width": 420
+   },
+   "id": "note",
+   "name": "Read me first",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -460,
+    -160
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "laris-payment",
+    "responseMode": "onReceived",
+    "options": {
+     "rawBody": true
+    }
+   },
+   "id": "laris",
+   "name": "LARIS",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "laris-payment"
+  },
+  {
+   "parameters": {
+    "action": "hmac",
+    "binaryData": true,
+    "binaryPropertyName": "data",
+    "type": "SHA256",
+    "dataPropertyName": "signature",
+    "encoding": "hex"
+   },
+   "id": "sign",
+   "name": "Work out the signature",
+   "type": "n8n-nodes-base.crypto",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ 'sha256=' + $json.signature }}",
+       "rightValue": "={{ $json.headers['x-laris-signature'] }}",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "id": "c1"
+      },
+      {
+       "leftValue": "={{ $json.body.event }}",
+       "rightValue": "payment.recorded",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "id": "c2"
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "check",
+   "name": "Really from LARIS, and the right event",
+   "type": "n8n-nodes-base.filter",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "removeItemsSeenInPreviousExecutions",
+    "dedupeValue": "={{ $json.body.event }} {{ $json.body.id }}",
+    "options": {}
+   },
+   "id": "once",
+   "name": "Only once",
+   "type": "n8n-nodes-base.removeDuplicates",
+   "typeVersion": 2,
+   "position": [
+    660,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a",
+       "name": "Time",
+       "value": "={{ $json.body.at }}",
+       "type": "string"
+      },
+      {
+       "id": "b",
+       "name": "Reference",
+       "value": "={{ $json.body.ref }}",
+       "type": "string"
+      },
+      {
+       "id": "c",
+       "name": "LARIS id",
+       "value": "={{ $json.body.id }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "id": "row",
+   "name": "The row",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    880,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "append",
+    "documentId": {
+     "__rl": true,
+     "mode": "list",
+     "value": ""
+    },
+    "sheetName": {
+     "__rl": true,
+     "mode": "list",
+     "value": ""
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [],
+     "schema": []
+    },
+    "options": {}
+   },
+   "id": "sheet",
+   "name": "Add to Google Sheets",
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "chatId": "",
+    "text": "=Payment recorded in LARIS. Reference: {{ $('The row').item.json.Reference.replace(/[_*`\\[]/g, ' ') || 'none' }}",
+    "additionalFields": {
+     "appendAttribution": false
+    }
+   },
+   "id": "tell",
+   "name": "Tell the team",
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    1320,
+    0
+   ]
+  }
+ ],
+ "connections": {
+  "LARIS": {
+   "main": [
+    [
+     {
+      "node": "Work out the signature",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Work out the signature": {
+   "main": [
+    [
+     {
+      "node": "Really from LARIS, and the right event",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Really from LARIS, and the right event": {
+   "main": [
+    [
+     {
+      "node": "Only once",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Only once": {
+   "main": [
+    [
+     {
+      "node": "The row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "The row": {
+   "main": [
+    [
+     {
+      "node": "Add to Google Sheets",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Add to Google Sheets": {
+   "main": [
+    [
+     {
+      "node": "Tell the team",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

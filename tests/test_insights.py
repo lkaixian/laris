@@ -1,5 +1,5 @@
 """The Performance page's figures over the API (src/api/insights.py), against a real (PGlite) database."""
-from datetime import timedelta
+from datetime import date, timedelta
 from support.fixtures import env, pg_url  # noqa: F401
 from test_chain_api import err, hand_job
 
@@ -231,8 +231,11 @@ def test_esg_report_multiplies_only_the_owners_own_factor_and_exports(env):
 
 
 # ---------------------------------------------------------------- ESG readiness check, SEDG listing, the official factor (only when ticked)
+OLDEST, OLDER, LAST = ((date.today().replace(day=1) - timedelta(days=31 * k)).strftime("%Y-%m") for k in (3, 2, 1))  # the report has the last 12 months
+
+
 def _esg(e, **kw):
-    return e.c.post("/api/esg", json={"month": "2026-01", "kind": "electricity", "label": "TNB", "qty": "1000", "unit": "kWh", **kw}, headers=e.O)
+    return e.c.post("/api/esg", json={"month": OLDEST, "kind": "electricity", "label": "TNB", "qty": "1000", "unit": "kWh", **kw}, headers=e.O)
 
 
 def test_esg_check_needs_three_months_of_electricity_and_a_waste_entry(env):
@@ -253,11 +256,11 @@ def test_official_factor_is_offered_but_used_only_when_ticked(env):
     rep = e.c.get("/api/esg", headers=e.O).json()
     assert rep["suggested_factor"]["factor"] == "0.740" and "Energy Commission" in rep["suggested_factor"]["source"]
     assert _esg(e).status_code == 201                                              # not ticked: no factor, no carbon figure
-    assert _esg(e, month="2026-02", use_official_factor=True).status_code == 201
-    assert _esg(e, month="2026-03", kind="material", unit="kg", use_official_factor=True).status_code == 422   # not kWh electricity
+    assert _esg(e, month=OLDER, use_official_factor=True).status_code == 201
+    assert _esg(e, month=LAST, kind="material", unit="kg", use_official_factor=True).status_code == 422   # not kWh electricity
     rows = {x["month"]: x for x in e.c.get("/api/esg", headers=e.O).json()["entries"]}
-    assert rows["2026-01"]["factor"] is None and rows["2026-01"]["estimate_kg"] is None
-    assert rows["2026-02"]["factor_source"] == "gef-2024-peninsular" and rows["2026-02"]["estimate_kg"] == "740.0"
+    assert rows[OLDEST]["factor"] is None and rows[OLDEST]["estimate_kg"] is None
+    assert rows[OLDER]["factor_source"] == "gef-2024-peninsular" and rows[OLDER]["estimate_kg"] == "740.0"
     csv_text = e.c.get("/api/esg/export?format=csv", headers=e.O).text
     assert "official: Energy Commission GEF 2024, provisional" in csv_text and "SEDG Basic item (code TO VERIFY)" in csv_text
 

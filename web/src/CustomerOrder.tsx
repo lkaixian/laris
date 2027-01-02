@@ -6,7 +6,8 @@ import { Icon } from './icons'
 import { CustomerFrame, Items, dayOf } from './CustomerFrame'
 import type { Item, Shop } from './CustomerFrame'
 import { stepsOf } from './orderSteps'
-import { MethodPick, todayMY } from './PayMethod'
+import { MethodPick } from './PayMethod'
+import { dayThere, zoned } from './zone'
 import type { Method } from './PayMethod'
 import { shrink } from './photo'
 import { savePng, svgSrc } from './payPng'
@@ -61,7 +62,7 @@ const headline = (v: Order) => {
 
 // "I have paid": how, how much, and a slip. It tells the shop; only the shop can say the money arrived.
 function TellPaid({ p, base, done }: { p: Pay; base: string; done: () => void }) {
-  const [how, setHow] = useState<Method>(p.qr ? 'duitnow' : 'transfer'), [amount, setAmount] = useState(Number(p.amount).toFixed(2)), [day, setDay] = useState(todayMY()), [ref, setRef] = useState('')
+  const [how, setHow] = useState<Method>(p.qr ? 'duitnow' : 'transfer'), [amount, setAmount] = useState(Number(p.amount).toFixed(2)), [day, setDay] = useState(dayThere()), [ref, setRef] = useState('')
   const [pic, setPic] = useState<File>(), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const send = async () => {
     setBusy(true); setErr('')
@@ -78,7 +79,7 @@ function TellPaid({ p, base, done }: { p: Pay; base: string; done: () => void })
         <MethodPick label={say('how')} name="paid-how" value={how} set={setHow} only={['duitnow', 'transfer', 'ewallet', 'cash', 'cheque']} />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1"><span>{say('amt')}</span><input className="input" inputMode="decimal" required value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <label className="grid gap-1"><span>{say('day')}</span><input className="input" type="date" required max={todayMY()} value={day} onChange={e => setDay(e.target.value)} /></label></div>
+          <label className="grid gap-1"><span>{say('day')}</span><input className="input" type="date" required max={dayThere()} value={day} onChange={e => setDay(e.target.value)} /></label></div>
         {how !== 'cash' && <label className="grid gap-1"><span>{say(how === 'cheque' ? 'chq' : 'payRef')}</span><input className="input" maxLength={100} value={ref} onChange={e => setRef(e.target.value)} /></label>}
         <label className="grid gap-1"><span>{say('slip')}</span><input className="input py-2" type="file" accept="image/*" onChange={e => setPic(e.target.files?.[0])} /></label>
         {err && <p role="alert" className="cu-no">{err}</p>}
@@ -97,7 +98,7 @@ function PayBox({ p, claim, base, done }: { p: Pay; claim: Order['claim']; base:
       <div><h2 id="o-pay">{say(`p_${p.what}`)}</h2><p className="cu-amount">{rm(p.amount)}</p></div>
       {q && <img className="cu-qr" alt="DuitNow QR" src={svgSrc(q.svg)} />}
       <div className="cu-how">
-        {p.online && <a className="btn btn-primary" href={p.online}>{say('online')}</a>}
+        {p.online && <a className="btn btn-primary" href={p.online} onClick={() => { try { sessionStorage.setItem(BACK, location.hash.split('?')[0]) } catch { /* storage blocked: no way back button, nothing else */ } }}>{say('online')}</a>}
         {q && <><p>{say(q.amount_in_qr ? 'scan' : 'scanType')}</p><p>{say('same')}</p>
           <button type="button" className={`btn justify-self-start ${p.online ? '' : 'btn-primary'}`} onClick={() => void savePng({ ...q, amount: p.amount, reference: p.reference })}>{say('save')}</button></>}
         <p>{q && <>{say('to', q.merchant || q.bank)}<br /></>}{say('ref', p.reference)}</p>
@@ -112,7 +113,7 @@ function PayBox({ p, claim, base, done }: { p: Pay; claim: Order['claim']; base:
 export function OrderTrack({ token }: { token: string }) {
   const [lang] = useLang(), [v, setV] = useState<Order>(), [err, setErr] = useState(''), [n, setN] = useState(0), h1 = useRef<HTMLHeadingElement>(null)
   const base = `/public/order/${encodeURIComponent(token)}`, fresh = location.hash.includes('ok=1')
-  useEffect(() => { setErr(''); publicApi<Order>('GET', base).then(setV, e => setErr(msg(e))) }, [base, n])
+  useEffect(() => { setErr(''); publicApi<Order>('GET', base).then(v => { zoned(v); setV(v) }, e => setErr(msg(e))) }, [base, n])
   // Paid in the bank app, then back here: show what changed.
   useEffect(() => { let at = Date.now(); const h = () => { if (document.visibilityState === 'visible' && Date.now() - at > 15_000) { at = Date.now(); setN(x => x + 1) } }; document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h) }, [])
   useEffect(() => { if (v) { document.title = `${say('order')} ${v.label} · ${v.shop.name}`; h1.current?.focus() } }, [!v, lang])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -134,5 +135,25 @@ export function OrderTrack({ token }: { token: string }) {
       {!!v.documents?.length && <section className="cu-box" aria-labelledby="o-docs"><h2 id="o-docs">{say('docs')}</h2>
         <ul className="cu-docs">{v.documents.map(d => <li key={d.id}><a href={`/api${base}/documents/${d.id}/pdf`} download><span>{say(`k_${d.kind}` as 'k_invoice')} {d.doc_no}</span><span className="cu-num">{d.kind !== 'delivery_order' && d.total != null && rm(d.total)} PDF</span></a></li>)}</ul></section>}
     </CustomerFrame>
+  )
+}
+
+// Where the payment company sends the payer's browser back to. It says only what the address says; the money is recorded from the company's own notice.
+const BACK = 'laris.order'
+const P = {
+  ok: { en: 'Thank you, your payment went through', ms: 'Terima kasih, bayaran anda berjaya', zh: '谢谢，付款成功', ta: 'நன்றி, உங்கள் கட்டணம் செலுத்தப்பட்டது' },
+  okB: { en: 'The shop is told automatically. Your order can take a minute to show it, and the receipt is kept there.', ms: 'Kedai dimaklumkan secara automatik. Pesanan anda mungkin mengambil masa seminit untuk dikemas kini, dan resit disimpan di situ.', zh: '系统会自动通知商家。订单页面可能需要一分钟才会更新，收据也会保存在那里。', ta: 'கடைக்குத் தானாகவே தெரிவிக்கப்படும். உங்கள் ஆர்டரில் இது தெரிய ஒரு நிமிடம் ஆகலாம்; ரசீதும் அங்கேயே இருக்கும்.' },
+  no: { en: 'The payment was not finished', ms: 'Bayaran belum selesai', zh: '付款未完成', ta: 'கட்டணம் முடிவடையவில்லை' },
+  noB: { en: 'Open your order to try again or to pay another way. If money left your account, tell the shop before you pay again.', ms: 'Buka pesanan anda untuk cuba lagi atau bayar dengan cara lain. Jika wang sudah ditolak daripada akaun anda, beritahu kedai sebelum membayar semula.', zh: '请打开订单重试，或改用其他方式付款。如果已被扣款，请先联系商家，再重新付款。', ta: 'மீண்டும் முயற்சிக்க அல்லது வேறு வழியில் செலுத்த உங்கள் ஆர்டரைத் திறக்கவும். உங்கள் கணக்கிலிருந்து பணம் கழிக்கப்பட்டிருந்தால், மீண்டும் செலுத்தும் முன் கடைக்குத் தெரிவிக்கவும்.' },
+  back: { en: 'See your order', ms: 'Lihat pesanan anda', zh: '查看订单', ta: 'உங்கள் ஆர்டரைப் பார்' },
+  link: { en: 'Your order is behind the link the shop sent you.', ms: 'Pesanan anda ada pada pautan yang dihantar oleh kedai.', zh: '您可以通过商家发给您的链接查看订单。', ta: 'கடை அனுப்பிய இணைப்பில் உங்கள் ஆர்டரைப் பார்க்கலாம்.' },
+} satisfies Record<string, Text>
+export function PaidPage() {
+  useLang()
+  const failed = location.hash.includes('cancelled')
+  let to = ''; try { to = sessionStorage.getItem(BACK) ?? '' } catch { /* storage blocked */ }
+  return (
+    <CustomerFrame><div className="cu-box grid justify-items-start gap-3" role="status"><h1>{t(failed ? P.no : P.ok)}</h1><p>{t(failed ? P.noB : P.okB)}</p>
+      {/^#\/o\/[\w-]+$/.test(to) ? <a className="btn btn-primary" href={to}>{t(P.back)}</a> : <p>{t(P.link)}</p>}</div></CustomerFrame>
   )
 }

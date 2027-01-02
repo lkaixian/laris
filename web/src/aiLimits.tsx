@@ -12,6 +12,7 @@ export const TOOLS: [string, Text][] = [
   ['list_products', x('See which products can be priced', 'Lihat produk yang boleh dinilai harganya', '查看可计价的产品', 'விலை கணக்கிடக்கூடிய பொருட்களைப் பார்')],
   ['price_items', x('Work out selling prices with my price rules', 'Kira harga jualan dengan peraturan harga saya', '用我的定价规则计算售价', 'என் விலை விதிகளைக் கொண்டு விற்பனை விலையைக் கணக்கிடு')],
   ['list_orders', x('See my orders and what is still to pay, without customer names', 'Lihat pesanan saya dan baki belum dibayar, tanpa nama pelanggan', '查看我的订单和未付余额，不含客户姓名', 'என் ஆர்டர்களையும் மீதிக் கட்டணத்தையும் பார்க்க, வாடிக்கையாளர் பெயர்கள் இல்லாமல்')],
+  ['document_templates', x('Suggest a new look for my invoices and other papers', 'Cadangkan rupa baharu untuk invois dan dokumen lain saya', '为我的发票和其他单据建议新样式', 'என் இன்வாய்ஸ் மற்றும் பிற ஆவணங்களுக்குப் புதிய தோற்றத்தைப் பரிந்துரை')],
 ]
 // What a key for the business's own programs may read besides prices (src/api/read_api.py).
 export const READS: [string, Text][] = [
@@ -73,3 +74,10 @@ export function EndsAfter({ days, set, changing }: { days: number; set: (d: numb
         <option value={0}>{t(S.never)}</option>
       </select></label>)
 }
+
+/** How the last step goes, in the AI tools page and the developer pages. */
+export const CODEX = x('Your browser opens here: sign in and press Allow. To sign in again later, run codex mcp login laris.', 'Pelayar anda dibuka di sini: log masuk dan tekan Benarkan. Untuk log masuk semula nanti, jalankan codex mcp login laris.', '浏览器会打开此处：登录并点击“允许”。以后要重新登录，请运行 codex mcp login laris。', 'உங்கள் உலாவி இங்கே திறக்கும்: உள்நுழைந்து, அனுமதி என்பதை அழுத்தவும். பின்னர் மீண்டும் உள்நுழைய codex mcp login laris ஐ இயக்கவும்.')
+export const CLAW = x('Your browser opens here: sign in and press Allow. Everybody who can message this OpenClaw then uses your sign-in, so connect only one that answers you alone.', 'Pelayar anda dibuka di sini: log masuk dan tekan Benarkan. Semua orang yang boleh menghantar mesej kepada OpenClaw ini akan menggunakan log masuk anda, jadi sambungkan hanya yang menjawab anda seorang.', '浏览器会打开此处：登录并点击“允许”。之后，所有能给这个 OpenClaw 发消息的人都会使用您的登录，因此请只连接仅回复您本人的 OpenClaw。', 'உங்கள் உலாவி இங்கே திறக்கும்: உள்நுழைந்து, அனுமதி என்பதை அழுத்தவும். இந்த OpenClaw க்குச் செய்தி அனுப்பக்கூடிய அனைவரும் உங்கள் உள்நுழைவைப் பயன்படுத்துவர்; எனவே உங்களுக்கு மட்டும் பதிலளிப்பதை மட்டுமே இணைக்கவும்.')
+/** The commands that connect one, for the address of this server. */
+export const codexAdd = (url: string) => `codex mcp add laris --url ${url}`
+export const clawAdd = (url: string) => `openclaw mcp add laris --url ${url} --transport streamable-http --auth oauth\nopenclaw mcp login laris`

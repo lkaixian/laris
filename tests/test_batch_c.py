@@ -99,10 +99,10 @@ def test_review_request_goes_once_and_only_when_switched_on(env, monkeypatch):
         with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
             return scheduler.ask_reviews(c, tid, e.svc)
 
-    def deliver():
+    def deliver(**kw):
         job = ready_hand(e)
         e.sql("update jobs set party_id=%s where id=%s", (cust, job))
-        assert sign(e, link(e, mk_do(e, job)["id"])).status_code == 200
+        assert sign(e, link(e, mk_do(e, job)["id"]), **kw).status_code == 200
         return job
 
     deliver()
@@ -114,11 +114,17 @@ def test_review_request_goes_once_and_only_when_switched_on(env, monkeypatch):
     deliver()
     before = len(e.svc.sent)
     assert run() == 1 and run() == 0 and len(e.svc.sent) == before + 1 and body["url"] in e.svc.sent[-1][2]
-    e.sql("update parties set contact=null, email='rev@example.test' where id=%s", (cust,))  # no Telegram: by email
+    deliver()
+    assert run() == 0  # a regular customer is asked once, not after every order
+    cust = e.c.post("/api/contacts", json={"role": "customer", "name": "Second Cust", "email": "rev@example.test"}, headers=e.S).json()["id"]  # no Telegram: by email
+    deliver(problems="scratched")
+    assert run() == 0  # they reported a problem
     deliver()
     mails = []
     monkeypatch.setattr(scheduler, "send_mail", lambda *a, **k: mails.append(a) or True)
     assert run() == 1 and mails[0][0] == "rev@example.test" and body["url"] in mails[0][2] and len(e.svc.sent) == before + 1
+    seen = e.c.get("/api/settings/review-request", headers=e.O).json()
+    assert (seen["sent"], seen["missed"]) == (2, 0) and seen["last_at"] and "{u}" in seen["message"]
 
 
 def test_points_are_earned_on_payment_reversed_and_never_overspent(env):

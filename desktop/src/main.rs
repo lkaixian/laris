@@ -41,7 +41,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.4.BETA";
+const VERSION: &str = "2026.3.5.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 
@@ -151,7 +151,7 @@ impl Prefs {
     fn parse(text: &str) -> Prefs {
         let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
         Prefs {
-            server: get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string(),
+            server: get("server=").and_then(|s| api::base_url(s).ok()).unwrap_or_else(|| api::DEFAULT_SERVER.into()),
             lang: match get("lang=") {
                 Some("ms") => "ms",
                 Some("zh") => "zh",
@@ -772,7 +772,8 @@ fn not_sent(v: &Value) -> Option<String> {
 /// The chat to open when the server answers with a message for the shop's own WhatsApp: {phone, text}. Same number rule as web/src/shopLogic.ts.
 fn whatsapp(v: &Value) -> Option<String> {
     let digits: String = v["phone"].as_str()?.chars().filter(char::is_ascii_digit).collect();
-    let number = digits.strip_prefix('0').map_or(digits.clone(), |rest| format!("60{rest}"));
+    let digits = digits.strip_prefix("00").unwrap_or(&digits);
+    let number = digits.strip_prefix("600").or(digits.strip_prefix('0')).map_or(digits.to_string(), |rest| format!("60{rest}"));
     Some(format!("https://wa.me/{number}?text={}", api::encode(v["text"].as_str()?)))
 }
 
@@ -1096,6 +1097,7 @@ impl Session {
     fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
+        view::set_clock(&self.me); // several businesses can be open, each on its own clock
         // the person's shortcuts; not while a form or a question is open, or half-typed work would be lost
         let busy = self.form.is_some() || self.review.is_some() || self.result.is_some() || self.palette.is_some();
         let mut hit: Vec<String> = Vec::new();
@@ -1961,6 +1963,8 @@ const FIXED_KEYS: &[(i18n::L, &str)] = &[
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[
     (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
     (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs", false),
+    (("Customers waiting for an answer", "Pelanggan menunggu jawapan"), "/enquiries_waiting", "inbox", false),
+    (("Quotes to approve", "Sebut harga untuk diluluskan"), "/drafts_waiting", "tracker", false),
     (("Payments to check", "Bayaran untuk disemak"), "/payments_to_check", "claims", false),
     (("Bills to pay in 7 days", "Bil perlu dibayar dalam 7 hari"), "/bills_due", "payables", false),
     (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs", false),
@@ -2577,7 +2581,7 @@ impl App {
                 ui.add_space(60.0);
                 ui.label(egui::RichText::new(t(("Scan with your phone", "Imbas dengan telefon anda"))).font(style::bold(24.0)));
                 ui.add_space(8.0);
-                ui.label(t(("Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.", "Halakan kamera telefon pada kod, buka halaman yang ditemui, dan tekan Buka aplikasi LARIS. Kemudian sahkan dengan cap jari atau kunci skrin.")));
+                ui.label(t(("Open the LARIS app on your phone, press Scan QR code and point it at this code. Then confirm with your fingerprint or screen lock.", "Buka aplikasi LARIS pada telefon anda, tekan Imbas kod QR dan halakannya pada kod ini. Kemudian sahkan dengan cap jari atau kunci skrin.")));
                 ui.add_space(12.0);
                 shop::qr(ui, svg, 260.0, t(("QR code to sign in", "Kod QR untuk log masuk")));
                 ui.add_space(12.0);
@@ -3028,6 +3032,7 @@ mod tests {
         assert!(not_sent(&json!({"status": "sent", "detail": null, "channel": "email"})).is_none());
         assert!(not_sent(&json!({"id": "1", "status": "failed"})).is_none(), "a record with a status is not a sending");
         assert_eq!(whatsapp(&json!({"phone": "012-345 6789", "text": "Hi & bye"})).unwrap(), "https://wa.me/60123456789?text=Hi%20%26%20bye");
+        for n in ["+60 12-345 6789", "+60 (0)12-345 6789", "0060 12-345 6789"] { assert!(whatsapp(&json!({"phone": n, "text": "x"})).unwrap().contains("/60123456789?")) }
         assert!(whatsapp(&json!({"phone": "012"})).is_none());
     }
 
@@ -3570,7 +3575,7 @@ mod tests {
         let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9".into()));
         client.set_token("test");
         let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).chain(["record_payments", "issue_delivery", "export_documents"]).collect();
-        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}, "plan_badge": {"name": "SPARK SURGE", "color": "purple", "to": "pink"}});
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}, "plan_badge": {"name": "Standard", "color": "yellow"}});
         let docs = json!([{"id": "1", "doc_no": "QT-2026-0041", "party": "Syarikat Bina Jaya", "status": "approved", "total": "1250.00", "updated_at": "2026-12-11T09:00:00+08:00"},
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},

@@ -98,7 +98,7 @@ def issue(a) -> str:
             sys.exit("--email is required (or use --request <id>)")
         custom = json.loads(Path(a.custom).read_text(encoding="utf-8")) if a.custom else None
         plan = "custom" if custom else plan
-        seats = seats or lic.PLANS.get(plan, {}).get("seats") or sys.exit("--seats is required for a custom plan")
+        seats = seats or (plan in lic.PLANS and lic.key_seats(plan)) or sys.exit("--seats is required for a custom plan")
         token = lic.sign(load_private(a.key), email, plan, seats, a.days, org, custom=custom, expires_at=lic.MAX_TS if a.forever else None)
         if not lic.valid(token):
             sys.exit("--custom needs exactly these, with proper values: " + ", ".join(sorted(lic.CUSTOM)))

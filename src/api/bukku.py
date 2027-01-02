@@ -40,13 +40,13 @@ def call(conf: dict, method: str, path: str, **kw) -> dict:
         x = httpx.request(method, host + path, timeout=15, headers={"Authorization": f"Bearer {conf['token']}", "Company-Subdomain": conf["subdomain"], "Accept": "application/json"}, **kw)
     except httpx.HTTPError as e:
         log.warning("bukku failed: %s", type(e).__name__)
-        raise ApiError(502, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.") from None
+        raise ApiError(503, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.") from None
     if x.status_code == 401:
         raise ApiError(422, "bukku_rejected", "Bukku refused the token. Check the token and the company address, and that API Access is on.")
     if x.status_code == 429:
         raise ApiError(429, "bukku_busy", "Bukku asks us to wait a minute. Then press again.")
     if x.status_code >= 500:
-        raise ApiError(502, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.")
+        raise ApiError(503, "bukku_unreachable", "Bukku could not be reached. Try again in a minute.")
     try:
         got = x.json()
     except ValueError:
@@ -165,7 +165,7 @@ def delete_settings(ctx: Ctx = Depends(write_ctx)):
 # In this order: an invoice before its payment, a credit note before the money given back. A document made and taken back before it was sent never goes.
 DUE = """
 with me as (select %(t)s::uuid as t, %(from)s::date as start_on),
-d as (select x.*, (x.issued_at at time zone 'Asia/Kuala_Lumpur')::date as on_day from deal_docs x, me where x.tenant_id = me.t and x.kind in ('invoice','credit_note')),
+d as (select x.*, (x.issued_at at time zone current_setting('TimeZone'))::date as on_day from deal_docs x, me where x.tenant_id = me.t and x.kind in ('invoice','credit_note')),
 due as (
   select 1 as step, 'invoice' as kind, d.id as ref_id, d.doc_no, d.on_day, d.status = 'void' as undone, d.id as invoice_id, d.issued_at as made from d where d.kind = 'invoice'
   union all

@@ -139,13 +139,14 @@ def _open(c, token: str):
     link = c.execute("select delivery_link_open(%s, to_timestamp(%s)) as l", (auth.token_hash(token), clock.trusted_now(c)["now"])).fetchone()["l"]
     if not link:
         return None, _gone()
-    c.execute("select set_config('laris.role', 'staff', true), set_config('laris.tenant', %s, true)", (link["tenant_id"],))
+    c.execute("select set_config('laris.role', 'staff', true)")
+    db.enter(c, link["tenant_id"])
     return link, None
 
 
 @r.get("/public/delivery/{token}")
 def view(token: str, request: Request):
-    if bad := _slow(f"pd-get:ip:{auth.client_ip(request)}", 30, 60):
+    if bad := _slow(f"pd-get:ip:{auth.caller(request)}", 30, 60):
         return bad
     if not TOKEN.fullmatch(token):
         return _gone()
@@ -158,7 +159,7 @@ def view(token: str, request: Request):
         i = customer.shop_face(c, link["tenant_id"])
     show = d["layout_snapshot"]["show_prices"]
     return JR({"notice": doc_layout.WORDS["do_notice"][lang], "language": lang, "issuer": i,
-               "delivery_order": {"doc_no": d["doc_no"], "issued_on": d["issued_at"].astimezone(pipeline.MY).date(), "status": d["status"], "currency": "RM",
+               "delivery_order": {"doc_no": d["doc_no"], "issued_on": d["issued_at"].astimezone(db.tz()).date(), "status": d["status"], "currency": "RM",
                                   "show_prices": show, **({"total": d["total"]} if show else {}),
                                   "lines": [{"description": x["description"], "qty": x["qty"], "uom": x["uom"],
                                              **({"unit_price": x["unit_price"], "line_total": x["amount"]} if show else {})}
@@ -204,7 +205,7 @@ def mark_ok(v: str) -> str:
 
 @r.post("/public/delivery/{token}/sign")
 def sign(token: str, body: Sign, request: Request):
-    ip, cl = auth.client_ip(request), request.headers.get("content-length") or "0"
+    ip, cl = auth.caller(request), request.headers.get("content-length") or "0"
     if not cl.isdigit() or int(cl) > MAX_BODY + 2048:
         return _err(413, "too_large", "request body too large")
     h = auth.token_hash(token)
@@ -241,7 +242,7 @@ class Feedback(BaseModel, extra="forbid"):
 @r.post("/public/delivery/{token}/feedback")
 def feedback(token: str, body: Feedback, request: Request):
     """The customer's rating, from the same link, once the delivery is signed for. The first answer stands."""
-    if bad := _slow(f"pd-fb:ip:{auth.client_ip(request)}", 10, 3600):
+    if bad := _slow(f"pd-fb:ip:{auth.caller(request)}", 10, 3600):
         return bad
     if not TOKEN.fullmatch(token):
         return _gone()

@@ -196,7 +196,7 @@ def test_price_key_injection_and_ai_failure_create_nothing(env):
     assert e.enquire([{"item_key": "plywood_shelf", "qty": 1}]).json()["error"]["code"] == "missing_cost"
     e.ai.fail = True
     r = e.enquire([PART])
-    assert r.status_code == 502 and r.json()["error"]["code"] == "ilmu_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "ilmu_unavailable"
     assert n() == before and e.sql("select count(*) n from enquiries")[0]["n"] == 0
 
 
@@ -320,7 +320,7 @@ def test_ingest_ocr_confidence_and_failures(env):
     n = e.sql("select count(*) n from documents")[0]["n"]
     assert e.c.post("/api/documents/ingest", files={"file": ("a.pdf", b"%PDF", "application/pdf")}, headers=e.S).json()["error"]["code"] == "scanned_pdf"
     e.ai.fail = True
-    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 502
+    assert e.c.post("/api/documents/ingest", data={"text": "t"}, headers=e.S).status_code == 503
     assert e.sql("select count(*) n from documents")[0]["n"] == n
 
 
@@ -560,12 +560,23 @@ def test_owner_can_erase_a_customer(env):
     e = env
     d = make_draft(e)
     cust = e.sql("select party_id from documents where id=%s", (d,))[0]["party_id"]
-    e.sql("update parties set contact='+60123456789', address='1 Jalan Test' where id=%s", (cust,))
+    e.sql("update parties set contact='+60123456789', phone='+60123456789', tg_username='aina', email='a@b.my', pending_info='{}', bank_details='1234', address='1 Jalan Test' where id=%s", (cust,))
     assert e.c.post(f"/api/parties/{cust}/erase", headers=e.S).status_code == 403
     r = e.c.post(f"/api/parties/{cust}/erase", headers=e.O)
     assert r.status_code == 200 and r.json()["messages_erased"] >= 1
-    row = e.sql("select name, contact, address from parties where id=%s", (cust,))[0]
-    assert row["name"].startswith("Erased customer") and row["contact"] is None and row["address"] is None
+    row = e.sql("select * from parties where id=%s", (cust,))[0]
+    assert row["name"].startswith("Erased customer")
+    # a column added to parties later must be thought about here: it is either cleared by erasing or says nothing about the person
+    about_nobody = {"id", "tenant_id", "role", "name", "created_at", "credit_limit", "payment_terms_days", "profile_tries"}
+    assert {k for k, v in row.items() if v is not None} <= about_nobody, row
+    assert set(row) - about_nobody == {
+        "contact", "phone", "tg_username", "email", "notes", "attention", "address", "ssm_no", "sst_no", "tin", "postcode", "city", "state_code", "referred_by", "price_list", "price_tier", "bank_details",
+        "pending_enquiry", "pending_info", "pending_info_at"}
+    # one erased before that, and one who is still a customer
+    from src import db
+    e.sql("update parties set phone='+60123456789' where role='customer'")
+    e.sql((db.DB_DIR / "migrations" / "0091_erased_customers.sql").read_text(encoding="utf-8"))
+    assert e.sql("select phone from parties where id=%s", (cust,))[0]["phone"] is None and e.sql("select count(*) n from parties where role='customer' and phone is null")[0]["n"] == 1
     assert e.sql("select count(*) n from messages where body <> '[erased]' and enquiry_id in (select id from enquiries where party_id=%s)", (cust,))[0]["n"] == 0
     assert e.sql("select count(*) n from documents where id=%s", (d,))[0]["n"] == 1  # the quote record stays
     sup = e.sql("select id from parties where role='supplier' limit 1")[0]["id"]
@@ -616,7 +627,7 @@ def test_followup_skip_and_failed_send_stays_pending(env):
     scheduler.run_once()
     fid = [x for x in e.c.get("/api/followups", headers=e.O).json() if x["document_id"] == d][0]["id"]
     e.svc.send = lambda *a: (_ for _ in ()).throw(RuntimeError("down"))
-    assert e.c.post(f"/api/followups/{fid}", json={"action": "send"}, headers=e.O).status_code == 502
+    assert e.c.post(f"/api/followups/{fid}", json={"action": "send"}, headers=e.O).status_code == 503
     assert e.sql("select state from followups where id=%s", (fid,))[0]["state"] == "pending"
     assert e.c.post(f"/api/followups/{fid}", json={"action": "skip"}, headers=e.O).json()["state"] == "skipped"
 
@@ -640,6 +651,10 @@ def test_job_board_flow(env):
     assert tr(e, d, "read").status_code == 200
     assert tr(e, d, "accepted").status_code == 200
     assert tr(e, d, "job_created").status_code == 200
+    new = lambda: e.c.get("/api/dashboard", headers=e.O).json()["new_orders"]
+    assert new() == 1  # first in "Needs you" until somebody starts it, for three days
+    e.sql("update jobs set created_at = now() - interval '4 days' where quote_id=%s", (d,))
+    assert new() == 0
     jobs = e.c.get("/api/jobs", headers=e.S).json()
     j = [x for x in jobs if x["quote_id"] == d][0]
     assert j["status"] == "todo" and j["customer"] and j["summary"] and "cost" not in json.dumps(j).lower()
@@ -801,6 +816,7 @@ def test_login_sessions_and_user_management(env):
     assert e.c.post(f"/api/users/{e.owner}", json={"role": "staff"}, headers=O).json()["error"]["code"] == "last_owner"
     # password change signs other devices out; logout ends the session
     other = {"Authorization": "Bearer " + e.c.post("/api/login", json={"username": "boss", "password": "correct horse 1"}).json()["token"]}
+    e.confirmed()
     pw = e.c.post("/api/me/password", json={"current": "correct horse 1", "new": "another phrase 22"}, headers={**O, "X-User": e.owner})
     assert pw.status_code == 200 and e.c.get("/api/me", headers=O).status_code == 200  # this device stays signed in
     assert e.c.get("/api/me", headers=other).status_code == 401  # the other device does not
@@ -1109,7 +1125,7 @@ def test_telegram_start_replies_with_help_and_records_nothing(env, monkeypatch):
     monkeypatch.setattr(webhooks.telegram, "send_message", lambda to, text, reply_markup=None, **k: shown.append((to, text, reply_markup)))
     upd = {"update_id": 9, "message": {"message_id": 9, "date": 1700000000, "chat": {"id": 5151}, "text": "/start"}}
     assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": TG_SECRET}).status_code == 200
-    assert shown[-1][0] == "5151" and "how much" in shown[-1][1] and shown[-1][2]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]
+    assert shown[-1][0] == "5151" and "how much" in shown[-1][1] and shown[-1][2]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]
     assert e.sql("select count(*) n from enquiries")[0]["n"] == n
 
 

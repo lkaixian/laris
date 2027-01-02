@@ -43,17 +43,24 @@ step=dump
 if command -v pg_isready >/dev/null; then for _ in $(seq "${BACKUP_WAIT_TRIES:-60}"); do pg_isready -q -d "${DATABASE_URL_OWNER:-$DATABASE_URL}" && break; sleep 2; done; fi
 stamp=$(date +%Y%m%d-%H%M%S)
 out="$dir/laris-$stamp.sql.gz"
-# written under another name first: a dump that failed half way must not look like a backup
-pg_dump --no-owner --no-privileges "${DATABASE_URL_OWNER:-$DATABASE_URL}" | gzip > "$out.part"
-mv "$out.part" "$out"
+# $1 = database URL, $2 = file. Written under another name first: a dump that failed half way must not look like a backup.
+# Three tries: when all starts at once, LARIS prepares its tables while pg_dump locks them, and PostgreSQL may end pg_dump ("deadlock detected").
+dump_to() {
+  local n
+  for n in 1 2 3; do
+    if pg_dump --no-owner --no-privileges "$1" | gzip > "$2.part"; then mv "$2.part" "$2"; return 0; fi
+    [ "$n" = 3 ] || sleep "${BACKUP_RETRY_WAIT:-20}"
+  done
+  return 1
+}
+dump_to "${DATABASE_URL_OWNER:-$DATABASE_URL}" "$out"
 all=("$out")
 if [ -n "${STORE_DOMAIN:-}" ]; then
   main="${DATABASE_URL_OWNER:-$DATABASE_URL}"
   stores=$(psql -qAt -c "select datname from pg_database where datname ~ '^store_[0-9a-f]{12}\$' order by 1" "$main" | tr -d '\r')  # fails the run when it cannot ask: a store left out must not look like a backup
   for s in $stores; do
     f="$dir/$s-$stamp.sql.gz"
-    pg_dump --no-owner --no-privileges "$(printf '%s' "$main" | sed -E "s#^([a-z]+://[^/]+)/[^/?]*#\1/$s#")" | gzip > "$f.part"
-    mv "$f.part" "$f"
+    dump_to "$(printf '%s' "$main" | sed -E "s#^([a-z]+://[^/]+)/[^/?]*#\1/$s#")" "$f"
     all+=("$f")
   done
 fi

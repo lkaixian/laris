@@ -231,6 +231,19 @@ impl App {
                         if style::check(ui, &mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
                             save = true;
                         }
+                        if cfg!(windows) && crate::setup::installed() {
+                            let id = ui.make_persistent_id("with-windows");
+                            let known: Option<bool> = ui.data(|d| d.get_temp(id));
+                            let mut on = known.unwrap_or_else(|| crate::setup::with_windows("LARIS"));
+                            section(ui, t(("When you sign in to Windows", "Apabila anda log masuk ke Windows")));
+                            if style::check(ui, &mut on, t(("Open LARIS by itself", "Buka LARIS dengan sendirinya"))).changed() {
+                                if let Err(e) = std::env::current_exe().map_err(|e| e.to_string()).and_then(|p| crate::setup::set_with_windows("LARIS", &p, on)) {
+                                    toast::push(toast::Kind::Error, &e);
+                                    on = !on;
+                                }
+                            }
+                            ui.data_mut(|d| d.insert_temp(id, on));
+                        }
                         section(ui, t(("Lock the screen", "Kunci skrin")));
                         ui.horizontal(|ui| {
                             for m in lock::CHOICES {
@@ -763,6 +776,7 @@ impl App {
                     ("Status", "/status".into()),
                     (t(("Privacy", "Privasi")), "/privacy".into()),
                     (t(("Terms", "Terma")), "/terms".into()),
+                    (t(("Licence", "Lesen")), "/terms/desktop".into()),
                     (t(("Download", "Muat turun")), "/download".into()),
                 ] {
                     if ui.link(name).clicked() {
@@ -779,13 +793,21 @@ impl App {
                     open(ui.ctx(), feedback_url());
                 }
             });
-            ui.weak(t(("Apache License 2.0. Made by SPARK SURGE.", "Lesen Apache 2.0. Dibuat oleh SPARK SURGE.")));
+            ui.weak(t(("Apache License 2.0. Made by Solventure Technologies.", "Lesen Apache 2.0. Dibuat oleh Solventure Technologies.")));
         }
     }
 }
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Every day", "Setiap hari"), &[
+        ("Home shows customers waiting for an answer, and quotes waiting for your approval", "Utama menunjukkan pelanggan yang menunggu jawapan, dan sebut harga yang menunggu kelulusan anda"),
+    ]),
+    (("Problems fixed", "Masalah yang dibaiki"), &[
+        ("When only Telegram or the AI does not answer, the message says so and LARIS goes on working", "Apabila hanya Telegram atau AI tidak menjawab, mesej menyatakannya dan LARIS terus berfungsi"),
+        ("Phone numbers written as 0060 or +60 (0) open the right WhatsApp chat", "Nombor telefon yang ditulis sebagai 0060 atau +60 (0) membuka sembang WhatsApp yang betul"),
+        ("A security update in the part that talks to the Linux desktop", "Kemas kini keselamatan pada bahagian yang berhubung dengan desktop Linux"),
+    ]),
     (("Getting started", "Bermula"), &[
         ("Home shows a new shop its first three steps: business details, first customer, first quote", "Utama menunjukkan tiga langkah pertama kepada kedai baharu: butiran perniagaan, pelanggan pertama, sebut harga pertama"),
         ("An empty list says how it gets filled, and reports use plain words in a sensible order", "Senarai kosong menyatakan cara ia diisi, dan laporan menggunakan perkataan mudah dalam susunan yang teratur"),
@@ -794,6 +816,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Let only devices you approved sign in, and approve or refuse them from here", "Benarkan hanya peranti yang anda luluskan log masuk, dan luluskan atau tolaknya dari sini"),
         ("Add your own picture on the Account page", "Tambah gambar anda sendiri pada halaman Akaun"),
         ("Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it", "Guna beberapa cara log masuk dua langkah serentak, pilih satu semasa log masuk, dan minta daripada semua orang dalam perniagaan anda"),
+        ("Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner", "Beri satu kuasa pemilik, seperti meluluskan sebut harga atau mengeluarkan invois, kepada peranan tanpa menjadikan orang itu pemilik"),
     ]),
     (("Quotes and orders", "Sebut harga dan pesanan"), &[
         ("An order shows its next step with one main button", "Pesanan menunjukkan langkah seterusnya dengan satu butang utama"),
@@ -801,6 +824,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Go from a quote to its order in one press", "Pergi dari sebut harga ke pesanannya dengan satu tekan"),
         ("Send a paper by email or Telegram, and be told when one was not sent", "Hantar dokumen melalui e-mel atau Telegram, dan diberitahu apabila ada yang tidak dihantar"),
         ("Choose what each paper shows, and see a sample PDF first", "Pilih apa yang dipaparkan pada setiap dokumen, dan lihat contoh PDF dahulu"),
+        ("Number each paper your own way, and carry on from your last number", "Nomborkan setiap dokumen mengikut cara anda, dan sambung dari nombor terakhir"),
         ("A purchase order from another LARIS shop arrives as an order, ready for you to accept", "Pesanan belian daripada kedai LARIS lain tiba sebagai pesanan, sedia untuk anda terima"),
     ]),
     (("Money", "Wang"), &[
@@ -818,6 +842,8 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Choose your own colours, corners, spacing and animations, or follow Windows", "Pilih warna, bucu, jarak dan animasi anda sendiri, atau ikut Windows"),
         ("Arrange your own menu and your own Home", "Susun menu dan halaman Utama anda sendiri"),
         ("Set your own keyboard shortcuts", "Tetapkan pintasan papan kekunci anda sendiri"),
+        ("Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on", "Biarkan LARIS dibuka sendiri apabila anda log masuk ke Windows (Tetapan, Umum). Ia dimatikan sehingga anda menghidupkannya"),
+        ("Dates follow the time zone of your business", "Tarikh mengikut zon waktu perniagaan anda"),
         ("Lists do more: right-click a row, choose the columns, move with J and K, edit with F2", "Senarai boleh buat lebih banyak: klik kanan pada baris, pilih lajur, bergerak dengan J dan K, sunting dengan F2"),
         ("Switch off the parts of LARIS your shop does not use", "Matikan bahagian LARIS yang tidak digunakan oleh kedai anda"),
         ("Write your own words for the emails LARIS sends", "Tulis kata-kata anda sendiri untuk e-mel yang dihantar oleh LARIS"),

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from './api'
+import { useLicense } from './Licence'
 import { sandboxOn, setSandbox } from './sandbox'
-import { ActionError, PageHeader, useAction, useFetch } from './ui'
+import { Async, ActionError, PageHeader, useAction, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import { T, fill } from './Finance'
 
@@ -17,7 +18,7 @@ const S = {
   docs: T('Your documents', 'Dokumen anda', '您的单据', 'உங்கள் ஆவணங்கள்'), lang: T('Language of quotes and invoices', 'Bahasa sebut harga dan invois', '报价单和发票语言', 'மேற்கோள், இன்வாய்ஸ் மொழி'),
   terms: T('Payment terms', 'Syarat bayaran', '付款条件', 'கட்டண விதிமுறை'), bank: T('Bank details', 'Butiran bank', '银行账户', 'வங்கி விவரம்'),
   many: T('Have many customers? Import them from a file.', 'Ramai pelanggan? Import dari fail.', '客户很多？可从文件导入。', 'நிறைய வாடிக்கையாளர்களா? கோப்பிலிருந்து இறக்குமதி செய்யவும்.'),
-  customer: T('Your first customer', 'Pelanggan pertama', '第一位客户', 'முதல் வாடிக்கையாளர்'),
+  custName: T('Customer name', 'Nama pelanggan', '客户名称', 'வாடிக்கையாளர் பெயர்'), customer: T('Your first customer', 'Pelanggan pertama', '第一位客户', 'முதல் வாடிக்கையாளர்'),
   costs: T('Your supplier prices', 'Harga pembekal anda', '供应商价格', 'சப்ளையர் விலைகள்'), costsHint: T('Import a price list, or upload a supplier quote. Quotes are priced from these.', 'Import senarai harga atau muat naik sebut harga pembekal. Sebut harga anda dikira daripadanya.', '导入价目表或上传供应商报价，您的报价以此计算。', 'விலைப் பட்டியலை இறக்குமதி செய்யவும் அல்லது சப்ளையர் மேற்கோளைப் பதிவேற்றவும்.'),
   team: T('Your team', 'Pasukan anda', '您的团队', 'உங்கள் குழு'), teamHint: T('Invite the people who help you and choose what each may see.', 'Jemput orang yang membantu anda dan pilih apa yang boleh dilihat.', '邀请同事，并设定各人可见内容。', 'உதவுபவர்களை அழைத்து, யார் என்ன பார்க்கலாம் என்று தேர்வு செய்யவும்.'),
   open: T('Open this page', 'Buka halaman ini', '打开页面', 'இப்பக்கத்தைத் திற'), done: T('You are ready. Make your first quote.', 'Anda sudah sedia. Buat sebut harga pertama.', '设置完成，开始做第一张报价吧。', 'தயார். முதல் மேற்கோளை உருவாக்குங்கள்.'),
@@ -28,6 +29,7 @@ type Org = Record<string, string | null>
 export function SetupWizard() {
   useLang()
   const s = useFetch<Org>('/settings')
+  const { lic } = useLicense()
   const a = useAction()
   const [step, setStep] = useState(0)
   const field = (name: string, label: ReturnType<typeof T>, extra: object = {}) => <label className="grid gap-1 text-sm">{t(label)}<input name={name} className="input" defaultValue={s.data?.[name] ?? ''} {...extra} /></label>
@@ -38,10 +40,10 @@ export function SetupWizard() {
     { title: S.docs, body: <>
       <label className="grid gap-1 text-sm">{t(S.lang)}<select name="doc_language" className="input" defaultValue={s.data?.doc_language ?? 'en'}><option value="en">English</option><option value="ms">Bahasa Melayu</option><option value="zh">中文</option><option value="ta">தமிழ்</option></select></label>
       {field('quote_payment_terms', S.terms, { maxLength: 500 })}{field('bank_details', S.bank, { maxLength: 400 })}</>, save: v => api('POST', '/settings', v) },
-    { title: S.customer, body: <><label className="grid gap-1 text-sm">{t(S.name)}<input name="name" className="input" required maxLength={120} /></label><label className="grid gap-1 text-sm">{t(S.phone)}<input name="phone" className="input" maxLength={60} /></label><p className="text-sm"><a className="link" href="#/contacts">{t(S.many)}</a></p></>,
+    { title: S.customer, body: <><label className="grid gap-1 text-sm">{t(S.custName)}<input name="name" className="input" required maxLength={120} /></label><label className="grid gap-1 text-sm">{t(S.phone)}<input name="phone" className="input" maxLength={60} /></label><p className="text-sm"><a className="link" href="#/contacts">{t(S.many)}</a></p></>,
       save: v => api('POST', '/contacts', { role: 'customer', name: v.name, contact: v.phone || null }) },
     { title: S.costs, body: link('#/suppliers', S.costsHint) },
-    { title: S.team, body: link('#/team', S.teamHint) },
+    ...(lic?.enforced && lic.seats === 1 ? [] : [{ title: S.team, body: link('#/team', S.teamHint) }]),
   ]
   const x = steps[step]
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -52,7 +54,7 @@ export function SetupWizard() {
   return (
     <>
       <PageHeader title={t(S.h)} description={t(S.lead)} />
-      {s.data && (x ? (
+      <Async s={s}>{s.data && (x ? (
         <form key={step} onSubmit={submit} className="card grid max-w-xl gap-3">
           <p className="text-muted text-sm" role="status">{fill(S.step, String(step + 1), String(steps.length))}</p>
           <h2 className="text-lg font-semibold">{t(x.title)}</h2>
@@ -64,7 +66,7 @@ export function SetupWizard() {
           </div>
           <ActionError err={a.err} onRetry={() => undefined} label="" />
         </form>
-      ) : <div className="card grid max-w-xl gap-3"><p>{t(S.done)}</p><div><a className="btn btn-primary" href="#/tracker">{t(S.quote)}</a></div></div>)}
+      ) : <div className="card grid max-w-xl gap-3"><p>{t(S.done)}</p><div><a className="btn btn-primary" href="#/tracker">{t(S.quote)}</a></div></div>)}</Async>
     </>
   )
 }

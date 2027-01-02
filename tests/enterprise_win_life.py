@@ -1,6 +1,6 @@
 """The whole life of LARIS-Enterprise.exe on a real Windows, with nothing installed beforehand. Used by .github/workflows/enterprise.yml only: it installs for the
 current user, uses ports 80, 443, 5000 and 9000, and DELETES the LARIS it installed.
-  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.4.ALPHA.exe> <LARIS-Enterprise-2026.0.4.BETA.exe> <folder for the test key>"""
+  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.11.ALPHA.exe> <LARIS-Enterprise-2026.0.11.BETA.exe> <folder for the test key>"""
 import ctypes
 import gzip
 import json
@@ -224,6 +224,12 @@ def main():
     must("without its keeper LARIS ends too", until(lambda: not ready(), 60))
     subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"])
     must("and the task brings it back", until(ready, 120))
+    for p in procs(" serve*"):  # the task runs it as serve --watch
+        subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
+    subprocess.run(["schtasks", "/delete", "/tn", "LARIS Enterprise", "/f"])  # as after an update from a version that did not have it
+    must("ended, with nothing to bring it back", until(lambda: not ready(), 60) and not task("LARIS Enterprise"))
+    subprocess.Popen(autostart())
+    must("signing in starts LARIS, and that puts a missing task back", until(lambda: ready() and task("LARIS Enterprise"), 120))
     laris("startup", "boot")
     must("it can start with the computer", task("LARIS Enterprise with the computer") and "with the computer" in laris("startup") and until(ready, 120))
     must("and then does not belong to the person who is signed in", ps("(Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*serve --watch*').SessionId") == "0")
@@ -376,14 +382,14 @@ def main():
     laris("site", "off")
 
     # ---- updates
-    bad = FX / "LARIS-Enterprise-2026.0.4.BETA.exe"
+    bad = FX / "LARIS-Enterprise-2026.0.11.BETA.exe"
     shutil.copy(EXE2, bad)
     laris("update", bad, good=False)  # no signature
-    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.4.BETA"))
+    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.11.BETA"))
     Path(f"{bad}.sig").write_text(sig)
     with open(bad, "ab") as f:
         f.write(b"x")
-    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.4.ALPHA")
+    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.11.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
     # the laris command
@@ -395,11 +401,13 @@ def main():
     code = HOME / "versions" / ver()
     must("nothing is damaged", "as it should be" in laris("repair", "--check"))
     (code / "tesseract" / "tesseract.exe").unlink()
-    (code / "src" / "app.py").write_text("broken")
+    app = next(f for f in (code / "src").iterdir() if f.stem.split(".")[0] == "app" and f.suffix in (".py", ".pyd"))  # compiled (.pyd) or, -Fast, source
+    app.rename(app.with_suffix(".was"))  # LARIS runs and holds the compiled file: Windows lets it be renamed, not written to
+    app.write_bytes(b"broken")
     lnk = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
     lnk.unlink()
     must("it finds the damage", "2 damaged" in laris("repair", "--check"))
-    (FX / "one.sig").write_text(json.dumps(release.sign_file(private, EXE, "2026.0.4.ALPHA")))
+    (FX / "one.sig").write_text(json.dumps(release.sign_file(private, EXE, "2026.0.11.ALPHA")))
     laris("repair", EXE, "--sig", FX / "one.sig")
     must("it is repaired, runs, and the data is there", ready() and "as it should be" in laris("repair", "--check") and lnk.exists() and sql("select count(*) from users") != "0")
     must("Windows still knows one LARIS to uninstall", (HOME / "unins000.exe").exists() and not (HOME / "repair").exists())
@@ -408,30 +416,30 @@ def main():
     site = FX / "site" / "download" / "enterprise"
     site.mkdir(parents=True)
     shutil.copy(EXE2, site / EXE2.name)
-    (site / "latest.json").write_text(json.dumps({"version": "2026.0.4.BETA", "files": [{"name": EXE2.name, "size": EXE2.stat().st_size, "sha256": release.digest(EXE2), "sig": json.loads(sig)}]}))
+    (site / "latest.json").write_text(json.dumps({"version": "2026.0.11.BETA", "files": [{"name": EXE2.name, "size": EXE2.stat().st_size, "sha256": release.digest(EXE2), "sig": json.loads(sig)}]}))
     web = subprocess.Popen([sys.executable, "-m", "http.server", "9100", "--bind", "127.0.0.1", "--directory", FX / "site"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     laris("config", "set", "LARIS_CLOUD_URL", "http://127.0.0.1:9100")
-    must("it says that there is a newer version", "2026.0.4.BETA is out" in laris("update", "--check") and status()["newest"] == "2026.0.4.BETA" and ver() == "2026.0.4.ALPHA")
-    laris("update", "--auto", "on")
+    must("it says that there is a newer version", "2026.0.11.BETA is out" in laris("update", "--check") and status()["newest"] == "2026.0.11.BETA" and ver() == "2026.0.11.ALPHA")
+    must("the owner chooses the time, and it says whose clock that is", "clock of this computer" in laris("update", "--auto", "3:30") and status()["auto_at"] == "03:30")
     must("it can be told to update by itself", status()["auto"])
     laris("update", "--auto", "off")
     laris("update")
     web.terminate()
     laris("config", "unset", "LARIS_CLOUD_URL")
     must("the download is tidied away", not (HOME / "updates").exists())
-    must("the update is installed, with the data", ver() == "2026.0.4.BETA" and sign_in("boss", PW + "-new") and "2026.0.4.BETA" in autostart())
+    must("the update is installed, with the data", ver() == "2026.0.11.BETA" and sign_in("boss", PW + "-new") and "2026.0.11.BETA" in autostart())
     laris("update", EXE2, good=False)
-    broken = HOME / "versions" / "2026.0.4"
-    shutil.copytree(HOME / "versions" / "2026.0.4.BETA", broken)
-    (broken / "VERSION").write_text("2026.0.4\n")
+    broken = HOME / "versions" / "2026.0.11"
+    shutil.copytree(HOME / "versions" / "2026.0.11.BETA", broken)
+    (broken / "VERSION").write_text("2026.0.11\n")
     (broken / "src" / "app.py").write_text("raise RuntimeError('broken on purpose')\n")
     w = (broken / "enterprise" / "win.py").read_text(encoding="utf-8")
     (broken / "enterprise" / "win.py").write_text(w.replace("start(420)", "start(25)"), encoding="utf-8")
-    must("an update that does not start undoes itself", "runs version 2026.0.4.BETA as before" in laris("switch", version="2026.0.4", good=False) and ver() == "2026.0.4.BETA" and sign_in("boss", PW + "-new"))
+    must("an update that does not start undoes itself", "runs version 2026.0.11.BETA as before" in laris("switch", version="2026.0.11", good=False) and ver() == "2026.0.11.BETA" and sign_in("boss", PW + "-new"))
     shutil.rmtree(broken)
     sql("update users set username = 'after' where username = 'boss'")
     laris("rollback", "--with-data")
-    must("back on the old version with the old data", ver() == "2026.0.4.ALPHA" and sign_in("boss", PW + "-new"))
+    must("back on the old version with the old data", ver() == "2026.0.11.ALPHA" and sign_in("boss", PW + "-new"))
     laris("rollback", good=False)
 
     # ---- removing
@@ -459,11 +467,11 @@ def main():
     must("the backups and the home page are left", list(HOME.glob("backups/*.sql.gz")) and (HOME / "site" / "index.html").exists())
     print("    left:", sorted(p.name for p in HOME.iterdir()))
     subprocess.run([EXE, *QUIET, f"/DIR={HOME}", f"/LOG={FX / 'setup.log'}"], timeout=600, check=True)
-    must("and LARIS can go into that folder again", (HOME / "versions" / "2026.0.4.ALPHA" / "unpacked").exists())
+    must("and LARIS can go into that folder again", (HOME / "versions" / "2026.0.11.ALPHA" / "unpacked").exists())
     subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
     must("Windows removes the program once more", until(lambda: not (HOME / "versions").exists() and forgotten(), 180))
     subprocess.run([EXE, *QUIET], timeout=600, check=True)
-    must("with nothing chosen, and nothing left from before, LARIS goes into your user folder", (USUAL / "versions" / "2026.0.4.ALPHA" / "unpacked").exists() and not (HOME / "versions").exists())
+    must("with nothing chosen, and nothing left from before, LARIS goes into your user folder", (USUAL / "versions" / "2026.0.11.ALPHA" / "unpacked").exists() and not (HOME / "versions").exists())
     print("ALL GOOD")
 
 

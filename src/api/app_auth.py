@@ -220,7 +220,7 @@ class Pair(BaseModel, extra="forbid"):
 
 @r.post("/app/pair")
 def pair(body: Pair, request: Request, bg: BackgroundTasks):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"app-pairing:{ip}", 10, 3600, "Too many tries. Wait and ask for a new code.")
     _fresh(body.ts)
     key = _public(_b64(body.public_key, "key"))
@@ -298,9 +298,9 @@ def waiting(body: Listing, request: Request):
     throttle(f"app-list:{body.device_id}", 60, 60, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig, model=_model(request), phone=_phone(request))
-        rows = c.execute("""select id, ip, agent, extract(epoch from expires_at - now())::int as seconds from app_challenges
+        rows = c.execute("""select id, ip, agent, purpose, extract(epoch from expires_at - now())::int as seconds from app_challenges
                             where user_id=%s and status='pending' and expires_at > now() order by created_at desc limit 5""", (d["user_id"],)).fetchall()
-    return {"challenges": [{"id": str(x["id"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"]} for x in rows]}
+    return {"challenges": [{"id": str(x["id"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"], "purpose": x["purpose"]} for x in rows]}
 
 
 class PushToken(BaseModel, extra="forbid"):
@@ -378,7 +378,7 @@ def scanned(body: Scan, request: Request):
 def qr_start(request: Request):
     """A QR code to sign in with. The screen then asks /login/approval, as after a password."""
     ip = auth.client_ip(request)
-    throttle(f"login-qr:{ip}", 60, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
+    throttle(f"login-qr:{auth.caller(request)}", 60, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
     code, secret = secrets.token_urlsafe(16), secrets.token_urlsafe(24)
     qr = _scan(request, f"?s={code}")
     if not qr:
@@ -390,9 +390,10 @@ def qr_start(request: Request):
     return {"challenge": str(cid), "secret": secret, "seconds": CHALLENGE_SECONDS, "qr": qr}
 
 
-def _push(tokens: list[str]) -> None:
+def _push(tokens: list[str], purpose: str = "signin") -> None:
+    what = "A sign-in" if purpose == "signin" else "A change to your account"
     for tok in tokens:
-        if fcm.send(tok, "LARIS", "A sign-in is waiting. Open the app to approve or refuse it.", {"kind": "signin"}) == "gone":
+        if fcm.send(tok, "LARIS", f"{what} is waiting. Open the app to approve or refuse it.", {"kind": "signin"}) == "gone":
             try:
                 with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
                     c.execute("update app_devices set push_token=null where push_token=%s", (tok,))
@@ -402,16 +403,23 @@ def _push(tokens: list[str]) -> None:
 
 def challenge(c, user_id, tenant_id, request: Request, ways: list[str]) -> ApiError:
     """After the password: a challenge for the phone, as the error the sign-in screen waits with."""
+    secret = secrets.token_urlsafe(24)
+    cid, number = ask_phone(c, user_id, tenant_id, request, auth.token_hash(secret))
+    return ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
+                    challenge=cid, secret=secret, number=number, seconds=CHALLENGE_SECONDS, methods=ways)
+
+
+def ask_phone(c, user_id, tenant_id, request: Request, secret_hash: str, purpose: str = "signin") -> tuple[str, int]:
+    """(challenge id, the number to type on the phone). purpose 'confirm': not a sign-in but "is it you?" before a change (src/api/account.py)."""
     throttle(f"app-challenge:{user_id}", 6, 600, "Too many sign-in requests. Wait a few minutes and try again.")
-    secret, number = secrets.token_urlsafe(24), secrets.randbelow(90) + 10
-    cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, expires_at)
-                       values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
-                    (tenant_id, user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+    number = secrets.randbelow(90) + 10
+    cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, purpose, expires_at)
+                       values (%s,%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
+                    (tenant_id, user_id, secret_hash, number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], purpose, CHALLENGE_SECONDS)).fetchone()["id"]
     tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
     if tokens and fcm.enabled():
-        stores.thread(_push, tokens)  # after this answer, never holding up the sign-in
-    return ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
-                    challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS, methods=ways)
+        stores.thread(_push, tokens, purpose)  # after this answer, never holding up the sign-in
+    return str(cid), number
 
 
 class Poll(BaseModel, extra="forbid"):
@@ -425,7 +433,7 @@ def poll(body: Poll, request: Request):
     throttle(f"app-poll:{body.challenge}", 90, 120, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         ch = c.execute("""select c.id, c.status, c.expires_at < now() as expired, u.id as user_id, u.name, u.username, u.role from app_challenges c left join users u on u.id = c.user_id
-                          where c.id=%s and c.secret_hash=%s and (u.active or c.user_id is null) for update of c""", (body.challenge, auth.token_hash(body.secret))).fetchone()
+                          where c.id=%s and c.secret_hash=%s and c.purpose='signin' and (u.active or c.user_id is null) for update of c""", (body.challenge, auth.token_hash(body.secret))).fetchone()
         if not ch or ch["status"] == "used":
             raise ApiError(404, "not_found", "That sign-in request is gone. Sign in again.")
         if ch["status"] == "denied":

@@ -170,7 +170,7 @@ CREATE TRIGGER chain_docs_stock AFTER UPDATE OF status ON chain_docs FOR EACH RO
 -- first to expire first, expired batches left alone. A shortage never stops the work: what was not there is recorded as `short`.
 CREATE OR REPLACE FUNCTION stock_on_job_start() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE r record; l record; res stock_reservations; take numeric(14,3); rest numeric(14,3);
-        today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+        today date := (now() AT TIME ZONE current_setting('TimeZone'))::date;
         actor uuid := (SELECT id FROM users WHERE id::text = current_setting('laris.actor', true));
 BEGIN
   IF NEW.status::text NOT IN ('doing','done') OR OLD.status::text IN ('doing','done') OR NEW.quote_id IS NULL THEN RETURN NULL; END IF;

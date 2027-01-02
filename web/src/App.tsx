@@ -12,6 +12,7 @@ import { Shell } from './Shell'
 import { PublicPage, isPublicPage } from './PublicPages'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ServerDown } from './ServerDown'
+import { ConfirmYou } from './ConfirmYou'
 import { ToastProvider, useToast } from './Toast'
 import IdleGuard from './Idle'
 import { AssistantView, AssistantWidget } from './Assistant'
@@ -35,6 +36,7 @@ import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, H
 import type { Heat } from './ui'
 import { useFlags } from './flags'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
+import { HOME_ZONE, zoneName, zones } from './zone'
 
 // Route views are separate chunks, fetched when first opened (lazyPage.ts). The shell, sign-in and what shows on every page stay in the main one.
 const BuyingView = lazyNamed(() => import('./Deals'), 'BuyingView')
@@ -43,6 +45,7 @@ const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
+const Product = lazyNamed(() => import('./Product'), 'Product')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
@@ -64,6 +67,7 @@ const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
 const GettingPaid = lazyNamed(() => import('./DuitNow'), 'GettingPaid')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
 const OwnWordsCard = lazyNamed(() => import('./OwnWords'), 'OwnWordsCard')
+const NumbersCard = lazyNamed(() => import('./NumbersCard'), 'NumbersCard')
 const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
 const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
 const ContactsView = lazyNamed(() => import('./Contacts'), 'ContactsView')
@@ -111,7 +115,7 @@ const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
-const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
+const ReviewRequestCard = lazyNamed(() => import('./ReviewCard'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
 const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
@@ -345,7 +349,7 @@ function SettingsView({ owner }: { owner: boolean }) {
         display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, app_glass: f.app_glass ?? null,
         app_backdrop: f.app_backdrop === 'brand' && !colour ? null : f.app_backdrop ?? null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
-        sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
+        sst_registered: f.sst_registered, sst_no: f.sst_no ?? '', ...(f.time_zone ? { time_zone: f.time_zone } : {}) })
       setF(out); toast(t(S.saved))
       window.dispatchEvent(new Event('laris:branding'))
     } catch (e) {
@@ -397,6 +401,10 @@ function SettingsView({ owner }: { owner: boolean }) {
             {tab === 'business' && <>
               {text('ssm_no', t(S.ssm))}
               <AddressFields value={f.address ?? ''} onChange={v => setF(x => x && { ...x, address: v })} />
+              <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Time zone', ms: 'Zon waktu', zh: '时区', ta: 'நேர மண்டலம்' })}
+                <select className="input font-normal" aria-describedby="tz-help" value={f.time_zone ?? HOME_ZONE} onChange={e => setF({ ...f, time_zone: e.target.value })}>
+                  {zones(f.time_zone ?? HOME_ZONE).map(z => <option key={z} value={z}>{zoneName(z)}</option>)}</select>
+                <Hint id="tz-help">{t({ en: 'Dates, opening hours, reminders and reports follow this clock.', ms: 'Tarikh, waktu operasi, peringatan dan laporan mengikut jam ini.', zh: '日期、营业时间、提醒和报告都以此时区为准。', ta: 'தேதிகள், திறக்கும் நேரம், நினைவூட்டல்கள், அறிக்கைகள் இந்த நேரத்தைப் பின்பற்றும்.' })}</Hint></label>
               <BankFields value={f.bank_details ?? ''} onChange={v => setF(x => x && { ...x, bank_details: v })} />
               <label className="flex min-h-11 items-center gap-2 text-sm font-semibold" data-guide="st-sst">
                 <input type="checkbox" checked={f.sst_registered} onChange={e => setF({ ...f, sst_registered: e.target.checked })} /> {t(S.sstReg)}</label>
@@ -410,7 +418,7 @@ function SettingsView({ owner }: { owner: boolean }) {
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
           {tab === 'business' && <><PaperImages /><EinvoiceSettings /><SectorsCard /><PermitsCard />{flags.cohort && <CohortCard />}</>}
-          {tab === 'quotes' && <><QuoteSettingsCard /><OwnWordsCard /><CurrencySettings /></>}
+          {tab === 'quotes' && <><QuoteSettingsCard /><NumbersCard /><OwnWordsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
@@ -532,7 +540,7 @@ function AlertsView() {
           ))}
         </ul>
       </Async>
-      <Proposals />
+      {can('decide_field_proposals') && <Proposals />}
     </>
   )
 }
@@ -593,7 +601,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <><AccountView name={c.me.name} photo={c.me.photo} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
+  account: { render: c => <><AccountView name={c.me.name} photo={c.me.photo} role={c.me.role_name ?? c.me.role} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   storage: { render: () => <StorageView /> },
@@ -611,6 +619,9 @@ function PageWait() {
   useEffect(() => () => { requestAnimationFrame(() => { if (document.activeElement === document.getElementById('main')) focusTop(true) }) }, [])
   return <Skeleton rows={4} />
 }
+
+// Firefox shows an empty window in the middle of this animation (seen in Firefox 162), so there the pages just change.
+const GECKO = CSS.supports('-moz-appearance', 'none')
 
 // A malformed escape in the hash (#/search/%E0%A4%A) must not throw: treat it as empty.
 const safeDecode = (s = '') => { try { return decodeURIComponent(s) } catch { return '' } }
@@ -634,7 +645,7 @@ function restoreScroll(y: number) {
 const calm = (v: ViewTransition) => { v.ready.catch(() => {}); return v.finished.catch(() => {}) }
 
 export default function App() {
-  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
+  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense><ConfirmYou /></ToastProvider>
 }
 
 /*
@@ -659,7 +670,7 @@ function AppShell() {
       // Sign-in <-> register <-> forgot: the card slides the way you are going (view transition; see .auth-card in theme.css).
       // Any other change of page: the old page lifts away and the next one settles in (html[data-page-move] in theme.css). The old page stays up while
       // the next one's file loads (startTransition); the transition ends when it has rendered, or after 1.5 s at the latest.
-      const a = AUTH_ORDER[was], b = AUTH_ORDER[to], move = was !== to && !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      const a = AUTH_ORDER[was], b = AUTH_ORDER[to], move = was !== to && !!document.startViewTransition && !GECKO && !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (move && (a === undefined || b === undefined)) {
         const root = document.documentElement, next = location.hash
         root.dataset.pageMove = ''
@@ -696,9 +707,11 @@ function AppShell() {
     if (!MOCK) authConfig().then(c => { setDemo(!c.login_required); setGate(c.login_required && !getToken() ? 'login' : 'ready') }, () => setGate('ready'))
     const out = () => { setMe(undefined); setSetUp(false); setLic(undefined); setRoOk(false); setGate('login') }
     addEventListener('laris:signedout', out)
+    const into = () => { if (routeOf(location.hash) === 'login') location.hash = '#/home'; setGate('ready') }  // signed in on another tab
+    addEventListener('laris:signedin', into)
     const l402 = () => { toast.error(t(S.lic402), { href: '#/licence', label: t(S.openLic) }); setLicTries(t => t + 1) }
     addEventListener('laris:license402', l402)
-    return () => { removeEventListener('laris:signedout', out); removeEventListener('laris:license402', l402) }
+    return () => { removeEventListener('laris:signedout', out); removeEventListener('laris:signedin', into); removeEventListener('laris:license402', l402) }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (gate !== 'ready' || !me) return
@@ -768,12 +781,12 @@ function AppShell() {
   if (shipReply !== null) return <ShippingReplyPage token={shipReply} />
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
   if (pub) return <PublicPage hash={hash} />
-  if (route === 'paid') return <main data-plain className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
   if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
+  if (route === 'product') return <Product id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public: the other five products
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.
@@ -783,14 +796,15 @@ function AppShell() {
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
   // Public homepage: #/welcome, and the bare address for a visitor who is not signed in.
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
-  if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
+  if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} onDone={() => { location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
-    if (route === 'register') return <Register dark={dark} setDark={setDark} />
+    const onDone = () => { const held = keptCode(); if (route === 'login' || route === 'register') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }
+    if (route === 'register') return <Register dark={dark} setDark={setDark} onDone={onDone} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
     if (route === 'recover') return <Recover dark={dark} setDark={setDark} />
     if (route === 'installer') keepCode(codeIn(hash))  // registering, or a link in an email, leads away from here and back
-    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { const held = keptCode(); if (route === 'login') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }} />
+    return <Login dark={dark} setDark={setDark} demo={demo} onDone={onDone} />
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (me && (setUp || me.two_step_needed)) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><TwoStepNeeded org={orgName} onDone={() => { setSetUp(false); setTries(t => t + 1) }} /></Suspense></Frame></OrgCtx>

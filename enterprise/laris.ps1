@@ -13,7 +13,7 @@ param(
     [string]$Sig = '', [string]$ConfirmWord = '',
     [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
     [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
-    [string]$Number = '',  # chats, limits
+    [string]$Number = '', [string]$Bot = '',  # chats, limits
     [string]$Cores = '', [string]$Memory = '', [string]$Disk = '', [string]$To = '',  # limits, with -At
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
@@ -51,8 +51,11 @@ function Assert-Typed([string]$word, [string]$what) {  # -Yes does not skip a de
 }
 
 # ---------------------------------------------------------------- docker
+# Backup times follow the clock of this computer, unless LARIS_TZ in .env says otherwise. Windows has its own names for time zones, so this is the distance to UTC, whose sign is the other way round here.
+# ponytail: the distance of now. After summer time begins or ends it is right again with the next start, update or saved setting
+function Set-Clock { if (-not $env:LARIS_TZ -and -not (Get-Setting 'LARIS_TZ')) { $o = [TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now); $env:LARIS_TZ = 'OWN{0}{1:00}:{2:00}' -f $(if ($o -lt [TimeSpan]::Zero) { '+' } else { '-' }), [Math]::Abs($o.Hours), [Math]::Abs($o.Minutes) } }
 function Dc { & docker compose @args }
-function DcOk { $ErrorActionPreference = 'Continue'; & docker compose @args | Out-Host; $LASTEXITCODE -eq 0 }
+function DcOk { Set-Clock; $ErrorActionPreference = 'Continue'; & docker compose @args | Out-Host; $LASTEXITCODE -eq 0 }
 function DcQuiet { $ErrorActionPreference = 'Continue'; & docker compose @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerQuiet { $ErrorActionPreference = 'Continue'; & docker @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerText { $ErrorActionPreference = 'Continue'; (& docker @args 2>$null | Out-String).Trim() }
@@ -210,7 +213,7 @@ function Invoke-Install {
     if (-not $PublicKey) { $PublicKey = "$($me.public_key)" }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
-    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
+    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larisniagaofficial@gmail.com' }
 
     if (-not $NoTls -and -not $Domain) { $Domain = Ask 'Web address for LARIS, for example laris.yourcompany.com (empty = this computer only, no HTTPS)' }
     if ($NoTls) { $Domain = '' }
@@ -241,7 +244,7 @@ function Invoke-Install {
     Ok 'Settings saved in .env (readable by you and administrators only).'
 
     Step '3/5 Building LARIS (several minutes the first time)'
-    if (-not (DcOk build --pull app backup)) { Die 'The build failed: the lines above say why. A lost internet connection is the usual cause; try again.' }
+    if (-not (DcOk build --pull app backup db)) { Die 'The build failed: the lines above say why. A lost internet connection is the usual cause; try again.' }
     Step '4/5 Starting LARIS'
     if (-not (DcOk up -d)) { Die 'LARIS could not be started: the lines above say why.' }
     if (-not (Wait-Ready 420)) { Die "LARIS did not become ready in time. Run: $Tool logs app" }
@@ -539,7 +542,7 @@ function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business
             if ($A1 -eq 'whatsapp') { $env:LARIS_VALUE2 = Read-Hidden 'The app secret, from App settings, Basic' }
         }
     }
-    if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
+    if ($Bot) { $a += '--bot', $Bot }; if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
     if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
     $id = Get-Box app
     & { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE -e LARIS_VALUE2 $id python scripts/chats.py @a }
@@ -778,7 +781,7 @@ function Invoke-Update {
         Save-Previous $dump
         Step "3/4 Building version $new"
         $good = $false
-        try { Set-Code $tmp; $good = DcOk build --pull app backup } catch { Warn "$_" }
+        try { Set-Code $tmp; $good = DcOk build --pull app backup db } catch { Warn "$_" }
         if (-not $good) { Undo-Update 'The new version could not be built.' }
         Step "4/4 Starting version $new"
         if (-not ((DcOk up -d) -and (Wait-Ready 420))) { Undo-Update 'The new version did not start.' }
@@ -794,8 +797,8 @@ function Invoke-Security {
     Ok "Backed up to $dump"
     Save-Previous $dump
     Step '2/3 Rebuilding on fresh base images'
-    if (-not (DcOk --profile tls pull db caddy)) { Die 'The fresh images could not be downloaded, so nothing was changed. Check the internet connection.' }
-    if (-not (DcOk build --pull --no-cache app backup)) { Undo-Update 'The refreshed images could not be built.' }
+    if (-not (DcOk --profile tls pull caddy)) { Die 'The fresh images could not be downloaded, so nothing was changed. Check the internet connection.' }
+    if (-not (DcOk build --pull --no-cache app backup db)) { Undo-Update 'The refreshed images could not be built.' }
     Step '3/3 Starting'
     if (-not ((DcOk up -d) -and (Wait-Ready 420))) { Undo-Update 'The refreshed images did not start.' }
     Ok "Updated. LARIS is the same version ($(Get-LarisVersion)); the system layers underneath are current."
@@ -874,7 +877,7 @@ function Invoke-Uninstall {
     $gone = if ($KeepData) { DcOk --profile tls down --remove-orphans } else { DcOk --profile tls down --remove-orphans -v }
     if (-not $KeepData -and $OnWindows) { Set-OnPath $false }
     if (-not $gone) { Die 'Docker could not remove everything: the lines above say why.' }
-    [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local)
+    [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local laris-db:local)
     if ($KeepData) { Ok "LARIS is removed and your data is kept. To use it again: $Tool start"; return }
     Remove-Item $EnvFile, $DoneFile -Force -ErrorAction SilentlyContinue  # a later install starts clean; the last backup holds a copy
     if ($Purge) { Set-Location $HOME; Remove-Item $Root -Recurse -Force; Ok 'LARIS and its folder are removed.' }
@@ -918,8 +921,8 @@ function Show-Help {
     Say '                 devices off lets any device in'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'
-    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp -Number ID,'
-    Say '                 and off after either one takes it away'
+    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one;'
+    Say '                 chats telegram, chats whatsapp -Number ID, and off after either one takes it away (-Bot NAME when you have several, up to 10)'
     Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME, places add cloud (1 GB free),'
     Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
     Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'
@@ -943,6 +946,7 @@ Set-Location $Root
 if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = $Utf8 }
 Add-DockerPath
 try {
+    if ((Get-Setting 'LARIS_CLOUD_URL') -eq 'https://laris.larmkx.com') { Set-Setting 'LARIS_CLOUD_URL' 'https://larisniaga.com' }  # set up before we moved: the same service, at its new address
     switch ($Command) {
         'install' { Invoke-Install }
         'check' { $c = @(Get-HostChecks); if ($Json) { ConvertTo-Json -Compress -InputObject $c } else { $c | ForEach-Object { "[$($_.level)] $($_.name): $($_.message) $($_.fix)" } } }

@@ -81,7 +81,7 @@ Clock write rules: the request only READS the watermark (no row lock, so a slow 
 
 1. Forging a key needs the private key, which only the issuer holds. The app has no signing code path, EXCEPT online payment (`src/api/billing.py`, and the paused Stripe webhook in `src/api/license_pay.py`): it signs only when env `LICENSE_PRIVATE_KEY` is set, which you do on the vendor deployment only. Anyone who can read that Secret or edit that code can mint keys, so never set it on a customer's install.
 2. Editing the stored key or its columns: the token is re-verified on every status read; a changed token is `invalid`.
-3. Sharing one key between organisations: refused (unique licence id), and the key is bound to the activating owner's verified email.
+3. Sharing one key between organisations: refused (unique licence id), and the key is bound to the activating owner's verified email, or one the same account had proven before (`users.past_emails`): a change of address moves `tenants.license_email` and the open requests, and the signed key stays as it is.
 4. Using more seats than paid: new users and reactivations stop at the seat limit; activation needs seats >= active users.
 5. Setting the clock back to dodge expiry: see below.
 6. Blocking NTP: on our service, writes pause after the grace period (`clock_unverified`); data capture does not. An own server may have no internet, so there only a clock set back pauses it.
@@ -130,4 +130,4 @@ Off until these are in `.env`: `CLOUD_BACKUP_ENDPOINT` (for example `https://<ac
 2. Give the bucket a rule that deletes files after 400 days, so the copies of customers who left do not stay.
 3. Name the storage company in the privacy notice before switching it on.
 
-Files never pass through our server: `src/bucket.py` signs a link for one file of one size, good for 15 minutes. The folder is a hash of the licence's email address, and every copy is encrypted by the customer's server with a key we never get.
+Files never pass through our server: `src/bucket.py` signs a link for one file of one size, good for 15 minutes. The folder is a hash of the first email address the licence's owner had with us (a later change of address keeps the folder), and every copy is encrypted by the customer's server with a key we never get.

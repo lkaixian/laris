@@ -37,6 +37,7 @@ def test_everyone_but_the_admin_gets_404(env, on, admin):
     e = env
     paths = [("get", f"{A}/config", None), ("get", f"{A}/requests", None), ("post", f"{A}/public-key", {"public_key": PUB}),
              ("post", f"{A}/issue", {"request_id": "x", "token": "y"})]
+    assert [e.c.get("/api/me", headers=h).json().get("desk") for h in (e.S, e.O, admin)] == [None, None, True]  # the website asks for these pages only then
     for who in (e.S, e.O):  # staff, and an owner whose email is not the issuer's
         for m, path, body in paths:
             r = getattr(e.c, m)(path, headers=who, **({"json": body} if body else {}))
@@ -286,10 +287,12 @@ def test_the_plan_badge_and_its_look(env, on, admin):
 
 def test_the_plan_table_in_the_guide_is_the_real_one():
     from pathlib import Path
+    from src import ai_quota
     text = (Path(__file__).parent.parent / "web/src/help/support.ts").read_text(encoding="utf-8")
     for p in ("free", "starter", "standard", "pro"):
         x = lic.PLANS[p]
         mb = x["storage_mb"]
-        quotes = f"'{x['quotes_month']}'" if x["quotes_month"] else "['No limit', 'Tiada had', '不限']"
-        row = f"['{x['name']}', '{x['seats']}', {quotes}, '{x['ai_month']:,}', '{x['photos_month']}', '{f'{mb // 1024} GB' if mb >= 1024 else f'{mb} MB'}']"
+        quotes, seats = (f"'{n}'" if n else "['No limit', 'Tiada had', '不限']" for n in (x["quotes_month"], x["seats"]))
+        lookups = x.get("tools_month") or x["ai_month"] * ai_quota.TOOLS_TIMES
+        row = f"['{x['name']}', {seats}, {quotes}, '{x['ai_month']:,}', '{x['photos_month']:,}', '{x['voice_month']:,}', '{lookups:,}', '{f'{mb // 1024} GB' if mb >= 1024 else f'{mb} MB'}']"
         assert row in text, row

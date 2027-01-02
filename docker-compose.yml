@@ -16,7 +16,10 @@ services:
     cpuset: ${CPU_SET:-}
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # the image starts as root, takes over its data folder, then becomes `postgres`
     logging: *logging
-    image: postgres:16-alpine
+    build:
+      context: .
+      dockerfile: scripts/db.Dockerfile  # the stock postgres:16-alpine with a certificate of its own
+    image: laris-db:local
     restart: unless-stopped
     environment:
       POSTGRES_USER: laris
@@ -24,6 +27,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     volumes:
       - db:/var/lib/postgresql/data
+      - dbcert:/certs
+    networks:
+      - backend
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "laris"]
       interval: 5s
@@ -48,11 +54,14 @@ services:
     environment:
       # owner login for schema setup; with LARIS_APP_PASSWORD the app then switches to the laris_app role (row level security)
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD}@db:5432/laris
+      PGSSLMODE: verify-full  # encrypted, and only with the database that holds this certificate (scripts/db_tls.sh)
+      PGSSLROOTCERT: /certs/server.crt
       SCHEDULER: "1"
       REQUIRE_RLS: "1"
       BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
       DOWNLOAD_DIR: /downloads  # desktop builds mirrored from the GitHub release; served at /download
     volumes:
+      - dbcert:/certs:ro
       - ./backups:/backups:ro
       - ./downloads:/downloads  # must be writable by uid 65534 (chmod 777 downloads)
       - ${SITE_FOLDER:-./enterprise/site}:/site:ro  # the business's own home page, used only when SITE_DIR is set (enterprise/laris.sh site on)
@@ -63,6 +72,9 @@ services:
       retries: 3
       start_period: 60s
     extra_hosts: ["host.docker.internal:host-gateway"]  # an AI service on the computer itself (src/ai_services.py)
+    networks:
+      - edge
+      - backend
     ports:
       - "127.0.0.1:5000:5000"  # tunnel only: TRUST_PROXY trusts X-Forwarded-For, so no direct LAN access
 
@@ -84,6 +96,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      PGSSLMODE: verify-full  # encrypted, and only with the database that holds this certificate (scripts/db_tls.sh)
+      PGSSLROOTCERT: /certs/server.crt
       STORE_DOMAIN: ${STORE_DOMAIN:-}  # set: one dump per business as well
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
@@ -101,11 +115,15 @@ services:
       - ${BACKUP_FOLDER2:-./enterprise/site}:/folder2
       - ${BACKUP_FOLDER3:-./enterprise/site}:/folder3
       - ./enterprise/backups.py:/backups.py:ro
+      - dbcert:/certs:ro
       - ./backups:/backups
       - ./backup-config:/config:${BACKUP_CONFIG_MODE:-ro}
       - ./scripts/backup.sh:/backup.sh:ro
       - ./scripts/restore_drill.sh:/restore_drill.sh:ro
     init: true  # so stop and restart do not wait for the sleeping loop
+    networks:
+      - backend
+      - edge
     command: ["bash", "-c", "umask 077; if [ -s /config/places.json ]; then exec python3 /backups.py loop; fi; while true; do if bash /backup.sh /backups; then bash /restore_drill.sh /backups --if-due || echo restore drill failed; sleep 86400; else echo backup failed; sleep 3600; fi; done"]
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
@@ -114,11 +132,13 @@ services:
     mem_limit: ${TUNNEL_MEM:-128m}
     cpuset: ${CPU_SET:-}
     logging: *logging
-    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}  # pinned: raise it on purpose (CLOUDFLARED_VERSION in .env)
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.2}  # pinned: raise it on purpose (CLOUDFLARED_VERSION in .env)
     profiles: [tunnel]
     restart: unless-stopped
     user: "1000:1000"  # owner of the credentials file
     depends_on: [app]
+    networks:
+      - edge
     command: tunnel --no-autoupdate run --url http://app:5000 --credentials-file /etc/cloudflared/tunnel.json ${TUNNEL_ID:-}
     volumes:
       - ${TUNNEL_CREDENTIALS:-/dev/null}:/etc/cloudflared/tunnel.json:ro
@@ -134,6 +154,8 @@ services:
     profiles: [tls]
     restart: unless-stopped
     depends_on: [app]
+    networks:
+      - edge
     environment:
       DOMAIN: ${DOMAIN:-}
     ports:
@@ -150,15 +172,25 @@ services:
     mem_limit: ${TUNNEL_MEM:-128m}
     cpuset: ${CPU_SET:-}
     logging: *logging
-    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.2}
     profiles: [anywhere]
     restart: unless-stopped
     depends_on: [app]
+    networks:
+      - edge
     command: tunnel --no-autoupdate run --url http://app:5000
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true  # blocks internet egress from db (and maker in docker-compose.stores.yml)
 
 volumes:
   caddy_data:
   caddy_config:
   db:
+  dbcert:

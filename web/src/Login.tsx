@@ -25,7 +25,7 @@ const S = {
   heroHR: { en: 'Open your free account in three steps.', ms: 'Buka akaun percuma anda dalam tiga langkah.', zh: '三步开通免费账户。', ta: 'மூன்று படிகளில் இலவசக் கணக்கைத் திற.' },
   rstat1: { en: 'free plan', ms: 'pelan percuma', zh: '免费套餐', ta: 'இலவசத் திட்டம்' }, rstat2: { en: 'quotes a month', ms: 'sebut harga sebulan', zh: '份报价每月', ta: 'மாதம் மேற்கோள்கள்' }, rstat3: { en: 'seat included', ms: 'tempat disertakan', zh: '个席位', ta: 'இருக்கை' },
   home: { en: 'Back to home', ms: 'Kembali ke laman utama', zh: '返回首页', ta: 'முகப்புக்குத் திரும்பு' },
-  goSignIn: { en: 'LARIS, go to sign in', ms: 'LARIS, pergi ke log masuk', zh: 'LARIS，前往登录', ta: 'LARIS, உள்நுழைவுக்குச் செல்' },
+  goHome: { en: 'LARIS, home page', ms: 'LARIS, laman utama', zh: 'LARIS，主页', ta: 'LARIS, முகப்புப் பக்கம்' },
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   need: { en: 'Enter your email or username and your password.', ms: 'Masukkan e-mel atau nama pengguna dan kata laluan anda.', zh: '请输入您的邮箱或用户名以及密码。', ta: 'உங்கள் மின்னஞ்சல் அல்லது பயனர்பெயரையும் கடவுச்சொல்லையும் உள்ளிடவும்.' },
   fail: { en: 'Could not sign in.', ms: 'Tidak dapat log masuk.', zh: '无法登录。', ta: 'உள்நுழைய முடியவில்லை.' },
@@ -95,7 +95,7 @@ function OwnPage({ dark, children }: { dark: boolean; children: ReactNode }) {
 }
 
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
-// The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
+// The logo goes to the home page; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
 export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }: { mode?: 'login' | 'register'; busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
@@ -105,7 +105,7 @@ export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }
     <main id="content" tabIndex={-1} className={`auth-page auth-${mode}`}>
       <div className="auth-shell">
         <header className="auth-head auth-bar auth-rise" style={rise(0)}>
-          <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand}><Brand dark={dark} /></a>
+          <a href="#/welcome" aria-label={t(S.goHome)} onClick={onBrand}><Brand dark={dark} /></a>
           <a href="#/welcome" onClick={onBrand} className="auth-home"><span className="coin"><Icon name="home" className="size-5" /></span><Icon name="left" className="arr" />{t(S.home)}</a>
         </header>
         <section className="auth-hero auth-rise" style={rise(1)} aria-label="LARIS">
@@ -133,8 +133,8 @@ const WAY: Record<Way, Text> = {
 
 const Q = {
   h: { en: 'Scan with your phone', ms: 'Imbas dengan telefon anda', zh: '用手机扫描', ta: 'உங்கள் தொலைபேசியால் ஸ்கேன் செய்யவும்' },
-  a: { en: 'Point your phone\'s camera at the code.', ms: 'Halakan kamera telefon anda pada kod.', zh: '将手机相机对准二维码。', ta: 'தொலைபேசி கேமராவைக் குறியீட்டின் மீது காட்டவும்.' },
-  b: { en: 'Open the page it finds, and press Open the LARIS app.', ms: 'Buka halaman yang ditemui, dan tekan Buka aplikasi LARIS.', zh: '打开识别出的页面，点击“打开 LARIS 应用”。', ta: 'அது காட்டும் பக்கத்தைத் திறந்து, LARIS செயலியைத் திற என்பதை அழுத்தவும்.' },
+  a: { en: 'Open the LARIS app on your phone and press Scan QR code.', ms: 'Buka aplikasi LARIS pada telefon anda dan tekan Imbas kod QR.', zh: '在手机上打开 LARIS 应用，点击 Scan QR code。', ta: 'உங்கள் தொலைபேசியில் LARIS செயலியைத் திறந்து Scan QR code என்பதை அழுத்தவும்.' },
+  b: { en: 'Point the phone at this code.', ms: 'Halakan telefon pada kod ini.', zh: '将手机对准此二维码。', ta: 'தொலைபேசியை இந்தக் குறியீட்டின் மீது காட்டவும்.' },
   c: { en: 'Confirm with your fingerprint or screen lock.', ms: 'Sahkan dengan cap jari atau kunci skrin.', zh: '用指纹或屏幕锁确认。', ta: 'கைரேகை அல்லது திரைப் பூட்டால் உறுதிசெய்யவும்.' },
   alt: { en: 'QR code to sign in', ms: 'Kod QR untuk log masuk', zh: '登录二维码', ta: 'உள்நுழைவுக்கான QR குறியீடு' },
   wait: { en: 'Waiting for your phone. The code works for two minutes.', ms: 'Menunggu telefon anda. Kod sah selama dua minit.', zh: '正在等待您的手机，二维码两分钟内有效。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. குறியீடு இரண்டு நிமிடங்கள் செல்லும்.' },

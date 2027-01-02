@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .. import pipeline, tgbots
 from ..errors import ApiError
+from ..quote_send import chat_to
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, svc, write_ctx
 from .routes import erase_party
 
@@ -189,8 +190,11 @@ def export_data(c, t, pid: UUID) -> dict:
         d["lines"] = [{k: v for k, v in x.items() if k != "document_id"} for x in lines if x["document_id"] == d["id"]]
     replies = c.execute("""select rr.message_text as text, rr.unit_price as price, rr.min_qty, rr.status, rr.created_at from rfq_replies rr
                            join rfq_sends s on s.id = rr.send_id where s.supplier_id=%s and rr.tenant_id=%s order by rr.created_at limit %s""", (pid, t, CAP)).fetchall()
-    return {"party": p, "enquiries": enq, "messages": msgs, "quotes": docs, "replies": replies,
-            "truncated": any(len(x) >= CAP for x in (enq, msgs, docs, replies))}
+    forms = c.execute("""select a.at, a.name, a.answers from form_answers a join enquiries e on e.id = a.enquiry_id
+                         where e.party_id=%s and a.tenant_id=%s order by a.at limit %s""", (pid, t, CAP)).fetchall()
+    return {"party": p, "enquiries": enq, "messages": msgs, "quotes": docs, "replies": replies, "form_answers": forms,
+            "joined_from": [x["other"] for x in c.execute("select other from same_person where keep_id=%s and tenant_id=%s and joined", (pid, t))],
+            "truncated": any(len(x) >= CAP for x in (enq, msgs, docs, replies, forms))}
 
 
 @r.get("/parties/{pid}/export")
@@ -232,9 +236,9 @@ def decide_request(rid: UUID, body: RequestAct, request: Request, ctx: Ctx = Dep
     if body.action == "erase" and q["kind"] != "erase":
         raise ApiError(422, "bad_action", "only an erase request can be erased")
     p = c.execute("select contact, email from parties where id=%s and tenant_id=%s", (q["party_id"], t)).fetchone()
-    to = pipeline.recipient(p, q["channel"]) if p and q["channel"] in ("telegram", "whatsapp") else None  # the contact is gone after the erase
-    if to is None and p and q["channel"] == "telegram" and re.fullmatch(r"-?\d+", p["contact"] or ""):
-        to = p["contact"]  # the chat webhook stores a Telegram customer's bare chat id
+    to = chat_to(p, q["channel"]) if p else None  # read now: the contact is gone after the erase
+    pn = c.execute("select wa_phone_number_id from tenants where id=%s", (t,)).fetchone()["wa_phone_number_id"]
+    via = tgbots.via(c, t, q["channel"], pn, to) if to else None  # and which bot they wrote to
     if body.action == "erase":
         erase_party(q["party_id"], ctx)
     c.execute("update data_requests set status=%s, decided_at=now(), decided_by=%s where id=%s",
@@ -244,8 +248,7 @@ def decide_request(rid: UUID, body: RequestAct, request: Request, ctx: Ctx = Dep
         try:
             lang = webhooks._lang(webhooks.bot_settings(c, t) if q["channel"] == "telegram" else webhooks.NO_ROW, None)
             text = webhooks.T[lang]["erased"] if body.action == "erase" else webhooks.T[lang]["kept"].format(dpo=webhooks.dpo_line(c, t, lang))
-            pn = c.execute("select wa_phone_number_id from tenants where id=%s", (t,)).fetchone()["wa_phone_number_id"]
-            svc(request).send(q["channel"], to, text.strip(), tgbots.via(c, t, q["channel"], pn))
+            svc(request).send(q["channel"], to, text.strip(), via)
         except Exception as e:
             log.warning("privacy request %s: customer not told (%s)", rid, type(e).__name__)
     return reply(ctx, c.execute(REQ_SQL + "q.id = %s and q.tenant_id = %s", (rid, t)).fetchone())

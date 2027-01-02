@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, mailer, opportunity, pipeline
+from .. import auth, db, mailer, opportunity, pipeline, tgbots
 from ..errors import ApiError
 from ..flags import need
 from .cohorts import _admin
@@ -67,7 +67,7 @@ def categories():
 
 @r.post("/public/opportunities", status_code=202)
 def create_post(body: PostIn, request: Request):
-    ip = auth.client_ip(request)
+    ip = auth.caller(request)
     throttle(f"opp-ip:{ip}", 5, 3600, "Too many postings from this network. Try again later.")
     throttle("opp-all", 300, 3600, "The board is busy. Try again later.")
     throttle(f"opp-mail:{_hash(body.email)}", 3, 86400, "Too many postings for this email address today.")
@@ -96,7 +96,7 @@ def _alert(c, post: dict, tenant_id) -> None:
     label, where = opportunity.CATEGORIES[post["category"]], opportunity.LOCATIONS[post["location"]]
     for u in c.execute("select email from users where tenant_id=%s and role='owner' and active and email is not null and email_verified_at is not null", (tenant_id,)).fetchall():
         mailer.send(u["email"], *mailer.opp_alert_mail(label, where, post["needed_by"], _link("inbox")))
-    token = os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()  # one Telegram line to an owner who linked the helper bot; no buyer name, email or phone in it
+    token = tgbots.staff_token(c, tenant_id)  # one Telegram line to an owner who linked their Telegram; no buyer name, email or phone in it
     if token:
         from .deps import Services
         from .ops import briefing_chats
@@ -114,7 +114,7 @@ class TokenIn(BaseModel, extra="forbid"):
 
 @r.post("/public/opportunities/verify")
 def verify_post(body: TokenIn, request: Request):
-    throttle(f"opp-verify:{auth.client_ip(request)}", 20, 3600, "Too many attempts. Try again later.")
+    throttle(f"opp-verify:{auth.caller(request)}", 20, 3600, "Too many attempts. Try again later.")
     manage = secrets.token_urlsafe(24)
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = c.execute("""update opportunity_posts set status='live', live_at=now(), verify_hash=null, manage_hash=%s, manage_expires_at=now() + %s * interval '1 day'
@@ -145,7 +145,7 @@ def _owned(c, token: str):
 
 @r.get("/public/opportunities/manage/{token}")
 def manage_view(token: str, request: Request):
-    throttle(f"opp-manage:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"opp-manage:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = _owned(c, token)
         # what a reply shows the buyer: the business name, when it quoted and whether LHDN confirmed its tax number. Never its prices or other customers.
@@ -164,7 +164,7 @@ class EndIn(BaseModel, extra="forbid"):
 
 @r.post("/public/opportunities/manage/{token}/end")
 def manage_end(token: str, body: EndIn, request: Request):
-    throttle(f"opp-manage:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    throttle(f"opp-manage:{auth.caller(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = _owned(c, token)
         c.execute("update opportunity_posts set status=%s, ended_at=now(), contact_email=null where id=%s and status='live'", (body.status, p["id"]))  # nobody needs the address now

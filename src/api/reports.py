@@ -17,7 +17,7 @@ from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm, write_ctx
 from .revenue import EXPENSES, ORDERS, PAYMENTS
 
 r = APIRouter(prefix="/api")
-KL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
+KL = "(%s at time zone current_setting('TimeZone'))::date"
 WEEK_OF_MONTH = Decimal(12) / Decimal(52)   # a week's share of a monthly target
 LABEL = {"week": {"en": "This week", "ms": "Minggu ini", "zh": "本周", "ta": "இந்த வாரம்"},
          "last_week": {"en": "Last week", "ms": "Minggu lepas", "zh": "上周", "ta": "கடந்த வாரம்"},
@@ -83,7 +83,7 @@ def business_report(period: Literal["week", "last_week", "month"] = "week", lang
     c, t = ctx.conn, ctx.tenant_id
     today = pipeline.today_my()
     a, b, pa, pb = periods(period, today)
-    orders = c.execute(ORDERS, (t, t, t, pa, b)).fetchall()
+    orders = c.execute(ORDERS, {"t": t, "a": pa, "b": b}).fetchall()
     pays = c.execute(PAYMENTS, (t, pa, b)).fetchall()
     exps = c.execute(EXPENSES, (t, pa, b)).fetchall()
     now, before = revenue.summarise(orders, pays, exps, a, b), revenue.summarise(orders, pays, exps, pa, pb)

@@ -3,7 +3,7 @@ import { api, can } from './api'
 import { ConfirmDialog } from './kit'
 import { Async, PageSetup, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
-import { todayMY } from './PayMethod'
+import { dayThere } from './zone'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -50,7 +50,7 @@ function Orders({ shop, owner, onTaken }: { shop: Shop; owner: boolean; onTaken:
         {o.expected_on && <p className="text-sm text-muted">{t(S.want).replace('{0}', day(o.expected_on))}</p>}
         {o.taken ? <p className="text-sm">{o.taken.job_id ? <a className="link" href={`#/deals/${o.taken.job_id}`}>{t(S.taken).replace('{0}', o.taken.doc_no)}</a> : t(S.taken).replace('{0}', o.taken.doc_no)}</p>
           : owner && o.status !== 'received' && <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); void take(o, new FormData(e.currentTarget)) }}>
-            <label className="grid gap-1 text-sm"><span>{t(S.date)}</span><input className="input" type="date" name="date" min={todayMY()} defaultValue={o.expected_on && o.expected_on >= todayMY() ? o.expected_on : ''} required /></label>
+            <label className="grid gap-1 text-sm"><span>{t(S.date)}</span><input className="input" type="date" name="date" min={dayThere()} defaultValue={o.expected_on && o.expected_on >= dayThere() ? o.expected_on : ''} required /></label>
             <label className="grid min-w-0 flex-1 gap-1 text-sm"><span>{t(S.note)}</span><input className="input" name="note" maxLength={300} /></label>
             <button className="btn btn-primary" disabled={!!busy}>{t(S.take)}</button>
           </form>}

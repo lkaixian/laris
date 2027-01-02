@@ -138,7 +138,7 @@ const NEXT: Text[] = [
 ]
 const Pic = ({ name, alt, crop = '' }: { name: string; alt: string; crop?: string }) => {
   const src = `./shots/enterprise-${name}.webp`
-  return <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className={`ent-pic ${crop}`}><img src={src} alt="" width={1390} height={994} decoding="async" /></a>
+  return <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className={`ent-pic ${crop}`}><img src={src} alt="" width={1388} height={994} decoding="async" /></a>
 }
 
 export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
@@ -161,7 +161,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
   const spec: [Text, 'need' | 'boot' | 'care'][] = [[S.cNeed, 'need'], [S.cBoot, 'boot'], [S.cCare, 'care']]
   return (
     <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="enterprise" />
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="home" />
       <main id="main" tabIndex={-1} className="ent mx-auto outline-none">
         <section className="ent-hero">
           <div className="ent-hero-text">

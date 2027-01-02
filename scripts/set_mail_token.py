@@ -32,7 +32,7 @@ save(new)
 ok = "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=3)"
 for _ in range(45):
     if subprocess.run(["docker", "compose", "exec", "-T", "app", "python", "-c", ok], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-        sys.exit(print("Done. LARIS is running and sends email with the new settings."))
+        sys.exit(print("Done. LARIS is running with the new settings."))
     time.sleep(2)
 save(old)
 sys.exit("LARIS did not come back with the new settings, so the old ones were put back.")

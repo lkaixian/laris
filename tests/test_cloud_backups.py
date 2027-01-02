@@ -106,6 +106,9 @@ def test_a_licence_keeps_its_own_copies_up_to_the_limit(env, on, s3, monkeypatch
         assert ask(e, tok, "POST", json={"size": 5, **bad}).status_code == 422
     again = token("ali@shop.test", plan="enterprise")  # a renewal: another number, the same address
     assert ask(e, again, "GET").json()["used"] == 600
+    e.sql("update users set email='ali@new.test', email_verified_at=now(), past_emails='{ali@shop.test,ali@two.test}' where id=%s", (e.owner,))
+    for mail in ("ali@new.test", "ali@two.test", "ali@shop.test"):  # the owner changed address: keys for the new one, and one in between, open the same copies
+        assert ask(e, token(mail, plan="enterprise"), "GET").json()["used"] == 600
     other = token("siti@shop.test", plan="enterprise")
     assert ask(e, other, "GET").json()["files"] == [] and urllib.request.urlopen(ask(e, tok, "GET", f"/{A}/{n}").json()["url"]).read() == b"x" * 600
     with pytest.raises(Exception):

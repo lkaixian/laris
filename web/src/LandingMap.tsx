@@ -23,25 +23,25 @@ const TOWNS: { n: string; p: Pt; to: Pt; d: number; l?: 'l' | 'b' | 'n' }[] = [ 
 ]
 const HUBS: { n: string; p: Pt }[] = [{ n: 'Woodlands', p: [633, 577] }, { n: 'Tuas', p: [572, 629] }, { n: 'Changi', p: [722, 610] }, { n: 'Singapore CBD', p: [660, 645] }]
 const LINKS: { n: Text; a: Pt; b: Pt }[] = [  // the two road crossings
-  { n: { en: 'Causeway', ms: 'Tambak Johor', zh: '长堤' }, a: [612, 553], b: [633, 577] },
-  { n: { en: 'Second Link', ms: 'Laluan Kedua', zh: '第二通道' }, a: [554, 612], b: [572, 629] },
+  { n: { en: 'Causeway', ms: 'Tambak Johor', zh: '长堤', ta: 'காஸ்வே' }, a: [612, 553], b: [633, 577] },
+  { n: { en: 'Second Link', ms: 'Laluan Kedua', zh: '第二通道', ta: 'இரண்டாம் இணைப்புப் பாலம்' }, a: [554, 612], b: [572, 629] },
 ]
 
 const S = {
-  k: { en: 'One zone, two sides', ms: 'Satu zon, dua belah', zh: '一个特区，两岸相连' },
-  h: { en: 'Made in Johor. Bought in Singapore.', ms: 'Dibuat di Johor. Dibeli di Singapura.', zh: '柔佛制造，新加坡采购。' },
+  k: { en: 'One zone, two sides', ms: 'Satu zon, dua belah', zh: '一个特区，两岸相连', ta: 'ஒரு மண்டலம், இரு பக்கங்கள்' },
+  h: { en: 'Made in Johor. Bought in Singapore.', ms: 'Dibuat di Johor. Dibeli di Singapura.', zh: '柔佛制造，新加坡采购。', ta: 'ஜோகூரில் தயாரிப்பு. சிங்கப்பூரில் விற்பனை.' },
   p: { en: 'The Johor–Singapore Special Economic Zone joins Johor workshops to buyers across the Straits. LARIS keeps the record in between, so a buyer on the other side can check you before the first order.',
     ms: 'Zon Ekonomi Khas Johor–Singapura menghubungkan bengkel di Johor dengan pembeli di seberang Selat. LARIS menyimpan rekod di antaranya, supaya pembeli di seberang boleh menyemak anda sebelum pesanan pertama.',
-    zh: '柔新经济特区把柔佛的工坊与海峡对岸的买家连在一起。LARIS 记录两者之间的每一步，让对岸买家在首单前就能核实您。' },
+    zh: '柔新经济特区把柔佛的工坊与海峡对岸的买家连在一起。LARIS 记录两者之间的每一步，让对岸买家在首单前就能核实您。', ta: 'ஜோகூர்–சிங்கப்பூர் சிறப்புப் பொருளாதார மண்டலம் ஜோகூர் பட்டறைகளை நீரிணைக்கு அப்பால் உள்ள வாங்குபவர்களுடன் இணைக்கிறது. இடையில் உள்ள பதிவை LARIS வைத்திருக்கிறது, எனவே மறுபக்க வாங்குபவர் முதல் ஆர்டருக்கு முன்பே உங்களைச் சரிபார்க்கலாம்.' },
   b: [
-    { i: 'revenue', t: { en: 'Quote Singapore buyers in SGD, keep your books in MYR', ms: 'Sebut harga kepada pembeli Singapura dalam SGD, simpan akaun dalam MYR', zh: '用新币报价，账目仍以马币记录' } },
-    { i: 'jobs', t: { en: 'Delivery orders signed on a phone at the gate', ms: 'Nota hantar ditandatangani pada telefon di pintu pagar', zh: '送货单在门口用手机签收' } },
-    { i: 'check', t: { en: 'Readiness checks on your own records, by fixed rules', ms: 'Semakan kesediaan pada rekod anda sendiri, ikut peraturan tetap', zh: '依据固定规则检查您自己的记录' } },
+    { i: 'revenue', t: { en: 'Quote Singapore buyers in SGD, keep your books in MYR', ms: 'Sebut harga kepada pembeli Singapura dalam SGD, simpan akaun dalam MYR', zh: '用新币报价，账目仍以马币记录', ta: 'சிங்கப்பூர் வாங்குபவர்களுக்கு SGD யில் மேற்கோள், உங்கள் கணக்கு MYR இல்' } },
+    { i: 'jobs', t: { en: 'Delivery orders signed on a phone at the gate', ms: 'Nota hantar ditandatangani pada telefon di pintu pagar', zh: '送货单在门口用手机签收', ta: 'வாயிலிலேயே தொலைபேசியில் கையொப்பமிடப்படும் டெலிவரி ஆர்டர்கள்' } },
+    { i: 'check', t: { en: 'Readiness checks on your own records, by fixed rules', ms: 'Semakan kesediaan pada rekod anda sendiri, ikut peraturan tetap', zh: '依据固定规则检查您自己的记录', ta: 'உங்கள் சொந்தப் பதிவுகளில், நிலையான விதிகளின்படி தயார்நிலைச் சோதனைகள்' } },
   ] as const,
-  label: { en: 'Map of Johor and Singapore. Lines run from Johor towns to Singapore across the Causeway and the Second Link.', ms: 'Peta Johor dan Singapura. Garisan dari bandar di Johor ke Singapura melalui Tambak Johor dan Laluan Kedua.', zh: '柔佛与新加坡地图。线条从柔佛各城镇经长堤和第二通道通往新加坡。' },
-  johor: { en: 'Johor suppliers', ms: 'Pembekal Johor', zh: '柔佛供应商' }, sg: { en: 'Singapore buyers', ms: 'Pembeli Singapura', zh: '新加坡买家' },
-  strait: { en: 'Straits of Johor', ms: 'Selat Tebrau', zh: '柔佛海峡' },
-  src: { en: 'Outlines: Natural Earth. Routes are an illustration.', ms: 'Garis sempadan: Natural Earth. Laluan ialah ilustrasi.', zh: '轮廓：Natural Earth。路线仅为示意。' },
+  label: { en: 'Map of Johor and Singapore. Lines run from Johor towns to Singapore across the Causeway and the Second Link.', ms: 'Peta Johor dan Singapura. Garisan dari bandar di Johor ke Singapura melalui Tambak Johor dan Laluan Kedua.', zh: '柔佛与新加坡地图。线条从柔佛各城镇经长堤和第二通道通往新加坡。', ta: 'ஜோகூர், சிங்கப்பூர் வரைபடம். ஜோகூர் நகரங்களிலிருந்து காஸ்வே, இரண்டாம் இணைப்புப் பாலம் வழியாகச் சிங்கப்பூருக்குக் கோடுகள் செல்கின்றன.' },
+  johor: { en: 'Johor suppliers', ms: 'Pembekal Johor', zh: '柔佛供应商', ta: 'ஜோகூர் சப்ளையர்கள்' }, sg: { en: 'Singapore buyers', ms: 'Pembeli Singapura', zh: '新加坡买家', ta: 'சிங்கப்பூர் வாங்குபவர்கள்' },
+  strait: { en: 'Straits of Johor', ms: 'Selat Tebrau', zh: '柔佛海峡', ta: 'ஜோகூர் நீரிணை' },
+  src: { en: 'Outlines: Natural Earth. Routes are an illustration.', ms: 'Garis sempadan: Natural Earth. Laluan ialah ilustrasi.', zh: '轮廓：Natural Earth。路线仅为示意。', ta: 'எல்லைக்கோடுகள்: Natural Earth. பாதைகள் ஒரு விளக்கம் மட்டுமே.' },
 }
 
 export function JohorMap() {

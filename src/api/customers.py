@@ -11,6 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel
 
 from .. import doc_layout, doc_template, quote_pdf
 from ..errors import ApiError
@@ -172,8 +173,11 @@ def list_templates(ctx: Ctx = Depends(read_ctx)):
     """Owner only. Each document type with the template uploaded for it (or none), and the placeholders a template may use."""
     require_owner(ctx)
     have = {x["stage"]: x for x in ctx.conn.execute("select stage, filename, uploaded_at, octet_length(content) as size from doc_templates where tenant_id=%s", (ctx.tenant_id,))}
-    return reply(ctx, {"stages": [{"stage": s, **({k: have[s][k] for k in ("filename", "uploaded_at", "size")} if s in have else {"filename": None, "uploaded_at": None, "size": None})}
-                                  for s in STAGES],
+    drafts = {x["stage"]: x for x in ctx.conn.execute("select stage, content, made_by, made_at from doc_template_drafts where tenant_id=%s", (ctx.tenant_id,))}
+    waiting = {s: {"made_by": x["made_by"], "made_at": x["made_at"], **doc_template.changes(in_use(ctx, s), bytes(x["content"])),
+                   "warnings": _warnings(s, doc_template.check(bytes(x["content"])))} for s, x in drafts.items()}
+    return reply(ctx, {"stages": [{"stage": s, **({k: have[s][k] for k in ("filename", "uploaded_at", "size")} if s in have else {"filename": None, "uploaded_at": None, "size": None}),
+                                   "draft": waiting.get(s)} for s in STAGES],
                        "fields": [{"name": k, "help": h} for k, h in doc_template.FIELDS.items()]})
 
 
@@ -192,18 +196,81 @@ def upload_template(stage: str, file: UploadFile = File(...), ctx: Ctx = Depends
         info = doc_template.check(data)
     except doc_template.TemplateError as e:
         raise ApiError(422, "bad_template", str(e)) from None
+    row = _keep(ctx, stage, name, data, "uploaded")
+    return reply(ctx, {"stage": stage, "filename": name, "size": len(data), "uploaded_at": row["uploaded_at"], **info, "warnings": _warnings(stage, info)}, 201)
+
+
+def _keep(ctx: Ctx, stage: str, name: str, data: bytes, how: str) -> dict:
     sha = hashlib.sha256(data).hexdigest()
     row = ctx.conn.execute("""insert into doc_templates(tenant_id, stage, filename, content, sha256, uploaded_by) values (%s,%s,%s,%s,%s,%s)
                               on conflict (tenant_id, stage) do update set filename=excluded.filename, content=excluded.content, sha256=excluded.sha256,
                                                                           uploaded_by=excluded.uploaded_by, uploaded_at=now()
                               returning id, uploaded_at""", (ctx.tenant_id, stage, name, data, sha, ctx.user_id)).fetchone()
-    audit(ctx, "doc_templates", row["id"], f"template for {stage} uploaded: {name} ({len(data):,} bytes)", None, {"sha256": sha, "filename": name})
+    audit(ctx, "doc_templates", row["id"], f"template for {stage} {how}: {name} ({len(data):,} bytes)", None, {"sha256": sha, "filename": name})
+    return row
+
+
+def _warnings(stage: str, info: dict) -> list[str]:
     warnings = [f"{{{{{k}}}}} is not a placeholder LARIS knows; it will print as typed" for k in info["unknown"]]
     if stage != "receipt" and not info["repeats_lines"]:
         warnings.append("no table row holds {{line.description}}, so the items will not be printed")
     if not info["placeholders"]:
         warnings.append("the file has no {{placeholders}}, so every document made from it will look the same")
-    return reply(ctx, {"stage": stage, "filename": name, "size": len(data), "uploaded_at": row["uploaded_at"], **info, "warnings": warnings}, 201)
+    return warnings
+
+
+def in_use(ctx: Ctx, stage: str) -> bytes:
+    """The file this paper is made from now, or the starter file while it has none."""
+    x = ctx.conn.execute("select content from doc_templates where tenant_id=%s and stage=%s", (ctx.tenant_id, stage)).fetchone()
+    return bytes(x["content"]) if x else doc_template.starter(stage)
+
+
+def _draft(ctx: Ctx, stage: str, lock: bool = False) -> bytes:
+    x = ctx.conn.execute("select content from doc_template_drafts where tenant_id=%s and stage=%s" + (" for update" if lock else ""), (ctx.tenant_id, stage)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "no suggested template is waiting for this document type")
+    return bytes(x["content"])
+
+
+def template_base(ctx: Ctx, stage: str, start: str) -> bytes:
+    """What an AI tool starts from: the file in use, LARIS's starter, or its own suggestion that is still waiting."""
+    return _draft(ctx, stage) if start == "draft" else doc_template.starter(stage) if start == "starter" else in_use(ctx, stage)
+
+
+def suggest_template(ctx: Ctx, stage: str, data: bytes, by: str) -> list[str]:
+    """An AI tool's version. It prints nothing until the owner uses it (decide_draft). -> what to check"""
+    info = doc_template.check(data)
+    ctx.conn.execute("""insert into doc_template_drafts(tenant_id, stage, content, made_by) values (%s,%s,%s,%s)
+                        on conflict (tenant_id, stage) do update set content=excluded.content, made_by=excluded.made_by, made_at=now()""", (ctx.tenant_id, stage, data, by[:80]))
+    audit(ctx, "tenants", ctx.tenant_id, f"template for {stage} suggested by {by[:80]}, waiting for the owner", None, {"sha256": hashlib.sha256(data).hexdigest()})
+    return _warnings(stage, info)
+
+
+@r.get("/settings/doc-templates/{stage}/draft")
+def draft_template(stage: str, ctx: Ctx = Depends(read_ctx)):
+    """Owner only. The version an AI tool suggested, as a Word file to look at."""
+    require_owner(ctx)
+    _stage(stage)
+    return Response(_draft(ctx, stage), media_type=DOCX, headers={"Content-Disposition": f'attachment; filename="{stage}-suggested.docx"'})
+
+
+class DraftDecision(BaseModel, extra="forbid"):
+    use: bool
+
+
+@r.post("/settings/doc-templates/{stage}/draft")
+def decide_draft(stage: str, body: DraftDecision, ctx: Ctx = Depends(write_ctx)):
+    """Owner only. Use the suggested version from now on, or throw it away."""
+    require_owner(ctx)
+    _stage(stage)
+    data = _draft(ctx, stage, lock=True)
+    if body.use:
+        old = ctx.conn.execute("select filename from doc_templates where tenant_id=%s and stage=%s", (ctx.tenant_id, stage)).fetchone()
+        _keep(ctx, stage, old["filename"] if old else f"{stage}-template.docx", data, "taken from an AI tool's suggestion")
+    else:
+        audit(ctx, "tenants", ctx.tenant_id, f"suggested template for {stage} thrown away")
+    ctx.conn.execute("delete from doc_template_drafts where tenant_id=%s and stage=%s", (ctx.tenant_id, stage))
+    return reply(ctx, {"stage": stage, "used": body.use})
 
 
 @r.delete("/settings/doc-templates/{stage}")

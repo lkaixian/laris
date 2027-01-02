@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { locale, t } from './i18n'
 import type { Text } from './i18n'
 import { Icon } from './icons'
@@ -8,7 +8,7 @@ export type App = 'web' | 'desktop' | 'android' | 'enterprise' | 'other'
 export type Status = 'open' | 'waiting' | 'closed'
 export interface Ticket {
   id?: string; no: number; app: App; version: string | null; kind: Kind; title: string; reference: string | null; status: Status; created_at: string; updated_at: string
-  email?: string | null; lang?: string; answers_by_email: boolean
+  email?: string | null; lang?: string; tags?: string[]; known_tags?: string[]; answers_by_email: boolean; answers_by_telegram?: boolean; helped?: boolean | null
   messages: { id: number; author: 'sender' | 'team' | 'note'; body: string; by_mail?: boolean; created_at: string }[]
   files: { id: string; name: string; picture: boolean; size: number; created_at: string }[]
 }
@@ -23,6 +23,10 @@ export const KINDS: [Kind, Text][] = [
 ]
 export const nameOf = <K extends string>(list: [K, Text][], k: K) => t(list.find(x => x[0] === k)![1])
 export const when = (s: string) => new Date(s).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+// A tag, like a label on GitHub: the same word has the same colour everywhere, so nobody has to choose one.
+export const hue = (s: string): CSSProperties => ({ ['--h' as string]: [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7) })
+export const Tag = ({ name }: { name: string }) => <span className="tk-tag" style={hue(name)}>{name}</span>
 
 // One choice out of a few, as native radio buttons.
 export const Choice = <K extends string>({ legend, name, list, value, onChange }: { legend: string; name: string; list: [K, Text][]; value: K; onChange: (k: K) => void }) => (

@@ -21,8 +21,8 @@ OPEN = {
     ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
     ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
     ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
-    ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
-    ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
+    ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/helped"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
+    ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/tickets/{no}/tags"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
@@ -33,9 +33,11 @@ OPEN = {
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
     ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/photo"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
+    ("POST", "/api/telegram/app"), ("POST", "/api/telegram/app/unlink"), ("POST", "/api/telegram/app/ticket"), ("POST", "/api/telegram/app/ticket/read"), ("POST", "/api/telegram/app/ticket/say"), ("POST", "/api/telegram/app/bot"), ("POST", "/api/telegram/app/bot/save"),  # the page inside Telegram: signed by Telegram, tests/test_telegram_bots.py, tests/test_more_bots.py
+    ("POST", "/api/cloud/telegram/bots"), ("POST", "/api/cloud/telegram/new"), ("POST", "/api/cloud/telegram/result"),  # the licence key of an own server is the way in, tests/test_more_bots.py
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
-    ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/refunds/{bill}/paid"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"), ("PUT", "/api/license/admin/licences/{tenant_id}/standing"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
     ("POST", "/api/cloud/backups"), ("DELETE", "/api/cloud/backups/{box}/{name}"),  # the licence key is the way in, tests/test_cloud_backups.py
     ("POST", "/api/cloud/signin"), ("POST", "/api/cloud/signin/answer"),  # the Enterprise setup asks to be let in; an owner decides in the browser, tests/test_installer.py
     ("POST", "/api/license/installer/{code}"),  # 404 where LARIS_CLOUD is off, else owner only, tests/test_installer.py
@@ -46,6 +48,7 @@ OPEN = {
     ("POST", "/api/public/delivery/{token}/sign"),  # the customer's own link, tests/test_chain_delivery.py
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
     ("POST", "/api/login/device"),  # the link in the owner's email is the credential, tests/test_devices.py
+    ("POST", "/api/me/confirm/start"), ("POST", "/api/me/confirm/approval"), ("POST", "/api/me/confirm"), ("POST", "/api/me/email"), ("POST", "/api/me/email/confirm"),  # one's own account, tests/test_account.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/connect"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),
@@ -56,6 +59,7 @@ OPEN = {
     ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"), ("POST", "/api/login/qr"), ("POST", "/api/app/qr"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
+    ("POST", "/api/public/form/{slug}"),  # a public Builder form, tests/test_forms.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
     ("POST", "/api/public/order/{token}/paid"),  # the customer's own link; a claim, never money: tests/test_payment_claims.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
@@ -126,8 +130,11 @@ REQ = {
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
+    ("POST", "/api/forms"): {"json": {"draft": {}}}, ("POST", "/api/forms/preview"): {"json": {"draft": {}}}, ("PUT", "/api/forms/{fid}"): {"json": {"draft": {}}},
+    ("POST", "/api/contacts/{pid}/same"): {"json": {"other": ID, "same": True}}, ("DELETE", "/api/contacts/same/{sid}"): {}, ("POST", "/api/forms/{fid}/versions"): {"json": {"name": "x"}}, ("DELETE", "/api/forms/{fid}/versions/{number}"): {}, ("PUT", "/api/forms/{fid}/rules"): {"json": {"keep_days": None, "day_max": None}}, ("POST", "/api/forms/{fid}/publish"): {}, ("POST", "/api/forms/{fid}/open"): {"json": {"open": True}}, ("DELETE", "/api/forms/{fid}"): {}, ("DELETE", "/api/forms/answers/{aid}"): {},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
+    ("POST", "/api/inbox/{eid}/reply"): {"json": {"text": "Hi"}},
     ("PUT", "/api/settings/price-rules"): {"json": {}},
     ("POST", "/api/enquiries/read"): {"files": {"file": ("a.jpg", JPEG, "image/jpeg")}},
     ("PUT", "/api/print3d/rates"): {"json": {"target_margin_pct": 40, "labour_rate_hour": 20, "design_rate_hour": 60, "min_order_charge": 15}},
@@ -160,6 +167,7 @@ REQ = {
     ("PUT", "/api/settings/doc-layout/{kind}"): {"json": {}},
     ("PUT", "/api/settings/doc-templates/{stage}"): {"files": {"file": ("t.docx", b"x", "application/octet-stream")}},
     ("DELETE", "/api/settings/doc-templates/{stage}"): {},
+    ("POST", "/api/settings/doc-templates/{stage}/draft"): {"json": {"use": True}},
     ("POST", "/api/field-proposals/{pid}/decide"): {"json": {"decision": "ignore"}},
     ("POST", "/api/enquiries/simulate"): {"json": {"channel": "web", "text": "x"}},
     ("POST", "/api/documents/ingest"): {"data": {"text": "x"}},
@@ -190,9 +198,18 @@ REQ = {
     ("POST", "/api/users/{uid}"): {"json": {"name": "n"}},
     ("POST", "/api/settings/channels"): {"json": {"wa_phone_number_id": "12345678"}},
     ("POST", "/api/settings/whatsapp/disconnect"): {},
+    ("POST", "/api/settings/whatsapp/signup"): {"json": {"code": "c" * 40, "waba_id": "12345678"}},
     ("POST", "/api/settings/whatsapp/connect"): {"json": {"phone_number_id": "12345678", "token": "a" * 40, "app_secret": "b" * 32}},
     ("POST", "/api/settings/telegram/connect"): {"json": {"token": "123456:" + "a" * 35}},
     ("POST", "/api/settings/telegram/disconnect"): {},
+    ("POST", "/api/settings/telegram/server-bot"): {},
+    ("POST", "/api/settings/telegram/new-token"): {},
+    ("POST", "/api/settings/telegram/bots"): {"json": {"token": "123456:" + "a" * 35}},
+    ("POST", "/api/settings/telegram/bots/{bot_id}"): {"json": {"welcome": "hi"}},
+    ("DELETE", "/api/settings/telegram/bots/{bot_id}"): {},
+    ("POST", "/api/settings/telegram/bots/{bot_id}/new-token"): {},
+    ("POST", "/api/settings/telegram/create"): {},
+    ("POST", "/api/settings/telegram/created"): {"json": {"code": "x" * 12}},
     ("POST", "/api/settings/telegram/bot-settings"): {"json": {"reactions": True}},
     ("POST", "/api/users/{uid}/telegram-link"): {},
     ("DELETE", "/api/users/{uid}/telegram-link"): {},
@@ -207,14 +224,14 @@ REQ = {
     ("POST", "/api/settings/ai/test"): {},
     ("POST", "/api/license"): {"json": {"key": "x"}},
     ("POST", "/api/license/accept-offer"): {},
-    ("POST", "/api/license/check"): {},
+    ("POST", "/api/license/check"): {}, ("POST", "/api/license/free"): {},
     ("POST", "/api/license/request"): {"json": {"plan": "starter", "seats": 1}},
     ("PUT", "/api/settings/features"): {"json": {"off": []}},
     ("POST", "/api/license/profile"): {"json": {"people": 1, "quotes": 1}},
     ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
     ("POST", "/api/license/checkout/stripe"): {"json": {"plan": "starter"}}, ("POST", "/api/license/quote"): {"json": {"plan": "starter"}},
-    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/billing/check"): {},
+    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/photos"): {"json": {"packs": 1}}, ("POST", "/api/license/refund"): {"json": {"bill": "LARIS-2026-00001", "sen": 1, "pay_to": "Maybank 1234"}}, ("POST", "/api/license/billing/check"): {},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},
     ("PUT", "/api/offers"): {"json": {"supplier_id": ID, "product_id": ID, "tiers": [[1, "1.00"]]}},
@@ -291,11 +308,15 @@ REQ = {
     ("PUT", "/api/settings/booking"): {"json": {"enabled": True}},
     ("PUT", "/api/roles/{rid}/home-layout"): {"json": {"layout": None}},
     ("PUT", "/api/settings/shop"): {"json": {"enabled": True}},
+    ("PUT", "/api/shop/site"): {"files": {"file": ("site.zip", b"x", "application/zip")}},
+    ("POST", "/api/shop/site/live"): {"json": {"live": True}},
+    ("DELETE", "/api/shop/site"): {},
     ("PUT", "/api/settings/shop-page"): {"json": {"slug": None, "show_logo": False, "colors": None, "blocks": []}},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
+    ("PUT", "/api/settings/numbers/{kind}"): {"json": {"next_number": 5}},
     ("PUT", "/api/settings/mail-words"): {"json": {"kind": "quote", "text": "x"}},
     ("POST", "/api/settings/mail-words/preview"): {"json": {"kind": "quote", "text": "x"}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
@@ -353,7 +374,7 @@ def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
         assert (m, path) in REQ, f"new write route {m} {path}: add a gate (require_perm / require_owner) and an entry in REQ"
         url = path
         for p in {x for x in path.split("/") if x.startswith("{")}:
-            url = url.replace(p, ID)
+            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else "1" if p in ("{number}", "{bot_id}") else ID)
         r = e.c.request(m, url, headers=who, **{k: v for k, v in REQ[(m, path)].items()})
         seen += 1
         if r.status_code != 403 or r.json()["error"]["code"] not in ("permission_required", "owner_only"):

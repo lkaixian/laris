@@ -6,13 +6,14 @@ from datetime import datetime
 
 import pytest
 
-from src import pipeline
+from src import pipeline, worktime
 from src.api import telegram_bots, webhooks
 from support.fixtures import env, pg_url  # noqa: F401
 from test_api import PART
 from test_telegram_bots import BOT_A, BOT_B, HELPER, HSECRET, connect, helper, newcode, tg_b, tge  # noqa: F401
 
 URL = "/api/settings/telegram/bot-settings"
+FRIDAY = [[["08:30", "18:00"]], [], [], [], [["08:30", "12:30"], ["14:30", "18:00"]], [], []]  # Monday, and Friday with a break for prayers
 WED_NIGHT = datetime(2026, 10, 28, 20, 0, tzinfo=pipeline.MY)  # a Wednesday, 20:00 Malaysia
 WED_NOON = datetime(2026, 10, 28, 12, 0, tzinfo=pipeline.MY)
 
@@ -45,7 +46,8 @@ def test_managed_bot_is_connected_for_the_linked_owner_only(tge, caplog):
     assert e.tg.of("getManagedBotToken") == [(HELPER, {"user_id": 222222})]
     (tok, hook), = e.tg.of("setWebhook")
     assert tok == BOT_B and hook["url"].startswith("https://laris.test/webhooks/telegram/b/") and e.tg.of("setMyCommands")
-    assert e.svc.sent[-1] == ("telegram", "5551", "Your bot @bot222222 is connected. Customers can message it now.") and e.svc.via[-1] == HELPER
+    assert e.svc.sent[-1][:2] == ("telegram", "5551") and "Your bot @bot222222 is connected." in e.svc.sent[-1][2] and e.svc.via[-1] == HELPER
+    assert e.tg.of("sendMessage")[-1][1]["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://t.me/bot222222"
     assert "telegram bot connected" in json.dumps(e.sql("select event from audit_log"))
     assert tg_get(e)["connected"] is True
     for blob in (caplog.text, json.dumps(e.sql("select event, before, after from audit_log"), default=str), e.svc.sent[-1][2]):
@@ -99,7 +101,7 @@ def test_helper_webhook_registration_asks_for_managed_bot_updates(monkeypatch, c
     monkeypatch.setenv("LARIS_HELPER_WEBHOOK_SECRET", "s")
     monkeypatch.setenv("LARIS_HELPER_BOT_TOKEN", HELPER)
     setup_channels.main(["helper-webhook", "https://x.test/webhooks/telegram/helper"])
-    assert dict(seen)["setWebhook"]["allowed_updates"] == ["message", "managed_bot"]
+    assert dict(seen)["setWebhook"]["allowed_updates"] == ["message", "managed_bot", "callback_query"]
 
 
 def test_create_link_and_blocked_states(tge, monkeypatch):
@@ -134,26 +136,27 @@ def test_bot_settings_defaults_roundtrip_validation_and_owner_only(tge):
     g = e.c.get(URL, headers=e.O).json()
     d = webhooks.T["en"]
     assert g == {"welcome": d["welcome"], "help": d["help"], "language": "auto", "quick_replies": [],
-                 "after_hours": {"enabled": False, "message": d["after"], "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5, 6, 7]},
+                 "after_hours": {"enabled": False, "message": d["after"], "week": [[["09:00", "18:00"]]] * 7, "holidays": []},
                  "reactions": True, "defaults": {"welcome": d["welcome"], "help": d["help"], "after_hours_message": d["after"]}}
     r = put(e, {"welcome": "Hi\x00\x07 there", "language": "ms", "quick_replies": [" Price list ", "Opening hours"], "reactions": False,
-                "after_hours": {"enabled": True, "open": "08:30", "days": [5, 1, 1]}})
+                "after_hours": {"enabled": True, "week": FRIDAY}})
     assert r.status_code == 200, r.text
     v = r.json()
     assert v["welcome"] == "Hi there" and v["help"] == d["help"] and v["language"] == "ms" and v["reactions"] is False
     assert v["quick_replies"] == ["Price list", "Opening hours"]
-    assert v["after_hours"] == {"enabled": True, "message": d["after"], "open": "08:30", "close": "18:00", "days": [1, 5]}
+    assert v["after_hours"] == {"enabled": True, "message": d["after"], "week": FRIDAY, "holidays": []}
     assert e.c.get(URL, headers=e.O).json() == v
-    assert put(e, {"after_hours": {"message": "Back at 9"}}).json()["after_hours"]["open"] == "08:30"  # a partial update keeps the rest
+    assert put(e, {"after_hours": {"message": "Back at 9"}}).json()["after_hours"]["week"] == FRIDAY  # a partial update keeps the rest
     assert put(e, {"welcome": ""}).json()["welcome"] == d["welcome"]  # empty = the default
     assert e.sql("select welcome from tenant_bot_settings")[0]["welcome"] is None
     audit = json.dumps(e.sql("select event, after from audit_log where event like 'telegram bot settings%%'"))
     assert "telegram bot settings changed" in audit and "Back at 9" not in audit
     bad = [("welcome", {"welcome": "x" * 601}), ("help", {"help": "x" * 1001}), ("quick_replies", {"quick_replies": list("abcde")}),
            ("quick_replies", {"quick_replies": [""]}), ("quick_replies", {"quick_replies": ["  "]}), ("quick_replies", {"quick_replies": ["x" * 41]}),
-           ("after_hours.message", {"after_hours": {"message": "x" * 301}}), ("after_hours.open", {"after_hours": {"open": "25:00"}}),
-           ("after_hours.close", {"after_hours": {"close": "9:00"}}), ("after_hours.days", {"after_hours": {"days": [0]}}),
-           ("after_hours.days", {"after_hours": {"days": [8]}}), ("after_hours.days", {"after_hours": {"days": []}}),
+           ("after_hours.message", {"after_hours": {"message": "x" * 301}}), ("after_hours.week", {"after_hours": {"week": [[["25:00", "18:00"]]] * 7}}),
+           ("after_hours.week", {"after_hours": {"week": [[["09:00", "9:00"]]] * 7}}), ("after_hours.week", {"after_hours": {"week": [[["09:00"]]] * 7}}),
+           ("after_hours.week", {"after_hours": {"week": [[["09:00", "18:00"]]] * 6}}), ("after_hours.week", {"after_hours": {"week": [[]] * 7}}),
+           ("after_hours.holidays", {"after_hours": {"holidays": [{"from": "2030-02-02", "to": "2030-02-01"}]}}), ("after_hours.holidays", {"after_hours": {"holidays": [{"from": "soon", "to": "2030-02-01"}]}}),
            ("language", {"language": "fr"}), ("defaults", {"defaults": {}}), ("nonsense", {"nonsense": 1}), ("after_hours.nonsense", {"after_hours": {"nonsense": 1}})]
     for field, body in bad:
         r = put(e, body)
@@ -187,13 +190,13 @@ def test_start_sends_the_welcome_with_a_persistent_keyboard_and_help_the_help_te
     assert tg_b(e, key, "/start", sec).status_code == 200
     (_, sent), = e.tg.of("sendMessage")
     assert sent["text"] == "Welcome to the shop" and "parse_mode" not in sent
-    assert sent["reply_markup"] == {"keyboard": [[{"text": "Price list"}], [{"text": "Talk to us"}], [{"text": "Check JS-SEZ readiness"}]], "resize_keyboard": True, "is_persistent": True}  # the owner's buttons, then the JS-SEZ check
+    assert sent["reply_markup"] == {"keyboard": [[{"text": "Price list"}], [{"text": "Talk to us"}], [{"text": "📋 Check JS-SEZ readiness"}]], "resize_keyboard": True, "is_persistent": True}  # the owner's buttons, then the JS-SEZ check
     tg_b(e, key, "/help", sec, mid=2)
     assert e.svc.sent[-1][2] == "Send a list" and len(e.tg.of("sendMessage")) == 1  # /help has no keyboard
     put(e, {"quick_replies": []})
     tg_b(e, key, "/start", sec, mid=3)
     (_, sent), = e.tg.of("sendMessage")[1:]
-    assert sent["text"] == "Welcome to the shop" and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # no owner buttons: the check button alone
+    assert sent["text"] == "Welcome to the shop" and sent["reply_markup"]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]  # no owner buttons: the check button alone
 
 
 def test_start_for_a_business_without_settings_and_isolation_between_businesses(tge):
@@ -202,7 +205,7 @@ def test_start_for_a_business_without_settings_and_isolation_between_businesses(
     key, sec = biz(e, BOT_A, e.AO)  # the other business's bot
     tg_b(e, key, "/start", sec)
     (_, sent), = e.tg.of("sendMessage")
-    assert sent["text"] == webhooks.HELP and sent["reply_markup"]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
+    assert sent["text"] == webhooks.HELP.split("\n\n")[0] and sent["reply_markup"]["keyboard"] == [[{"text": "📋 Check JS-SEZ readiness"}]]  # the other business's "One" button is not here
 
 
 def test_legacy_env_bot_uses_the_same_settings(tge, monkeypatch):
@@ -214,25 +217,25 @@ def test_legacy_env_bot_uses_the_same_settings(tge, monkeypatch):
     upd = {"message": {"message_id": 1, "chat": {"id": 5}, "date": 1700000000, "text": "/start"}}
     assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "legacy"}).status_code == 200
     (tok, sent), = e.tg.of("sendMessage")
-    assert tok.startswith("333333") and sent["text"] == "Legacy welcome" and sent["reply_markup"]["keyboard"] == [[{"text": "Menu"}], [{"text": "Check JS-SEZ readiness"}]]
+    assert tok.startswith("333333") and sent["text"] == "Legacy welcome" and sent["reply_markup"]["keyboard"] == [[{"text": "Menu"}], [{"text": "📋 Check JS-SEZ readiness"}]]
 
 
 def test_after_hours_note_is_appended_only_outside_hours(tge, monkeypatch):
     e = tge
     e.stock_costs()
     e.ai.payload = {"items": [PART]}
-    put(e, {"language": "en", "after_hours": {"enabled": True, "message": "We are closed, back at 9.", "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5]}})
+    put(e, {"language": "en", "after_hours": {"enabled": True, "message": "We are closed, back at 9.", "week": worktime.week_of("09:00", "18:00", [1, 2, 3, 4, 5])}})
     key, sec = biz(e)
     for i, (now, late) in enumerate([(WED_NOON, False), (WED_NIGHT, True), (datetime(2026, 10, 31, 12, 0, tzinfo=pipeline.MY), True)]):  # Saturday noon: not a selected day
         monkeypatch.setattr(webhooks, "_now", lambda now=now: now)
         tg_b(e, key, "10 small parts", sec, mid=i + 1)
         out = e.svc.sent[-1][2]
-        assert out.startswith("Thanks, we received your enquiry") and out.endswith("\n\nWe are closed, back at 9.") == late, out
+        assert out.startswith("✅ Thanks, we received your enquiry") and out.endswith("\n\nWe are closed, back at 9.") == late, out
     put(e, {"after_hours": {"enabled": False}})
     monkeypatch.setattr(webhooks, "_now", lambda: WED_NIGHT)
     tg_b(e, key, "10 small parts", sec, mid=9)
     assert "closed" not in e.svc.sent[-1][2]
-    put(e, {"after_hours": {"enabled": True, "message": "", "open": "22:00", "close": "06:00", "days": [3]}})  # overnight window, default message
+    put(e, {"after_hours": {"enabled": True, "message": "", "week": worktime.week_of("22:00", "06:00", [3])}})  # overnight window, default message
     tg_b(e, key, "10 small parts", sec, mid=10)
     assert e.svc.sent[-1][2].endswith(webhooks.T["en"]["after"])  # 20:00 is outside 22:00-06:00
 
@@ -246,7 +249,7 @@ def test_language_choice(tge, lang, text, word):
     put(e, {"language": lang})
     key, sec = biz(e)
     tg_b(e, key, text, sec)
-    assert e.svc.sent[-1][2].startswith(word)
+    assert e.svc.sent[-1][2].startswith("✅ " + word)
 
 
 def test_malay_clarify_welcome_and_apology(tge):
@@ -255,12 +258,12 @@ def test_malay_clarify_welcome_and_apology(tge):
     put(e, {"language": "auto"})
     key, sec = biz(e)
     tg_b(e, key, "tolong beri harga", sec)
-    assert e.svc.sent[-1][2].startswith("Maaf, kami tidak pasti") and "Sila balas" in e.svc.sent[-1][2]
+    assert e.svc.sent[-1][2].startswith("🤔 Maaf, kami tidak pasti") and "Sila balas" in e.svc.sent[-1][2]
     tg_b(e, key, "/start", sec, mid=2)
-    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"]  # nothing in "/start" says Malay
+    assert e.tg.of("sendMessage")[-1][1]["text"] == webhooks.T["en"]["welcome"].split("\n\n")[0]  # nothing in "/start" says Malay
     put(e, {"language": "ms"})
     tg_b(e, key, "/start", sec, mid=3)
-    assert e.tg.of("sendMessage")[-1][1]["text"].startswith("Hai!")
+    assert e.tg.of("sendMessage")[-1][1]["text"].startswith("👋 Hai!")
     assert webhooks.T["en"].keys() == webhooks.T["ms"].keys() and all(webhooks.T["ms"].values())
     e.ai.fail = True
     e.ai.payload = {"items": [PART]}

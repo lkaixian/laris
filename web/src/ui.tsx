@@ -14,7 +14,7 @@ const S = {
   notSet: { en: 'Not set', ms: 'Belum ditetapkan', zh: '未设置', ta: 'அமைக்கப்படவில்லை' },
   wrong: { en: 'Something went wrong.', ms: 'Ada masalah berlaku.', zh: '出了点问题。', ta: 'ஏதோ தவறு ஏற்பட்டது.' },
   denied: { en: DENIED, ms: 'Anda tiada kebenaran untuk berbuat demikian. Tanya pemilik.', zh: '您没有权限执行此操作。请询问老板。', ta: 'இதைச் செய்ய உங்களுக்கு அனுமதி இல்லை. உரிமையாளரிடம் கேளுங்கள்.' },
-  ai: { en: 'The AI reading service is unavailable (ilmu_unavailable). Nothing was saved.', ms: 'Perkhidmatan bacaan AI tidak tersedia (ilmu_unavailable). Tiada apa yang disimpan.', zh: 'AI 读取服务暂时无法使用 (ilmu_unavailable)。没有保存任何内容。', ta: 'AI வாசிப்புச் சேவை கிடைக்கவில்லை (ilmu_unavailable). எதுவும் சேமிக்கப்படவில்லை.' },
+  ai: { en: 'The AI cannot read this right now. Nothing was saved. Try again in a minute, or type the lines in yourself.', ms: 'AI tidak dapat membacanya sekarang. Tiada apa yang disimpan. Cuba lagi sebentar lagi, atau taip barisnya sendiri.', zh: 'AI 暂时无法读取。没有保存任何内容。请稍后再试，或自行输入明细。', ta: 'AI ஆல் இப்போது இதைப் படிக்க முடியவில்லை. எதுவும் சேமிக்கப்படவில்லை. ஒரு நிமிடத்தில் மீண்டும் முயலுங்கள், அல்லது வரிகளை நீங்களே உள்ளிடுங்கள்.' },
   ref: { en: 'Reference:', ms: 'Rujukan:', zh: '参考编号：', ta: 'குறிப்பு எண்:' },
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சிக்கவும்' },
   nothing: { en: 'Nothing here yet.', ms: 'Belum ada apa-apa di sini.', zh: '这里还没有内容。', ta: 'இங்கே இன்னும் எதுவும் இல்லை.' },
@@ -44,12 +44,13 @@ export const focusTop = (preventScroll = false) => (document.querySelector<HTMLE
 // path === null means "do not fetch" (a call that only some roles can make).
 export function useFetch<T>(path: string | null) {
   const [s, set] = useState<{ data?: T; error?: string; err?: unknown; loading: boolean }>({ loading: path !== null })
-  const [n, setN] = useState(0)
+  const [n, setN] = useState(0), quiet = useRef(false)
   useEffect(() => {
+    const soft = quiet.current; quiet.current = false
     if (path === null) return set({ loading: false })
     let live = true
-    set(p => ({ ...p, loading: true, error: undefined, err: undefined }))
-    api<T>('GET', path).then(data => live && set({ data, loading: false }), e => live && set({ loading: false, error: errText(e), err: e }))
+    if (!soft) set(p => ({ ...p, loading: true, error: undefined, err: undefined }))
+    api<T>('GET', path).then(data => live && set({ data, loading: false }), e => live && set(p => soft && p.data ? p : { loading: false, error: errText(e), err: e }))
     return () => { live = false }
   }, [path, n])
   // Back online: a load that failed is tried again (one that worked is left alone).
@@ -57,19 +58,31 @@ export function useFetch<T>(path: string | null) {
   useEffect(() => { if (!failed) return; const h = () => setN(x => x + 1); addEventListener('laris:online', h); return () => removeEventListener('laris:online', h) }, [failed])
   // Something changed the data from outside this page (the floating assistant after a confirmed action): load again.
   useEffect(() => { const h = () => setN(x => x + 1); addEventListener('laris:changed', h); return () => removeEventListener('laris:changed', h) }, [])
-  return { ...s, reload: () => setN(x => x + 1) }
+  return { ...s, reload: () => setN(x => x + 1), look: () => { quiet.current = true; setN(x => x + 1) } }  // look: for a page that keeps itself fresh. If it fails, what is on screen stays
+}
+
+// For something that also changes elsewhere (in Telegram, on a phone): load again when the person comes back to this window, and every `ms` while it is in view (0: only then).
+export function useLookAgain(reload: () => void, ms: number) {
+  const now = useRef(reload)
+  useEffect(() => { now.current = reload })
+  useEffect(() => {
+    const look = () => { if (!document.hidden) now.current() }
+    const i = ms ? setInterval(look, ms) : undefined
+    addEventListener('focus', look); document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(i); removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
+  }, [ms])
 }
 
 // One in-flight action with a shared error shape. Retry is offered when the failure is the AI service or the network.
 export function useAction() {
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<{ text: string; retry: boolean }>()
+  const [err, setErr] = useState<{ text: string; retry: boolean; ai?: boolean }>()
   const run = async (fn: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setErr(undefined)
     try { await fn() } catch (e) {
       const ai = e instanceof ApiError && e.code === 'ilmu_unavailable'
-      setErr({ text: ai ? t(S.ai) : msg(e), retry: ai || (e instanceof ApiError && e.code === 'network') })
+      setErr({ ai, text: ai ? t(S.ai) : msg(e), retry: ai || (e instanceof ApiError && e.code === 'network') })
       if (e instanceof ApiError) e.shown = true
     } finally { setBusy(false) }
   }
@@ -290,7 +303,7 @@ export const stageLabel = (s: string) => txOr(`st.${s}`, STATUS_LABEL[s] ?? s.re
 export const STATUS_CHIP: Record<string, string> = {
   received: 'draft', draft: 'draft', parsed: 'draft', waiting: 'draft', needs_review: 'warn',
   reviewed: 'approved', approved: 'approved', ready: 'approved', confirmed: 'approved', in_cost_book: 'approved',
-  sent: 'sent', read: 'read', accepted: 'accepted', job_created: 'job_created', rejected: 'rejected',
+  sent: 'sent', read: 'read', accepted: 'accepted', job_created: 'job_created', signed: 'accepted', issued: 'approved', void: 'expired', rejected: 'rejected',
   expired: 'expired', cancelled: 'expired', superseded: 'expired', discarded: 'expired',
 }
 export function Status({ v }: { v: string }) {

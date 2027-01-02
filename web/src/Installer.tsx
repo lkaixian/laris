@@ -21,6 +21,7 @@ const S = {
   gets: x('It receives your name, {0} and the key of the licence above. It never receives your password.', 'Ia menerima nama anda, {0} dan kunci bagi lesen di atas. Ia tidak pernah menerima kata laluan anda.', '它会收到您的姓名、{0} 和上面许可证的密钥，绝不会收到您的密码。', 'அது உங்கள் பெயர், {0}, மேலே உள்ள உரிமத்தின் விசை ஆகியவற்றைப் பெறும். உங்கள் கடவுச்சொல்லை ஒருபோதும் பெறாது.'),
   gets0: x('It receives your name and {0}. It never receives your password.', 'Ia menerima nama anda dan {0}. Ia tidak pernah menerima kata laluan anda.', '它会收到您的姓名和 {0}，绝不会收到您的密码。', 'அது உங்கள் பெயரையும் {0} ஐயும் பெறும். உங்கள் கடவுச்சொல்லை ஒருபோதும் பெறாது.'),
   lic: x('Licence for this server', 'Lesen untuk pelayan ini', '此服务器的许可证', 'இந்தச் சர்வருக்கான உரிமம்'),
+  anyone: x('No limit on people, until {1}', 'Tiada had bilangan orang, sehingga {1}', '人数不限，至 {1}', 'ஆட்களுக்கு வரம்பு இல்லை, {1} வரை'),
   seats: x('{0} people, until {1}', '{0} orang, sehingga {1}', '{0} 人，至 {1}', '{0} பேர், {1} வரை'),
   none: x('No licence key found for {0}', 'Tiada kunci lesen ditemui untuk {0}', '未找到 {0} 的许可证密钥', '{0} க்கு உரிம விசை எதுவும் கிடைக்கவில்லை'),
   none1: x('Ask us for one here. You can press Allow now all the same: LARIS is installed and opens for reading only until the licence is there.', 'Minta daripada kami di sini. Anda tetap boleh menekan Benarkan sekarang: LARIS dipasang dan dibuka untuk bacaan sahaja sehingga lesen tersedia.', '您可以在这里向我们申请。现在也可以按“允许”：LARIS 会安装好，在有许可证之前只能查看。', 'இங்கே எங்களிடம் கேளுங்கள். இப்போதே அனுமதி அழுத்தலாம்: LARIS நிறுவப்படும், உரிமம் வரும் வரை படிக்க மட்டும் திறக்கும்.'),
@@ -35,7 +36,7 @@ const S = {
   acc: x('Open Account', 'Buka Akaun', '打开账户', 'கணக்கைத் திற'),
   other: x('Use another account', 'Guna akaun lain', '使用其他账户', 'வேறு கணக்கைப் பயன்படுத்து'),
 }
-interface Found { computer: string; system: string; elsewhere: boolean; email: string | null; licences: { id: string; name: string; org: string; seats: number; expires_at: string | null }[] }
+interface Found { computer: string; system: string; elsewhere: boolean; email: string | null; licences: { id: string; name: string; org: string; seats: number | null; expires_at: string | null }[] }
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 export function Installer({ org, owner, hash }: { org: string; owner: boolean; hash: string }) {
@@ -92,7 +93,7 @@ function Decide({ code }: { code: string }) {
               {s.data.licences.map((l, i) => (
                 <label key={l.id} className="flex min-h-11 items-center gap-3 rounded-ui border border-soft p-3">
                   <input type="radio" name="licence" className="size-5 shrink-0" checked={(pick ?? s.data!.licences[0].id) === l.id} onChange={() => setPick(l.id)} autoFocus={i === 0} />
-                  <span className="min-w-0"><span className="block break-words font-semibold">{l.name}: {l.org}</span><span className="text-sm text-muted">{t(S.seats).replace('{0}', String(l.seats)).replace('{1}', day(l.expires_at))}</span></span>
+                  <span className="min-w-0"><span className="block break-words font-semibold">{l.name}: {l.org}</span><span className="text-sm text-muted">{t(l.seats === null ? S.anyone : S.seats).replace('{0}', String(l.seats)).replace('{1}', day(l.expires_at))}</span></span>
                 </label>))}
             </fieldset>) : (
             <section className="grid gap-2 rounded-ui border border-soft p-3">

@@ -16,7 +16,11 @@ say() { printf '%s\n' "$*"; }
 ok() { printf '%s%s%s\n' "$G" "$*" "$N"; }
 warn() { printf '%s%s%s\n' "$Y" "$*" "$N" >&2; }
 die() { printf '%s%s%s\n' "$R" "$*" "$N" >&2; exit 1; }
-dc() { docker compose "$@"; }
+zone() { local z; z="$(timedatectl show -p Timezone --value 2>/dev/null || true)"; [ -n "$z" ] || z="$(readlink -f /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"; echo "${z:-UTC}"; }  # the time zone of this server
+dc() {  # backup times follow the clock of this server, unless LARIS_TZ in .env says otherwise
+  if [ -z "${LARIS_TZ:-}" ] && [ -z "$(env_get LARIS_TZ)" ]; then LARIS_TZ="$(zone)"; export LARIS_TZ; fi
+  docker compose "$@"
+}
 installed() { [ -f "$ENVF" ]; }
 path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
 ME="$ROOT/enterprise/laris.sh"; if grep -qsF "$ME" /usr/local/bin/laris "$HOME/.local/bin/laris"; then ME=laris; fi  # what people have to type
@@ -206,7 +210,7 @@ cmd_install() {
   if [ -n "$owner_email" ] && [ "$(signed email)" != "$(tr '[:upper:]' '[:lower:]' <<< "$owner_email")" ]; then rm -f "$ACCOUNT"; fi  # that sign-in was somebody else's
   owner_email="${owner_email:-$(signed email)}"; biz="${biz:-$(signed business)}"; owner_name="${owner_name:-$(signed name)}"; pubkey="${pubkey:-$(signed public_key)}"
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
-  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
+  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larisniagaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
 
   if [ "$tls" = 1 ] && [ -z "$domain" ]; then
@@ -245,7 +249,7 @@ cmd_install() {
 
   mkdir -p backup-config; chmod 700 backup-config
   say "Building and starting LARIS. The first time this takes several minutes."
-  dc build --pull app backup 2>&1 | tail -n 3
+  dc build --pull app backup db 2>&1 | tail -n 3
   dc up -d
   wait_ready 420 || { warn "LARIS did not become ready in time. Run: $ME logs app"; exit 1; }
 
@@ -428,11 +432,12 @@ only_levels() {  # only_levels WARNING,ERROR: lets those lines of a log through
 cmd_logs() {
   need_installed
   local part=app want="" l
-  while [ $# -gt 0 ]; do case "$1" in --level) want="${2:-}"; want="${want^^}"; want="${want// /}"; shift 2 ;; *) part="$1"; shift ;; esac; done
+  local f=(-f)
+  while [ $# -gt 0 ]; do case "$1" in --level) want="${2:-}"; want="${want^^}"; want="${want// /}"; shift 2 ;; --no-follow) f=(); shift ;; *) part="$1"; shift ;; esac; done
   for l in ${want//,/ }; do case "$l" in DEBUG | INFO | WARNING | ERROR) ;; *) die "--level takes one or more of DEBUG, INFO, WARNING, ERROR, with commas between them" ;; esac; done
   if [ "$part" = all ]; then part=""; fi
   say "The log of ${part:-all parts}${want:+, only $want}. Ctrl+C ends it."
-  if [ -z "$want" ]; then dc logs --tail 200 -f ${part:+"$part"}; else dc logs --no-color --tail 2000 -f ${part:+"$part"} | only_levels "$want"; fi
+  if [ -z "$want" ]; then dc logs --tail 200 ${f[@]+"${f[@]}"} ${part:+"$part"}; else dc logs --no-color --tail 2000 ${f[@]+"${f[@]}"} ${part:+"$part"} | only_levels "$want"; fi
 }
 # Starting by itself: Docker starts LARIS with the computer and starts again what ends; scripts/healthy.py ends what hangs; and on a server with systemd a look every
 # five minutes brings back what is gone altogether. .off = stopped by the owner, so it stays off.
@@ -611,7 +616,7 @@ cmd_licence() {  # whose LARIS this is; another key, and with --owner another ad
 cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
   need_installed
   local -a a=("$@"); local s=0; [ -t 0 ] && [ "$YES" = 0 ] && s=1
-  case " $* " in *" off "* | *" --help "* | *" -h "*) s=0 ;; esac
+  case " $* " in *" off "* | *" new "* | *" --help "* | *" -h "*) s=0 ;; esac
   if [ "$s" = 1 ] && [ "${1:-}" = whatsapp ] && [[ " $* " != *" --number "* ]]; then local n; read -r -p "The phone number ID (digits), from the WhatsApp page of your app at Meta: " n </dev/tty; a+=(--number "$n"); fi
   if [ "$s" = 1 ] && [ -n "${1:-}" ] && [ -z "${LARIS_VALUE:-}" ]; then
     case "$1" in telegram) read -r -s -p "The token @BotFather gave you (it stays hidden): " LARIS_VALUE </dev/tty; echo ;;
@@ -676,6 +681,11 @@ own_config() {  # Docker makes this folder itself, as root, when it is not there
   chmod 700 backup-config
 }
 free_folders() { local n; for n in 1 2 3; do grep -qs "\"/folder$n\"" "$PLACES" || env_unset "BACKUP_FOLDER$n"; done; }
+cmd_aitools() {  # AI control: what an AI tool may do with this server: enterprise/aitools.py, on this server itself, because it runs these commands
+  need_installed
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null || die "AI control needs Python 3.10 or newer on this server. For example: sudo apt install python3"
+  exec python3 "$ROOT/enterprise/aitools.py" "$@"
+}
 cmd_places() {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
   need_installed
   local had=0 rc=0 i n folder="" at; local -a a=("$@") e=()
@@ -766,7 +776,7 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
   dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$old" "$dump"
   copy_code "$1" "$ROOT"
-  if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
+  if dc build --pull app backup db 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
     write_timer; write_watch; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
   else
     warn "The new version did not start. Going back to $old automatically."
@@ -776,31 +786,40 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
 }
 
 SITE=https://larisniaga.com UNIT=/etc/systemd/system/laris-update
+update_at() { local t; t="$(env_get UPDATE_AT)"; if [[ "$t" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then echo "$t"; else echo 02:00; fi; }  # the owner's time, by the clock of this server
+clock() { date '+%H:%M (UTC%:z)'; }
+update_time() { local a n; a="$(update_at)"; n="$(date +%H:%M)"; [ $(((10#${n%:*} * 60 + 10#${n#*:} - 10#${a%:*} * 60 - 10#${a#*:} + 1440) % 1440)) -lt 180 ]; }  # for three hours from then on, so a look made up for in the daytime installs nothing
 write_timer() {  # looks for a new version once a day; an offline installation never contacts anybody by itself
   { has_systemd && [ "$(id -u)" = 0 ]; } || return 0
   if [ -z "$(env_get LARIS_CLOUD_URL)" ]; then no_timer; return; fi
   printf '[Unit]\nDescription=LARIS Enterprise: look for a new version\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nEnvironment=HOME=/root LARIS_YES=1\nExecStart=/bin/bash "%s/enterprise/laris.sh" update --night\n' "$ROOT" > "$UNIT.service"
-  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version once a day\n\n[Timer]\nOnCalendar=*-*-* 02:00\nRandomizedDelaySec=2h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version once a day\n\n[Timer]\nOnCalendar=*-*-* %s\nRandomizedDelaySec=20min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' "$(update_at)" > "$UNIT.timer"
   systemctl daemon-reload && systemctl enable --now laris-update.timer >/dev/null 2>&1 || warn "The daily look for a new version could not be switched on."
 }
 no_timer() { if [ -f "$UNIT.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disable --now laris-update.timer >/dev/null 2>&1 || true; rm -f "$UNIT.timer" "$UNIT.service"; systemctl daemon-reload || true; fi; }
 newer_noted() { local v; v="$(cut -d' ' -f1 "$ROOT/.update" 2>/dev/null)" || true; if [ -n "$v" ] && [ "$v" != "$(version)" ] && [ "$(newer "$(version)" "$v")" = "$v" ]; then echo "$v"; fi; }  # a newer version the last look found
 tell_newer() { local v; v="$(newer_noted)"; if [ -n "$v" ]; then warn "Version $v is out. Get it with: $ME update"; fi; }
 
+channel() { if [ "$(env_get CHANNEL)" = nightly ]; then echo nightly; else echo release; fi; }  # release: versions that were on nightly first
+
 update_online() {  # update_online check|ask|night
   local base f got file; local -a o
   base="$(env_get LARIS_CLOUD_URL)"
   if [ "$1" = night ] && [ -z "$base" ]; then return 0; fi
   base="${base:-$SITE}"
-  f="$(dc run --rm --no-deps -T app python scripts/release.py newest "$base" -linux.run 2>/dev/null)" || die "No newer version could be looked up at $base. Is this computer online?"
+  f="$(dc run --rm --no-deps -T app python scripts/release.py newest "$base" -linux.run "$(channel)" 2>/dev/null)" || die "No newer version could be looked up at $base. Is this computer online?"
   mapfile -t o <<<"$(tr -d '\r' <<<"$f")"  # version, name, size, SHA-256, signature
   printf '%s %s\n' "${o[0]}" "$(date +%F)" > "$ROOT/.update"
-  if [ -z "$(newer_noted)" ]; then say "You run $(version), the newest version."; return 0; fi
+  if [ -z "$(newer_noted)" ]; then
+    if [ "${o[0]}" = "$(version)" ]; then say "You run $(version), the newest version."
+    else say "You run $(version). The newest $(channel) version is ${o[0]}, which is older: LARIS updates again when one is newer than yours."; fi
+    return 0
+  fi
   say "Version ${o[0]} is out ($((o[2] / 1000000)) MB). You run $(version)."
   case "$1" in
     check) return 0 ;;
     night) if [ "$(env_get AUTO_UPDATE)" != 1 ] || [ "$(cat "$ROOT/.update-tried" 2>/dev/null)" = "${o[0]}" ]; then return 0; fi
-      case "$(date +%H)" in 02 | 03 | 04) ;; *) return 0 ;; esac  # a look made up for in the daytime installs nothing
+      update_time || return 0
       echo "${o[0]}" > "$ROOT/.update-tried" ;;  # a version that failed is not tried again by itself
   esac
   [ -n "${o[4]:-}" ] || die "It is not signed for updates over the internet yet. Get the file from $base/download/enterprise and run it."
@@ -825,10 +844,13 @@ cmd_update() {
     --check) how=check; shift ;; --night) how=night; shift ;;
     --auto)
       case "${2:-}" in
-        on) [ -f "$UNIT.timer" ] || write_timer; [ -f "$UNIT.timer" ] || die "This works on a server with systemd that is not set up as offline. Run it with sudo."
-          env_set AUTO_UPDATE 1; ok "New versions are installed by themselves at night, between 2 and 5. Your data is backed up first, and LARIS goes back if a version does not start." ;;
+        on | [0-9]:[0-5][0-9] | [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9])
+          { has_systemd && [ "$(id -u)" = 0 ] && [ -n "$(env_get LARIS_CLOUD_URL)" ]; } || die "This works on a server with systemd that is not set up as offline. Run it with sudo."
+          case "$2" in on) ;; ?:*) env_set UPDATE_AT "0$2" ;; *) env_set UPDATE_AT "$2" ;; esac
+          write_timer; [ -f "$UNIT.timer" ] || die "The daily look for a new version could not be set up."
+          env_set AUTO_UPDATE 1; ok "New versions are installed by themselves at $(update_at) or up to 20 minutes later, by the clock of this server: it is $(clock) here now. Your data is backed up first, and LARIS goes back if a version does not start." ;;
         off) env_unset AUTO_UPDATE; ok "New versions are installed only when you say so." ;;
-        *) die "usage: update --auto on | off" ;;
+        *) die "usage: update --auto on | off | a time such as 03:30 (24 hours, by the clock of this server)" ;;
       esac; return ;;
     *) tar="$1"; shift ;;
   esac; done
@@ -850,14 +872,26 @@ cmd_update() {
   put_version "$UNPACKED"
 }
 
+cmd_channel() {  # nothing is installed by choosing one
+  need_installed
+  case "${1:-}" in
+    nightly) confirm "Nightly gets each new version at once, with faults that nobody has seen yet. Your data is backed up before every update. Change to Nightly?" || die "Cancelled, nothing changed."; env_set CHANNEL nightly; rm -f "$ROOT/.update" ;;
+    release) env_unset CHANNEL; rm -f "$ROOT/.update" ;;
+    "") ;;
+    *) die "usage: channel [release | nightly]" ;;
+  esac
+  ok "This server gets $(channel) versions."
+  update_online check
+}
+
 cmd_security() {
   need_installed
   preflight
   say "Security update: fresh base images and operating-system packages for LARIS, the database and HTTPS. Your data is backed up first."
   local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$(version)" "$dump"
-  dc pull db caddy 2>&1 | tail -n 2 || true
-  if dc build --pull --no-cache app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
+  dc pull caddy 2>&1 | tail -n 2 || true
+  if dc build --pull --no-cache app backup db 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
     ok "Updated. The code is the same version ($(version)); the system layers underneath are current."
     say "Host operating-system updates (apt, dnf) are yours to apply as usual."
   else
@@ -937,7 +971,7 @@ cmd_uninstall() {
   fi
   no_timer; no_watch
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
-  docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
+  docker image rm laris-app:current laris-app:previous laris-backup:local laris-db:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
   rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
   if grep -qs "$ROOT/enterprise/laris.sh" "$(path_file)"; then rm -f "$(path_file)"; fi
@@ -962,6 +996,7 @@ MENU=(  # group | what it says | command
   "|Backup places: where copies go, and how it went|places"
   "|Add storage you own as a backup place|offsite"
   "Versions|Update LARIS|update"
+  "Versions|Choose which versions this server gets|channel"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
   "Settings|Sign in with your LARIS account: finds your licence|signin"
@@ -971,6 +1006,7 @@ MENU=(  # group | what it says | command
   "|A home page of your own|site"
   "|AI|ai"
   "|Telegram and WhatsApp|chats"
+  "|AI control: what an AI tool may do here|aitools"
   "|New password for somebody|reset-owner"
   "|Devices that may sign in|devices"
   "Run|Start|start"
@@ -994,18 +1030,20 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
       case "$a" in Warn*) printf '%s\n' --level WARNING,ERROR ;; Only*) printf '%s\n' --level ERROR ;; esac ;;
     restore) mapfile -t all < <(ls -t backups/*.sql.gz 2>/dev/null | head -9); [ "${#all[@]}" -gt 0 ] || { warn "There is no backup in $ROOT/backups yet."; return 1; }
       pick "Which backup?" "${all[@]}" || return 1 ;;
-    update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at night" "Install only when I say so")" || return 1
+    update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at a time I choose" "Install only when I say so")" || return 1
       case "$a" in
-        Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
+        Look*) ;; *choose) read -r -p "At what time? 24 hours, for example 03:30. It is $(clock) on this server (empty for $(update_at)): " a </dev/tty; printf -- '--auto\n%s\n' "${a:-$(update_at)}" ;; *so) printf -- '--auto\noff\n' ;;
         *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
+    channel) a="$(pick "Which versions? Now: $(channel)" "Release: they were on Nightly first and held up" "Nightly: each new version at once")" || return 1
+      case "$a" in Rel*) echo release ;; *) echo nightly ;; esac ;;
     licence) cmd_licence >&2 || true; read -r -p "Another licence key (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
-    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
-      case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
+    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Create a Telegram bot with the LARIS bot" "Connect a Telegram bot with its token" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
+      case "$a" in Create*) printf 'telegram\nnew\n' ;; Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
     devices) a="$(pick "Devices that may sign in" "See the list" "Approve a device" "Refuse a device" "Remove a device" "Let any device sign in")" || return 1
       case "$a" in See*) ;; Let*) echo off ;; *) cmd_devices >&2 || true; local w="${a%% *}"; read -r -p "Its code, from the list (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n%s\n' "${w,,}" "$a" ;; esac ;;
     limits) a="$(pick "Limits and alerts" "See them" "Change a limit" "Tell me on Telegram" "Tell me by email" "Send a test")" || return 1
@@ -1076,8 +1114,10 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.
                  ai cloud, ai own KEY (ILMU), ai add NAME --url ADDRESS --text MODEL --photo MODEL --voice MODEL --limit CALLS --warn CALLS,
                  ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
-   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
-                 and off after either one takes it away
+   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram new lets the LARIS bot make one;
+                 chats telegram, chats whatsapp --number ID, and off after either one takes it away (--bot NAME when you have several, up to 10)
+   aitools       AI control, what an AI tool may do with this server: on, off, add NAME --may look|care|full, change NAME, remove NAME, yes NUMBER, no NUMBER, log;
+                 aitools change --help says more
    reset-owner   give someone a new password when they cannot sign in
    devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;
                  devices off lets any device in
@@ -1089,7 +1129,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)
  Versions
    update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
-                 --check only looks; --auto on installs new versions at night, --auto off does not (that is how it starts); update FILE takes a file you have
+                 --check only looks; --auto 03:30 installs new versions by itself at that time, by this server's clock, --auto off does not (that is how it starts); update FILE takes a file you have
+   channel       which versions this server gets: channel release (how it starts), or channel nightly for each new version at once
    security      refresh the system parts under LARIS; do it about once a month
    rollback      roll back to the version from before the last update; --with-data puts the data back too
  Mend or remove
@@ -1106,14 +1147,16 @@ main() {
     set -- "${given[@]}"
   fi
   if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
+  if [ "${1:-}" = mcp ] && [ ! -r "$ENVF" ]; then die "AI control has to be started as root: $ME aitools says how."; fi
   if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
+  if [ "$(env_get LARIS_CLOUD_URL)" = https://laris.larmkx.com ]; then env_set LARIS_CLOUD_URL "$SITE"; fi  # set up before we moved: the same service, at its new address
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
-    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
-    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; aitools) cmd_aitools aitools "$@" ;; mcp) cmd_aitools mcp "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
+    update) cmd_update "$@" ;; channel) cmd_channel "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
     *) warn "There is no command \"$c\". $ME help lists them all."; exit 2 ;;

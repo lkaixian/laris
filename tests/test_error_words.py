@@ -81,3 +81,11 @@ def test_a_comparison_of_supplier_quotes_is_explained_in_the_reader_s_language()
     out = buyside.compare_quotes([q("A", "10", 5, 92), q("B", "10", 5), q("C", "12", 4), q("D", "13", 9)])
     bits = [b for x in out["quotes"] for b in x["why"].split(", ")] + [out["note"]]
     assert len(bits) == 9 and all(say(b, lang) != b for b in bits for lang in ("ms", "zh", "ta")), bits
+
+
+def test_another_service_down_is_a_503():
+    """A 502 or 504 of ours never reaches anybody: Cloudflare shows its own page, and the apps say that LARIS is not there."""
+    import pathlib
+    import re
+    bad = [str(f) for f in pathlib.Path("src").rglob("*.py") if re.search(r"(ApiError|HTTPException|status_code=)\(?\s*50[24]\b", f.read_text(encoding="utf-8"))]
+    assert not bad

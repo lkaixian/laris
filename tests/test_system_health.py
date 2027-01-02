@@ -93,6 +93,14 @@ def test_services_list_shape_and_states(env, monkeypatch):
     sv = {s["key"]: s["state"] for s in get(env).json()["services"]}
     assert sv["ilmu"] == "set" and sv["scheduler"] in ("ok", "warn")
     assert "sekret-ilmu" not in get(env).text
+    monkeypatch.setenv("AI_SERVICES_KEYS", "")
+    by = lambda: {s["key"]: s.get("by") for s in get(env).json()["services"]}  # noqa: E731
+    for k in ("RUNPOD_VISION_URL", "RUNPOD_API_KEY", "ILMU_BASE_URL"):
+        monkeypatch.delenv(k, raising=False)
+    assert by()["ilmu"] == by()["vision"] == "ILMU" and by()["email"] is None
+    monkeypatch.setenv("RUNPOD_VISION_URL", "https://pod.example/v1")
+    monkeypatch.setenv("RUNPOD_API_KEY", "sekret-rp")
+    assert by()["vision"] == "Photo reader" and "pod.example" not in get(env).text
 
 
 def test_a_test_may_leave_the_scheduler_state_dirty():
@@ -112,3 +120,9 @@ def test_on_our_service_a_shop_owner_sees_only_what_a_shop_can_fix(env, monkeypa
     assert not codes(env) & server and "privacy_dpo_missing" in codes(env)
     env.sql("update users set email='admin@example.test', email_verified_at=now() where role='owner'")
     assert "secret_key_unset" in codes(env)
+
+
+def test_a_database_error_in_one_check_leaves_the_others(env, monkeypatch):
+    monkeypatch.setattr(health, "CHECKS", (lambda ctx: ctx.conn.execute("select no_such_column from tenants"), health.privacy_dpo_missing))
+    r = env.c.get("/api/system/health", headers=env.O)
+    assert r.status_code == 200 and [i["code"] for i in r.json()["items"]] == ["privacy_dpo_missing"]

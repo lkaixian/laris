@@ -33,7 +33,9 @@ def bots() -> dict[str, tuple]:
     env = lambda n: os.environ.get(n, "").strip()  # noqa: E731
     out = {t: (kind, None) for kind, t in (("env", env("TELEGRAM_BOT_TOKEN")), ("helper", env("LARIS_HELPER_BOT_TOKEN"))) if t}
     with db.tx("staff", "system:telegram", tenant=db.ALL_TENANTS) as c:
-        rows = c.execute("select tenant_id, bot_id, token_enc from tenant_telegram_bots").fetchall()
+        rows = c.execute(f"select tenant_id, bot_id, token_enc from {tgbots.EVERY}").fetchall()
+        if c.execute("select 1 from tenants where server_bot_off limit 1").fetchone():  # only the business it is for can take it away
+            out.pop(env("TELEGRAM_BOT_TOKEN"), None)
     for r in rows:
         try:
             out[tgbots.decrypt(r["token_enc"])] = ("business", r)
@@ -46,7 +48,7 @@ def ask(svc, token: str, offset: int | None, wait: int) -> tuple[int | None, flo
     """One question to Telegram and the work it brings -> (where to go on, seconds to rest)."""
     from .api import webhooks
     try:
-        got = telegram.get_updates(offset, wait, client=svc.http, token=token, updates=("message", "managed_bot"))
+        got = telegram.get_updates(offset, wait, client=svc.http, token=token, updates=telegram.HELPER_UPDATES)
     except (RuntimeError, httpx.HTTPError, OSError, ValueError, KeyError) as e:
         code = str(e)[-3:] if isinstance(e, RuntimeError) else ""
         if code == "409":  # a web address from before is still set, or somebody else asks with the same token

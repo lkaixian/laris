@@ -20,7 +20,7 @@ def test_plans_list_the_free_plan_with_its_limit(env):
     plans = {p["key"]: p for p in env.c.get("/api/license/plans").json()["plans"]}
     assert [p["price"] for p in env.c.get("/api/license/plans", headers={"Accept-Language": "ms"}).json()["plans"]][0] == "Percuma"
     assert plans["free"] == {"key": "free", "name": "Free", "seats": 1, "quotes_month": 20, "price": "Free"}
-    assert plans["pro"]["quotes_month"] is None and plans["pro"]["price"] == "RM 499 / month"
+    assert plans["pro"]["quotes_month"] is None and plans["pro"]["price"] == "RM 169 / month"
 
 
 def test_the_numbers_are_the_requirement(env):
@@ -52,7 +52,7 @@ def test_with_the_flag_a_business_without_a_licence_is_free_and_can_work(env, fr
     with db.tx("owner", e.owner, tenant=db.ALL_TENANTS) as c:
         tid = c.execute("select id from tenants").fetchone()["id"]
         u = ai_quota.usage(c, tid)
-    assert u["limited"] and u["ai"]["limit"] == 100 and u["photos"]["limit"] == 5
+    assert u["limited"] and u["ai"]["limit"] == 100 and u["photos"]["limit"] == 10
 
 
 def test_the_free_plan_stops_at_its_quotes_then_a_paid_licence_lifts_it(env, free, monkeypatch):

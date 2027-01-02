@@ -270,11 +270,11 @@ def forecast(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     today = pipeline.today_my()
     rows = ctx.conn.execute("""select i.id, i.name, i.uom, i.item_key, i.on_hand - i.reserved as available, i.reorder_point,
-                                 (min(m.created_at) at time zone 'Asia/Kuala_Lumpur')::date as since
+                                 (min(m.created_at) at time zone current_setting('TimeZone'))::date as since
                                from stock_items i join stock_moves m on m.stock_item_id = i.id
                                where i.tenant_id=%s group by i.id order by lower(i.name)""", (ctx.tenant_id,)).fetchall()
     used: dict = {}
-    for x in ctx.conn.execute("""select stock_item_id, (%s::date - (created_at at time zone 'Asia/Kuala_Lumpur')::date) / 7 as ago, -sum(qty) as qty
+    for x in ctx.conn.execute("""select stock_item_id, (%s::date - (created_at at time zone current_setting('TimeZone'))::date) / 7 as ago, -sum(qty) as qty
                                  from stock_moves where tenant_id=%s and kind in ('use','bom') group by 1, 2""", (today, ctx.tenant_id)).fetchall():
         used[x["stock_item_id"], x["ago"]] = x["qty"]
     items = []

@@ -75,7 +75,8 @@ def _ask(request: Request, ctx: Ctx, link: str, confirm: tuple[UUID, portal.Conf
         c.execute(scope, ("staff", portal.ACTOR, db.ALL_TENANTS))
         theirs = portal.open_link(c, token)
         said = portal.confirm_in(c, theirs, *confirm) if confirm else portal.view_of(c, theirs)
-        c.execute(scope, (was["r"], was["a"], was["t"]))  # an error above ends the whole request, so nothing runs in the other scope
+        c.execute(scope, (was["r"], was["a"], was["t"]))
+        db.zone(c, was["t"])  # an error above ends the whole request, so nothing runs in the other scope
         return said
     try:
         return fetch(f"{origin}/api/public/supplier/{token}" + (f"/orders/{confirm[0]}/confirm" if confirm else ""),
@@ -85,14 +86,14 @@ def _ask(request: Request, ctx: Ctx, link: str, confirm: tuple[UUID, portal.Conf
             raise ApiError(422, "bad_address", "their LARIS must be on the public internet with an https address") from None
         if str(e) == "refused":
             raise ApiError(409, "link_refused", "their LARIS did not accept this link; it may have ended or been replaced. Ask them for a new one") from None
-        raise ApiError(502, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
+        raise ApiError(503, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
 
 
 def _page(request: Request, ctx: Ctx, link: str) -> TheirPage:
     try:
         return TheirPage.model_validate(_ask(request, ctx, link))
     except ValidationError:
-        raise ApiError(502, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
+        raise ApiError(503, "no_answer", "their LARIS did not answer; try again in a few minutes") from None
 
 
 def _link(ctx: Ctx, lid: UUID, lock: bool = False) -> dict:

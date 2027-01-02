@@ -55,11 +55,13 @@ def post(url: str, body: bytes, headers: dict) -> None:
 EVENTS = """
 select * from (
   select 'job.created' as event, id, coalesce(title, '') as ref, created_at as at from jobs where tenant_id = %(t)s
+  union all select 'enquiry.created', id, channel::text, created_at from enquiries where tenant_id = %(t)s  -- the channel only: never who asked or what they wrote
   union all select 'job.done', id, coalesce(title, ''), done_at from jobs where tenant_id = %(t)s and status = 'done'
   union all select kind || '.issued', id, doc_no, issued_at from deal_docs where tenant_id = %(t)s
   union all select 'payment.recorded', id, coalesce(reference, ''), created_at from payments where tenant_id = %(t)s
   union all select 'delivery.signed', s.deal_doc_id, d.doc_no, s.signed_at from delivery_signatures s join deal_docs d on d.id = s.deal_doc_id where d.tenant_id = %(t)s
-) e where at > %(after)s and at <= %(upto)s order by at, id limit %(n)s
+) e cross join lateral (select (event || ':' || id) collate "C" as key) k
+where (at > %(after)s or (at = %(after)s and key > %(key)s::text)) and at <= %(upto)s order by at, key limit %(n)s
 """
 
 
@@ -71,17 +73,17 @@ def signed(secret: str, event: dict) -> tuple[bytes, dict]:
 def deliver(conn, tenant_id, decrypt, send=post) -> int:
     """Send each hook the events it has not had, oldest first; stop at the first failure and try again next pass. -> events delivered."""
     upto, sent = datetime.now(timezone.utc) - LAG, 0
-    hooks = conn.execute("select id, url, secret_enc, sent_upto from outbound_webhooks where tenant_id=%s and failures < %s for update skip locked",
+    hooks = conn.execute("select id, url, secret_enc, sent_upto, sent_key from outbound_webhooks where tenant_id=%s and failures < %s for update skip locked",
                          (tenant_id, MAX_FAILURES)).fetchall()
     for h in hooks:
-        done, error = h["sent_upto"], None
+        done, last, error = h["sent_upto"], h["sent_key"], None
         try:
             key = decrypt(h["secret_enc"])
-            for e in conn.execute(EVENTS, {"t": tenant_id, "after": h["sent_upto"], "upto": upto, "n": BATCH}).fetchall():
+            for e in conn.execute(EVENTS, {"t": tenant_id, "after": done, "key": last, "upto": upto, "n": BATCH}).fetchall():
                 send(h["url"], *signed(key, {"event": e["event"], "id": str(e["id"]), "ref": e["ref"], "at": e["at"].isoformat()}))
-                done, sent = e["at"], sent + 1
+                done, last, sent = e["at"], e["key"], sent + 1
         except Exception as ex:
             error = str(ex)[:200] if isinstance(ex, (ValueError, RuntimeError)) else type(ex).__name__  # never a library message: it can echo the address
-        conn.execute("update outbound_webhooks set sent_upto=%s, failures=case when %s::text is null then 0 else failures + 1 end, last_error=%s where id=%s",
-                     (done, error, error, h["id"]))
+        conn.execute("update outbound_webhooks set sent_upto=%s, sent_key=%s, failures=case when %s::text is null then 0 else failures + 1 end, last_error=%s where id=%s",
+                     (done, last, error, error, h["id"]))
     return sent

@@ -11,9 +11,9 @@ import type { BentoTile } from './Bento'
 // Home's own cards in the ocean glass look, laid out by Bento.tsx. Every number comes from /dashboard and links to the list it counts.
 export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
-  needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
+  needs_review: number; drafts_waiting?: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_documents: { id: string; doc_no: string | null; total: string | null; party: { name: string } }[]
-  customer_replies: unknown[]; payments_to_check?: number; bills_due?: number
+  customer_replies: unknown[]; new_orders?: number; enquiries_waiting?: number; payments_to_check?: number; bills_due?: number
   waiting_for_info?: { party_id: string; customer: string; text: string }[]
   followups_pending?: number; jobs_overdue?: number | null
   quote_speed?: { median_minutes: number | null; quotes: number; days: number }
@@ -89,8 +89,14 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
   return <a href={href} className="oc-q"><span className="oc-chip" aria-hidden="true"><Icon name={icon} className="size-4" /></span><span><strong>{title}</strong><small>{sub}</small></span></a>
 }
 
+export const ROLE: Record<string, Text> = {
+  customer: { en: 'customer', ms: 'pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்' },
+  supplier: { en: 'supplier', ms: 'pembekal', zh: '供应商', ta: 'சப்ளையர்' },
+  contractor: { en: 'contractor', ms: 'kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்' },
+}
+
 export function Greeting({ d, me }: { d: OceanData; me: Me }) {
-  const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
+  const need = (d.enquiries_waiting ?? 0) + (d.drafts_waiting ?? 0) + (d.new_orders ?? 0) + d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
   const first = (me.name || '').split(' ')[0]
   const today = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })
   return (
@@ -106,14 +112,15 @@ export function Greeting({ d, me }: { d: OceanData; me: Me }) {
 
 function Recent({ d }: { d: OceanData }) {
   const [range, setRange] = useState(6)
-  const docs = d.recent_documents.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
+  const seen = d.recent_documents.filter(x => x.total != null)  // a price this person may not see is left out, not shown as 0
+  const docs = seen.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
   const top = Math.max(1, ...docs.map(x => x.v))
   const nice = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v)))
   return (
     <section className="oc-card" aria-label={t(X.recentQuotes)}>
       <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
         <div className="oc-tools">
-          <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
+          {seen.length > 3 && <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].filter(n => seen.length > (n === 8 ? 6 : 3)).map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>}
           <a href="#/tracker" className="oc-pill oc-pill-soft">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
         </div></div>
       {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
@@ -138,12 +145,15 @@ export function oceanTiles(d: OceanData): BentoTile[] {
   const speedText = speed == null ? '-' : speed < 60 ? `${Math.round(speed)}m` : `${Math.round(speed / 6) / 10}h`
   const contactsTotal = d.contacts.customers + d.contacts.suppliers + d.contacts.contractors
   const checks = [
+    ...(d.enquiries_waiting ? [{ n: d.enquiries_waiting, label: t({ en: 'Customers waiting for an answer', ms: 'Pelanggan menunggu jawapan', zh: '等待回复的客户', ta: 'பதிலுக்குக் காத்திருக்கும் வாடிக்கையாளர்கள்' }), href: '#/inbox' }] : []),
+    ...(d.new_orders ? [{ n: d.new_orders, label: t({ en: 'New orders', ms: 'Pesanan baharu', zh: '新订单', ta: 'புதிய ஆர்டர்கள்' }), href: '#/jobs' }] : []),
+    ...(d.drafts_waiting ? [{ n: d.drafts_waiting, label: t({ en: 'Quotes to approve', ms: 'Sebut harga untuk diluluskan', zh: '待批准的报价', ta: 'ஒப்புதலுக்கான மேற்கோள்கள்' }), href: '#/approvals' }] : []),
     { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
     { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
     ...(d.payments_to_check ? [{ n: d.payments_to_check, label: t(X.pays), href: '#/receivables' }] : []),
     ...(d.bills_due ? [{ n: d.bills_due, label: t(X.bills), href: '#/bills' }] : []),
     ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
-    ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
+    ...(d.readiness_open == null || !d.jobs.done ? []  /* nothing to measure before the first finished job */  : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查', ta: 'JS-SEZ சோதனைகள்' }), href: '#/readiness' }]),
   ]
   return [
     { id: 'today', size: 'XL', title: t(X.needsT), node: (
@@ -152,7 +162,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
         <progress className="h-2 w-full" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
         <ul className="oc-today mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {checks.map(c => <li key={c.href}><a href={c.href} className="flex min-h-11 items-center gap-2 rounded-ui border border-hairline px-3 py-2 text-sm no-underline">
-            <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成' })}</span></a></li>)}
+            <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成', ta: 'முடியவில்லை' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成', ta: 'முடிந்தது' })}</span></a></li>)}
         </ul>
       </section>
     ) },
@@ -182,7 +192,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
     ) },
     { id: 'shortcuts', size: 'XL', title: t(X.shortcuts), node: (
       <div className="oc-quick">
-        <Quick href="#/approvals" icon="check" title={t(X.qApprove)} sub={`${d.needs_review} ${t(X.reviewH)}`} />
+        <Quick href="#/approvals" icon="check" title={t(X.qApprove)} sub={`${d.needs_review + (d.drafts_waiting ?? 0)} ${t(X.reviewH)}`} />
         <Quick href="#/inbox" icon="inbox" title={t(X.qEnq)} sub={`${asked.length} ${t(X.askedT).toLowerCase()}`} />
         <Quick href="#/jobs" icon="jobs" title={t(X.qJobs)} sub={`${d.jobs.todo + d.jobs.doing} ${t(X.items)}`} />
         <Quick href="#/contacts" icon="contacts" title={t(X.qCust)} sub={`${d.contacts.customers}`} />
@@ -205,7 +215,7 @@ export function oceanTiles(d: OceanData): BentoTile[] {
         {asked.length === 0 ? <p className="oc-empty">{t(X.none)}</p>
           : <ul className="oc-list">{asked.slice(0, 4).map(a => <li key={a.party_id}><a href={`#/contacts/${a.party_id}`}><strong>{a.customer}</strong><span className="truncate" style={{ maxWidth: '55%' }}>{a.text}</span></a></li>)}</ul>}
         <h2 style={{ marginTop: 14 }}>{t(X.recentC)}</h2>
-        <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{c.role}</span></a></li>)}</ul>
+        <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{t(ROLE[c.role] ?? { en: c.role, ms: c.role })}</span></a></li>)}</ul>
       </section>
     ) },
   ]

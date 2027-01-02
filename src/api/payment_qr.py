@@ -5,12 +5,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import duitnow
 from ..errors import ApiError
 from . import chain
+from .auth_routes import must_confirm
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
 from .listings import MAX_IMAGE
 from .routes import read_capped
@@ -87,9 +88,10 @@ def get_duitnow(ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/settings/duitnow")
-def add_duitnow(photo: UploadFile = File(...), label: str | None = Form(None, max_length=40), ctx: Ctx = Depends(write_ctx)):
+def add_duitnow(request: Request, photo: UploadFile = File(...), label: str | None = Form(None, max_length=40), ctx: Ctx = Depends(write_ctx)):
     """The owner's picture of a payment QR from a bank or e-wallet. Only the text in the QR is kept, not the picture."""
     require_owner(ctx)
+    must_confirm(ctx, request)
     _add(ctx, photo, label)
     return reply(ctx, _own(ctx), 201)
 
@@ -111,8 +113,9 @@ def put_duitnow(cid: UUID, body: CodeIn, ctx: Ctx = Depends(write_ctx)):
 
 
 @r.delete("/settings/duitnow/{cid}")
-def delete_duitnow(cid: UUID, ctx: Ctx = Depends(write_ctx)):
+def delete_duitnow(cid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
+    must_confirm(ctx, request)
     _remove(ctx, cid)
     return reply(ctx, _own(ctx))
 

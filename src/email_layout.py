@@ -14,7 +14,7 @@ PAIRS = {
              "ink/tint": ("#f3f1e6", "#1a3a2f"), "muted/tint": ("#a9bbb1", "#1a3a2f"), "accent/tint": ("#45b98d", "#1a3a2f"),
              "on-accent/accent": ("#06140f", "#45b98d"), "muted/bg": ("#a9bbb1", "#0b1914")},
 }
-SIGN = '<p class="mu" style="margin:12px 0 0;font-size:12px;color:#475a50">LARIS by SPARK SURGE</p>'
+SIGN = '<p class="mu" style="margin:12px 0 0;font-size:12px;color:#475a50">LARIS by Solventure Technologies</p>'
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 WRAP = "word-break:break-word;overflow-wrap:anywhere;"

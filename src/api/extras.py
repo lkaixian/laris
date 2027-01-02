@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import license as lic
-from .. import mailer, pipeline, quote_pdf, revenue, tabular
+from .. import db, mailer, pipeline, quote_pdf, revenue, tabular
 from ..errors import ApiError
 from .deps import Depends, Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, write_ctx
 from .receivables import report as aging_report
@@ -145,7 +145,7 @@ def last_period(every: str, today: date) -> tuple[date, date]:
 
 def owner_report_pdf(c, tenant_id, every: str) -> tuple[bytes, str]:
     start, end = last_period(every, pipeline.today_my())
-    s = revenue.summarise(c.execute(ORDERS, (tenant_id, tenant_id, tenant_id, start, end)).fetchall(), c.execute(PAYMENTS, (tenant_id, start, end)).fetchall(),
+    s = revenue.summarise(c.execute(ORDERS, {"t": tenant_id, "a": start, "b": end}).fetchall(), c.execute(PAYMENTS, (tenant_id, start, end)).fetchall(),
                           c.execute(EXPENSES, (tenant_id, start, end)).fetchall(), start, end)
     owed = aging_report(c, tenant_id)
     name = c.execute("select coalesce(display_name, name) as n from tenants where id=%s", (tenant_id,)).fetchone()["n"]
@@ -159,7 +159,7 @@ def owner_report_pdf(c, tenant_id, every: str) -> tuple[bytes, str]:
 def send_owner_report(c, tenant_id, svc=None) -> int:
     """Scheduler step: once per period, from 8 am, to the owners' own email addresses, only when switched on."""
     t = c.execute("select report_pdf_every as every, report_pdf_sent_for as sent from tenants where id=%s", (tenant_id,)).fetchone()
-    now = datetime.now(pipeline.MY)
+    now = datetime.now(db.tz())
     if not t["every"] or now.hour < 8 or lic.status(c, tenant_id)["read_only"]:
         return 0
     start, end = last_period(t["every"], now.date())

@@ -76,7 +76,7 @@ def test_roles_list_crud_and_non_assignable(env):
     owner, staff = got["roles"]
     assert set(owner["permissions"]) == set(perms.CATALOG) and set(staff["permissions"]) == perms.DEFAULT_STAFF
     assert e.c.get("/api/roles", headers=e.S).status_code == 403 and e.c.post("/api/roles", json={"name": "x", "permissions": []}, headers=e.S).status_code == 403
-    for bad in ("manage_team", "approve_quotes", "manage_roles", "manage_settings", "promote_to_cost_book", "erase_party"):
+    for bad in ("manage_team", "manage_roles", "manage_settings"):
         r = e.c.post("/api/roles", json={"name": "Boss", "permissions": [bad]}, headers=e.O)
         assert r.status_code == 422 and r.json()["error"]["code"] == "not_assignable", bad
     assert e.c.post("/api/roles", json={"name": "Boss", "permissions": ["fly"]}, headers=e.O).json()["error"]["code"] == "unknown_permission"
@@ -104,6 +104,46 @@ def test_owner_class_custom_role_is_refused_by_the_database(env):
     e = env
     with pytest.raises(psycopg.errors.CheckViolation):
         e.sql("insert into roles(tenant_id,key,name,class) select tenant_id,'boss','Boss','owner' from users limit 1")
+
+
+def test_single_owner_powers_reach_only_the_role_that_holds_them(env):
+    e = env
+    e.stock_costs()
+    q = lambda: e.enquire([PART]).json()["id"]
+    to = lambda d, s, who: e.c.post(f"/api/documents/{d}/transition", json={"to": s}, headers=who)
+    boss, clerk = member(e, role(e, "Sales lead", ["approve_quotes"]), "Lead"), member(e, role(e, "Clerk", ["upload_documents", "view_costs"]), "Clerk")
+    d = q()
+    assert to(d, "approved", clerk).status_code == 403 and to(d, "approved", e.S).status_code == 403
+    assert to(d, "approved", boss).status_code == 200 and to(d, "sent", boss).status_code == 200 and to(d, "accepted", boss).status_code == 200
+    assert e.sql("select u.name from documents d join users u on u.id=d.approved_by where d.id=%s", (d,))[0]["name"] == "Lead"
+    # that power is only for customer quotes: supplier prices, the invoice and erasing a person stay closed
+    ingest = lambda: e.sql("select id from documents where direction='in' limit 1")[0]["id"]
+    assert to(ingest(), "cancelled", boss).status_code == 403
+    job = e.sql("select id from jobs where quote_id=%s", (d,))[0]["id"]
+    assert e.c.post(f"/api/jobs/{job}/invoice", json={"override_reason": "pickup"}, headers=boss).json()["error"]["code"] == "permission_required"
+    money = member(e, role(e, "Accounts", ["record_payments", "issue_invoice"]), "Accounts")
+    r = e.c.post(f"/api/jobs/{job}/invoice", json={"override_reason": "pickup"}, headers=money)
+    assert r.status_code == 201 and to(q(), "approved", money).status_code == 403
+    # taken away again: it stops at once
+    rid = next(x["id"] for x in e.c.get("/api/roles", headers=e.O).json()["roles"] if x["name"] == "Sales lead")
+    assert e.c.patch(f"/api/roles/{rid}", json={"permissions": []}, headers=e.O).status_code == 200
+    assert to(q(), "approved", boss).status_code == 403
+
+
+def test_the_database_itself_checks_the_power_of_the_person(env):
+    """Even if the app skipped its own check, the guard reads the person's role row."""
+    e = env
+    e.stock_costs()
+    d = e.enquire([PART]).json()["id"]
+    member(e, role(e, "Lead", ["approve_quotes"]), "Lead"), member(e, role(e, "Clerk", ["view_costs"]), "Clerk")
+    who = {x["name"]: x for x in e.sql("select id, name, tenant_id from users where name in ('Lead', 'Clerk')")}
+    def approve(actor, by):
+        with db.tx("staff", str(who[actor]["id"]), tenant=who[actor]["tenant_id"]) as c:
+            c.execute("update documents set status='approved', approved_by=%s, approved_at=now() where id=%s", (who[by]["id"], d))
+    for actor, by in (("Clerk", "Clerk"), ("Clerk", "Lead"), ("Lead", "Clerk")):
+        with pytest.raises(psycopg.errors.RaiseException):
+            approve(actor, by)
+    approve("Lead", "Lead")
 
 
 def test_editing_the_staff_role_changes_what_staff_may_do(env):

@@ -44,10 +44,12 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
 | `MAILTRAP_WEBHOOK_SECRET` | optional. In Mailtrap add a sending webhook to `<this site>/webhooks/mail` with the events bounce, reject and suspension, and put its secret here: an order paper or a quote then says when its email did not arrive, and the shop gets an alert |
 | `MAILTRAP_INBOUND_ADDRESS`, `MAILTRAP_INBOUND_ID`, `MAILTRAP_INBOUND_TOKEN` | the LARIS team's server only: a Mailtrap inbound inbox (its address and number, and a token when the sending token may not read it). Replies to a help desk email are then read once a minute and put on the report; an email that belongs to no report becomes a new one (at most 40 a day). Unset = the emails ask people to answer on the page |
+| `SUPPORT_WHATSAPP` | the LARIS team's server only: our support number, digits with country code. Support, Report a problem, Pricing and the front page then show a WhatsApp link. Unset = email only |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
 | `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |
 | `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
 | `SECRET_KEY` | optional key for the code HMAC (see above) |
+| `PLAN_SLOTS` = `free:16,starter:16,standard:4,pro:4` | How many businesses each plan takes on this server (`src/slots.py`); a plan left out, or no value, has no limit, and Enterprise never has one. The places left show at checkout. Ours are not counted: `update tenants set slot='internal' where id='...'`. A plan that ended keeps its place 30 days, a bill just made holds one for an hour, and a payment is never refused, so a plan can go one over. `free` counts only with `FREE_TIER=1`. It counts the main database, not separate stores (`STORES_MAX`) |
 | `FREE_TIER` = `1` | LARIS 2.0: an enforced installation's business with no licence runs on the Free plan (1 seat, 20 quotes sent a month) instead of read-only. Unset = today's behaviour |
 | `MYINVOIS_CLIENT_ID`, `MYINVOIS_CLIENT_SECRET` | LARIS 2.0: the intermediary login for LHDN MyInvois. Unset = e-invoice submission answers `einvoice_off`. Each business also saves its TIN under Settings; it stays on LHDN's sandbox until its owner switches to production |
 
@@ -89,9 +91,10 @@ Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the
 1. Start with a Billplz sandbox account (separate from the live one). Create a collection, and turn on X Signature under Settings, Keys & Integration. LARIS sets the callback address on every bill, so there is no webhook to register.
 2. Set on the vendor deployment: `BILLPLZ_API_KEY`, `BILLPLZ_X_SIGNATURE`, `BILLPLZ_COLLECTION_ID`, `BILLPLZ_SANDBOX=1` (remove it for the live account), `LICENSE_PRIVATE_KEY` (the PEM text from keygen; this server can then mint keys, see docs/licensing.md threat model 1) and an https `APP_PUBLIC_URL`. With any missing, the plan page falls back to the request form.
 3. In sandbox mode only the owner whose email is `LICENSE_ISSUER_EMAIL` can pay, so test money never opens a real account.
-4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months.
+4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months. Extra photo reads are bought once and do not expire: `PHOTO_PACK_RM` is the price of 500.
 5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
-6. Refunds are made by hand; Billplz has no refund call. No SST is added.
+6. Refunds: the owner asks under Licence, Bills; the rules are on `/terms` and in `refundable()` in `src/api/billing.py` (change both together). Billplz has no refund call, so the LARIS team pays by bank transfer within 14 days and enters the bank reference under Issue licences, Refunds to pay. A bill paid twice or with a wrong amount is paid back by hand. No SST is added.
+7. Before charging money, set `OPERATOR_NAME`, `OPERATOR_REG`, `OPERATOR_ADDRESS` and `OPERATOR_PHONE`: the terms then show who the seller is, as P.U.(A) 449/2024 asks.
 
 Customer deposits are separate: each business connects its own Billplz account under Settings, Getting paid, and the money never passes through LARIS.
 
@@ -115,6 +118,17 @@ Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-r
 - Upload caps: 10 MB for `/api/documents/ingest`, 8 MB for the Ask photo, 1 MB for webhooks, 20 MB for downloaded WhatsApp/Telegram media. POST/PUT/PATCH under `/api` and `/webhooks` must send `Content-Length`; chunked bodies get 411, oversized ones 413, and uploads are also cut off while being read. A reverse proxy in front must not re-chunk request bodies.
 - Images over 25 megapixels are refused (422) before OCR.
 - `CORS_ORIGINS` entries are trimmed; the app serves the UI itself, so leave it unset in production.
+
+- Docker Compose: LARIS and the backup talk to the database over TLS and accept only the database with its own certificate (`PGSSLMODE=verify-full`; `scripts/db_tls.sh` makes the certificate once, in the volume `dbcert`).
+
+### The server's own doors (Ubuntu with Tailscale)
+`sudo bash scripts/secure_server.sh` lets SSH take keys only, through Tailscale only, and refuses everything else from outside. It takes itself back after 5 minutes unless you connect again in a new window and run `sudo bash scripts/secure_server.sh keep`; `undo` takes it back at any time. It changes nothing when no SSH key is stored or Tailscale is not running.
+Tailscale, Access controls, so that your devices reach the server's SSH and the server reaches none of them (first save this, then give the server the tag `tag:server` under Machines, Edit tags):
+```json
+{"tagOwners": {"tag:server": ["autogroup:admin"]},
+ "grants": [{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+            {"src": ["autogroup:member"], "dst": ["tag:server"], "ip": ["tcp:22"]}]}
+```
 
 ## Logs and request ids
 
@@ -186,8 +200,8 @@ Open Tools > Secrets (or the lock icon). Add each key below. Values come from th
 | `TELEGRAM_BOT_TOKEN` | Telegram bot | yes if Telegram is shown |
 | `TELEGRAM_TENANT_ID` | tenant uuid that receives Telegram messages (one bot per deployment); see "Which business gets a chat message" | only with more than one business |
 | `WHATSAPP_TENANT_ID` | tenant uuid used when a WhatsApp number is not mapped in Settings > Channels | optional |
-| `LARIS_HELPER_BOT_TOKEN` | the platform's LARIS helper bot (made in BotFather): where owners and staff link their Telegram account and send `/catalog` photos and supplier documents | optional (Team: Link Telegram is refused with `helper_not_configured` without it) |
-| `LARIS_HELPER_WEBHOOK_SECRET` | secret header of `/webhooks/telegram/helper` (403 until set) | with the helper bot |
+| `LARIS_HELPER_BOT_TOKEN` | the platform's LARIS helper bot (made in BotFather): where owners and staff link their Telegram account and send `/catalog` photos and supplier documents | optional: without it each business links its people through its own bot (or the `TELEGRAM_TENANT_ID` business through `TELEGRAM_BOT_TOKEN`), and one-tap bot creation is off |
+| `LARIS_HELPER_WEBHOOK_SECRET` | secret header of `/webhooks/telegram/helper` | optional: made from `SECRET_KEY` when not set |
 | `TELEGRAM_ACK` | `0` turns off the Telegram received/done reactions and typing indicator (default on) | optional |
 | `RUNPOD_ENDPOINT_URL` | RunPod fallback STT endpoint | yes (sponsor proof) |
 | `RUNPOD_API_KEY` | RunPod auth (STT fallback and vision) | yes (sponsor proof) |
@@ -248,7 +262,7 @@ python scripts/setup_channels.py telegram-info              # last_error_message
 python scripts/setup_channels.py telegram-poll              # local only: long-poll and forward to localhost:5000
 ```
 
-**LARIS helper bot and each business's own bot.** Make one bot for the whole platform in BotFather, set `LARIS_HELPER_BOT_TOKEN` and `LARIS_HELPER_WEBHOOK_SECRET`, then `python scripts/setup_channels.py helper-webhook https://<deployment-domain>/webhooks/telegram/helper`. Owners and staff open the link from Team (Link Telegram) in the helper bot; that sets their `tg:<chat id>` handle, after which `/catalog` photos and supplier documents sent to the helper bot reach the same pipeline as before. A chat that is not linked gets one reply and nothing is stored. Each business makes its own customer bot in BotFather and pastes the token under Channels: the server registers `{APP_PUBLIC_URL}/webhooks/telegram/b/<key>` itself (needs `SECRET_KEY`, which encrypts the saved token, and `APP_PUBLIC_URL`). Messages on a business's bot are only ever for that business and are answered by that bot; quotes, follow-ups and Ask-suppliers messages to Telegram contacts use the business's bot when it has one, else `TELEGRAM_BOT_TOKEN`. The `TELEGRAM_*` env bot keeps working unchanged. Changing `SECRET_KEY` makes saved bot tokens unreadable: connect the bots again.
+**LARIS helper bot and each business's own bot.** Make one bot for the whole platform in BotFather, turn on Bot Management for it there, and set `LARIS_HELPER_BOT_TOKEN`; LARIS gives Telegram its address by itself (`src/tghook.py`), and corrects the address of every bot when `APP_PUBLIC_URL` changes. Owners and staff open the link from Team (Link Telegram) in the helper bot; that sets their `tg:<chat id>` handle, after which `/catalog` photos and supplier documents sent to the helper bot reach the same pipeline as before. A chat that is not linked gets one reply and nothing is stored. Each business makes its own customer bot in BotFather and pastes the token under Channels: the server registers `{APP_PUBLIC_URL}/webhooks/telegram/b/<key>` itself (needs `SECRET_KEY`, which encrypts the saved token, and `APP_PUBLIC_URL`). Messages on a business's bot are only ever for that business and are answered by that bot; quotes, follow-ups and Ask-suppliers messages to Telegram contacts use the business's bot when it has one, else `TELEGRAM_BOT_TOKEN`. The `TELEGRAM_*` env bot keeps working unchanged. Changing `SECRET_KEY` makes saved bot tokens unreadable: connect the bots again.
 
 **One-tap customer bots (Telegram Managed Bots, Bot API 9.6).** Open the helper bot in BotFather's mini app and switch on Bot Management Mode once (then `getMe` shows `can_manage_bots`; until then the dashboard offers no create link). Re-register the helper webhook so Telegram sends `managed_bot` updates: `python scripts/setup_channels.py helper-webhook https://<deployment-domain>/webhooks/telegram/helper` (it now asks for `message` and `managed_bot`). The owner must have linked Telegram to the helper first; `APP_PUBLIC_URL` and `SECRET_KEY` are needed as for a pasted token.
 
@@ -385,6 +399,10 @@ Redeploy the previous version from the Deployments history. **UNVERIFIED:** Repl
 `db/privacy.sql` (applied on every start) adds `tenant_privacy` and `breach_incidents` with forced row-level security; a trigger refuses DELETE on `breach_incidents`. The scheduler also empties `rfq_items.image` after 90 days (as for `listings.image`). Raw voice audio is never stored. Owner procedure: `docs/privacy-and-breach-runbook.md`.
 Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `ticket_messages`, `ticket_files`, system-only) are deleted 12 months after they are closed; a report we answered closes by itself after 60 quiet days. The desk is on only where `LICENSE_ISSUER_EMAIL` is set.
 
+How fast we promise to answer is in one place, `src/worktime.py` (hours, days, the reply time and the priority reply time); the pages, the emails, the desk and the warning all follow it. The team gets one email when three quarters of that time is gone and nobody has answered.
+
+People can ask on `/status` for an email when something breaks. It goes out after five minutes of trouble and again when it is over. These emails leave from this same server: while the whole server, its power or its internet is off, nothing can be sent, and people hear about it once it is back. To be told at once, let a watcher somewhere else look at `/ready` every few minutes.
+
 ## Customer accept links
 
 `db/accept.sql` (applied on every start) adds `quote_accept_links` (forced row-level security; only the SHA-256 of each token is stored) and two SECURITY DEFINER functions, `accept_link_open` and `accept_link_decide`, with EXECUTE for `laris_app` only. They are the one path by which a customer (no account) moves a quote to accepted or rejected; the owner-only guard in `transitions.sql` is unchanged. Set `APP_PUBLIC_URL` or no link is made. Set `TRUST_PROXY=1` behind a proxy so the per-IP limits see real addresses. The token is in the URL path, so make sure your proxy and uvicorn access logs for `/api/public/quote/` are not kept (or mask the path). The typed name is a record of agreement, not a certified digital signature.
@@ -392,3 +410,7 @@ Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `tick
 ## AI guide
 
 `db/aiguide.sql` (applied on every start) adds `tenant_ai` (settings, forced row-level security) and `ai_consent_log` (append-only; a trigger refuses UPDATE and DELETE). Default is off. A business that wants its own AI server needs `SECRET_KEY` set (the key is stored encrypted with it; changing `SECRET_KEY` makes saved keys unreadable, so enter them again). Your server must be public https on port 443 or 8443; private, loopback and link-local addresses are refused, redirects are not followed, and the connection goes to the address checked just before the call. Hosted ILMU needs `ILMU_API_KEY` as before.
+
+## Desktop downloads while the repository is private
+
+The site copies the newest `desktop-v*` release from GitHub by itself only while the repository is public. While it is private, nothing changes for the version already on the server. To publish a new one: `gh release download desktop-v<version> -D out`, copy the files to `downloads/`, and last `downloads/latest.json` in the same form as before (`tag`, `version`, `prerelease`, and `name`, `size`, `sha256` of each file).

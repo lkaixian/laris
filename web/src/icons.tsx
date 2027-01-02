@@ -1,6 +1,11 @@
 // Small inline SVG icons (no icon library, nothing fetched). Decorative: always aria-hidden, the text next to them carries the meaning.
 // Add one: put its path data in P below and add the name to IconName.
 const P = {
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',
+  store: 'M4 10v10h16V10 M3 10l2-6h14l2 6z M9 20v-5h6v5',
+  monitor: 'M3 5h18v11H3z M9 20h6 M12 16v4',
+  phone: 'M7 3h10v18H7z M11 18h2',
+  server: 'M4 4h16v7H4z M4 13h16v7H4z M8 7.5h.01 M8 16.5h.01',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   tracker: 'M9 4h6v3H9z M7 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1 M9 12h6 M9 16h6',
   jobs: 'M3 8h18v12H3z M9 8V5h6v3 M3 13h18',
@@ -28,6 +33,7 @@ const P = {
   logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
   check: 'M5 12.5l4.5 4.5L19 7',
   gauge: 'M4 18a8 8 0 1 1 16 0 M12 18l4-6',
+  grip: 'M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01',
   pencil: 'M4 20l1-4 11-11 3 3-11 11z M14 7l3 3',
   lock: 'M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3',
   plug: 'M9 3v5 M15 3v5 M7 8h10v3a5 5 0 0 1-10 0z M12 16v5',

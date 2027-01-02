@@ -1,5 +1,6 @@
 """Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes), and /download/android: the Android test app,
 put on this server by hand (mobile/release.sh), never from GitHub.
+GitHub shows releases only while the repository is public. When it is private, what is on this server stays, and a new version is put here by hand (docs/deploy.md).
 Only github.com addresses are ever linked. With no release yet, the page says so."""
 import hashlib
 import json
@@ -60,19 +61,30 @@ def android() -> dict | None:
         return None
 
 
-def enterprise() -> dict | None:
-    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
+def android_url(m: dict) -> str:
+    return f"/download/android/{m['name']}?v={m['sha256'][:12]}"
+
+
+def enterprise(list_: str = "latest.json") -> dict | None:
+    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app.
+    nightly.json, the same for the nightly channel: a version goes there first, and into latest.json, with the same files, once it has held up."""
     try:
-        m = json.loads((DIR / "enterprise" / "latest.json").read_text())
+        m = json.loads((DIR / "enterprise" / list_).read_text())
         files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith((".exe", ".run")) and (DIR / "enterprise" / f["name"]).is_file()]
         return {"version": m["version"], "files": files} if files else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def enterprise_latest() -> dict:
+def _rank(v: str) -> list[int]:  # as newer() in enterprise/win.py
+    n = [int(x) for x in v.split(".") if x.isdigit()]
+    return n + [0] * (3 - len(n)) + [{"ALPHA": 0, "BETA": 1, "RC": 2}.get(v.rsplit(".", 1)[-1], 3)]
+
+
+def enterprise_latest(nightly: bool = False) -> dict:
     """For `laris update` on a customer's server: the same, with each file's signature (<file>.sig, from scripts/release.py sign) when it is there."""
-    m = enterprise() or {"version": None, "files": []}
+    all_ = [m for m in (enterprise(), enterprise("nightly.json") if nightly else None) if m]
+    m = max(all_, key=lambda x: _rank(x["version"])) if all_ else {"version": None, "files": []}  # nightly is never behind the release
 
     def signed(f):
         try:
@@ -182,7 +194,7 @@ def _files(rels) -> tuple[dict | None, list]:
              if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/")])
 
 
-CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
+CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:.6rem 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
 main p a.get{text-align:center;color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
 button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
 .hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}
@@ -197,11 +209,11 @@ def _ask(note: str, bad: str, email: str) -> str:
     if note:
         return f'<p class="note" role="status">{escape(note)}</p>'
     if not download_notify.on():
-        return '<p>New versions are listed at <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>.</p>'
+        return '<p>New versions are listed at <a href="https://larisniaga.com/download">larisniaga.com/download</a>.</p>'
     err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
     return (f'<form method="post" action="/download/notify"><label for="email">Your email address</label>{err}<div class="ask">'
             f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email)}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
-            '<button class="get" type="submit">Tell me when it is ready</button></div>'
+            '<button class="get" type="submit">Notify me when it is ready</button></div>'
             '<p class="meta">One email when it is ready, then we delete your address. <a href="/privacy">Privacy policy</a></p></form>')
 
 
@@ -239,10 +251,12 @@ def _builds(version: str, by: dict) -> str:
              if version == "2026.3.0-beta" else "Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36, Arch, openSUSE Tumbleweed, or anything newer.")
     win = row("setup", "Installer", "Recommended. Adds LARIS to the Start menu.") + row("portable", "Run without installing", "One file. Good for a quick try or a USB stick.")
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
-    mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
-    phone = line("<b>Test version</b><br>Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
+    mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Notify me", "Notify me when the Mac version is ready")
+    app, about = android(), "Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer."
+    phone = (line(f"<b>App (.apk)</b>, {_size(app['size'])}<br>Test version {escape(app['version'])}. {about} <a href=\"/download/android\">How to install it</a>", android_url(app), "Download", "Download: LARIS for Android")
+             if app else line(f"<b>Test version</b><br>{about}", "/download/android", "Open", "Open the page of the Android test app"))
     own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
-    group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
+    group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build here right now.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
     return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{"" if own_server() else group("Your own server", own)}{sums}</section>'
 
@@ -257,15 +271,15 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     if m or os_ == "phone":
         hero = _hero(os_, title, by, ask)
     else:
-        hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
+        hero = f'<p><a class="get" href="https://larisniaga.com/download">Get it from larisniaga.com</a></p>{ask}' if own_server() else f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
+<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">By installing it you agree to the <a href="/terms/desktop">licence agreement</a>.</p><p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
-{_builds(m["version"], by) if m else ""}
-<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
+{_builds(m["version"] if m else "", by)}
+<p>Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS Desktop", body, css=CSS, path="/download")
 
 
@@ -294,7 +308,7 @@ def enterprise_page(desk: bool) -> str:
     body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
 <p class="note">{needs} <a href="/#/enterprise">Ask for Enterprise</a>.</p>
-<section class="panel hero"><h2>Download the setup file</h2>{get}</section>
+<section class="panel hero"><h2>Download the setup file</h2>{get}<p class="meta">By installing it you agree to the <a href="/terms/enterprise">licence agreement</a>.</p></section>
 <h2>Install it{" on Windows" if linux else ""}</h2><ol class="steps">
 <li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
 <li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>
@@ -309,16 +323,16 @@ def enterprise_page(desk: bool) -> str:
     return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}.build>div{min-width:0}.build pre code{background:none;padding:0}.build pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0;padding:.75rem;border:1px solid rgba(128,128,128,.4);border-radius:8px;font-size:.85rem}", path="/download")
 
 
-def notice(title: str, html: str) -> str:
+def notice(title: str, html: str, back: tuple[str, str] = ("/download", "Back to downloads")) -> str:
     """The small pages behind the confirm link."""
-    return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="/download">Back to downloads</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
+    return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="{back[0]}">{back[1]}</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
 
 
 # Pictures of the guides (web/public/help, sizes in web/src/help/pictures.ts), so there is one set to keep up to date.
 SCREENS = '<div class="screens">' + "".join(
     f'<figure><img src="/help/{name}.webp" width="{w}" height="{h}" loading="lazy" alt="{alt}"><figcaption>{text}</figcaption></figure>' for name, w, h, alt, text in (
         ("android-work-2-0", 390, 460, "The app shows a customer's message with buttons to call, open WhatsApp and make a draft quote.", "Answer a customer"),
-        ("android-work-2-2", 390, 400, "The app lists jobs that are late and due today, each with To do, Doing and Done.", "Move jobs along"),
+        ("android-work-2-2", 390, 440, "The app lists jobs that are late and due today, each with To do, Doing and Done.", "Move jobs along"),
         ("android-work-3-1", 390, 620, "The app shows a delivery order with a signature drawn in the box.", "Get a delivery signed"),
         ("android-work-4-2", 390, 470, "The app shows an amount, a reference and the button Record this payment.", "Record a payment"))) + '</div><p class="meta">Pictures show sample data.</p>'
 ANDROID_CSS = """.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1.25rem;align-items:start;margin:1.25rem 0 .5rem}.screens figure{margin:0}.screens img{display:block;width:100%;max-width:300px;height:auto;border-radius:14px;border:1px solid rgba(128,128,128,.35)}.screens figcaption{margin-top:.5rem;font-weight:600}
@@ -332,7 +346,7 @@ def android_page(os_: str, url: str, desk: bool) -> str:
     m = android()
     if m:
         report = f"/#/report?app=android&v={escape(m['version'])}"
-        get = (f'<p><a class="get" href="/download/android/{escape(m["name"])}?v={escape(m["sha256"][:12])}">Download the test app</a></p>'
+        get = (f'<p><a class="get" href="{escape(android_url(m))}">Download the test app</a></p>'
                f'<p class="meta">Version {escape(m["version"])}, {_size(m["size"])}. For Android 11 or newer.</p>')
     elif desk:
         report = "/#/report?app=android"

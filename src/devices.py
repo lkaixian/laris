@@ -36,6 +36,15 @@ def _key(request) -> str | None:
     return k if re.fullmatch(r"[\w-]{43}", k) else None
 
 
+def browser(request) -> str | None:
+    """The hash that says which browser this is, so that several signed-in tabs count as one device. None for a program or a phone, which has one sign-in anyway."""
+    if request is None or HEADER in request.headers or not request.headers.get("user-agent", "").startswith("Mozilla/"):
+        return None
+    key = getattr(request.state, "device_key", None) or _key(request) or secrets.token_urlsafe(32)
+    request.state.device_key = key
+    return auth.token_hash(key)
+
+
 def _give(request, key: str) -> dict:
     """The device's secret, to keep: a cookie for a browser (set by app.py on the way out), in the answer for a program that asked with the header."""
     if HEADER in request.headers:

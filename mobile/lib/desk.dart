@@ -43,10 +43,10 @@ class Desk extends ChangeNotifier {
     if (busy) return;
     busy = true; problem = ''; notifyListeners();
     try {
-      _token = await api.signIn(title: tr('Sign in to LARIS', 'Log masuk ke LARIS'), subtitle: Uri.parse(api.server).host);
+      _token = await api.signIn(title: tr('Sign in to LARIS', 'Log masuk ke LARIS', '登录 LARIS', 'LARIS இல் உள்நுழை'), subtitle: Uri.parse(api.server).host);
       await refresh();
     } on PlatformException catch (e) {
-      if (e.code != 'cancelled') problem = tr('Could not confirm. Try again.', 'Tidak dapat mengesahkan. Cuba lagi.');
+      if (e.code != 'cancelled') problem = tr('Could not confirm. Try again.', 'Tidak dapat mengesahkan. Cuba lagi.', '无法确认，请再试一次。', 'உறுதிசெய்ய முடியவில்லை. மீண்டும் முயலவும்.');
     } on ApiError catch (e) {
       problem = say(e);
     } finally {
@@ -73,7 +73,7 @@ class Desk extends ChangeNotifier {
   /// One request as this person. A session the server no longer knows locks the app.
   Future<Map<String, dynamic>> call(String path, {Map<String, dynamic>? body, Uint8List? image}) async {
     final t = _token;
-    if (t == null) throw ApiError('locked', tr('Unlock first.', 'Buka kunci dahulu.'), 401);
+    if (t == null) throw ApiError('locked', tr('Unlock first.', 'Buka kunci dahulu.', '请先解锁。', 'முதலில் திறக்கவும்.'), 401);
     try {
       if (image != null) return await api.upload(path, t, 'image', image);
       if (body != null) return await api.post(path, t, body);
@@ -103,19 +103,20 @@ class Desk extends ChangeNotifier {
 /// Opens the phone's own app for this: dialler, WhatsApp, maps, mail, browser.
 void go(String url) => PhoneKeys.open(url).catchError((_) {});
 
-String say(ApiError e) => e.serviceDown ? tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.') : e.message;
+String say(ApiError e) => e.serviceDown ? tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.', '无法连接服务器，请检查网络。', 'சேவையகத்தை அடைய முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்க்கவும்.') : e.message;
 
-/// Digits for wa.me: a Malaysian number written with a leading 0 gets its 60. Null when it cannot be a phone number.
+/// Digits for wa.me: a Malaysian number written with a leading 0 gets its 60, also when written 0060 or +60 0. Null when it cannot be a phone number.
 String? waNumber(String? phone) {
-  final d = (phone ?? '').replaceAll(RegExp(r'\D'), '');
-  final n = d.startsWith('0') ? '6$d' : d;
+  final n = (phone ?? '').replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp('^00'), '').replaceFirst(RegExp('^(60)?0'), '60');
   return n.length >= 9 && n.length <= 15 ? n : null;
 }
 
-String ago(int minutes) => minutes < 60 ? tr('$minutes min', '$minutes min') : minutes < 2880 ? tr('${minutes ~/ 60} h', '${minutes ~/ 60} jam') : tr('${minutes ~/ 1440} days', '${minutes ~/ 1440} hari');
+String ago(int minutes) => minutes < 60 ? tr('$minutes min', '$minutes min', '$minutes 分钟', '$minutes நிமி') : minutes < 2880 ? tr('${minutes ~/ 60} h', '${minutes ~/ 60} jam', '${minutes ~/ 60} 小时', '${minutes ~/ 60} மணி') : tr('${minutes ~/ 1440} days', '${minutes ~/ 1440} hari', '${minutes ~/ 1440} 天', '${minutes ~/ 1440} நாள்');
 
-const _months = [['Jan', 'Jan'], ['Feb', 'Feb'], ['Mar', 'Mac'], ['Apr', 'Apr'], ['May', 'Mei'], ['Jun', 'Jun'], ['Jul', 'Jul'], ['Aug', 'Ogo'], ['Sep', 'Sep'], ['Oct', 'Okt'], ['Nov', 'Nov'], ['Dec', 'Dis']];
-String day(DateTime d) => '${d.day} ${tr(_months[d.month - 1][0], _months[d.month - 1][1])}';
+const _months = [['Jan', 'Jan', '1月', 'ஜன'], ['Feb', 'Feb', '2月', 'பிப்'], ['Mar', 'Mac', '3月', 'மார்'], ['Apr', 'Apr', '4月', 'ஏப்'], ['May', 'Mei', '5月', 'மே'], ['Jun', 'Jun', '6月', 'ஜூன்'], ['Jul', 'Jul', '7月', 'ஜூலை'], ['Aug', 'Ogo', '8月', 'ஆக'], ['Sep', 'Sep', '9月', 'செப்'], ['Oct', 'Okt', '10月', 'அக்'], ['Nov', 'Nov', '11月', 'நவ'], ['Dec', 'Dis', '12月', 'டிச']];
+String _month(DateTime d) => tr(_months[d.month - 1][0], _months[d.month - 1][1], _months[d.month - 1][2], _months[d.month - 1][3]);
+/// 31 Dec, and in Chinese 12月31日.
+String day(DateTime d) => tr('${d.day} ${_month(d)}', '${d.day} ${_month(d)}', '${_month(d)}${d.day}日', '${d.day} ${_month(d)}');
 String iso(DateTime d) => d.toIso8601String().substring(0, 10);
 
 /// A list from the server with its four states: loading, a problem with Try again, empty, and the rows. Pull down to load again.
@@ -157,9 +158,9 @@ class _FeedState extends State<Feed> {
       if (_problem.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Semantics(liveRegion: true, child: Text(_problem, style: TextStyle(color: t.colorScheme.error))),
         const SizedBox(height: 8),
-        OutlinedButton(onPressed: _load, child: Text(tr('Try again', 'Cuba lagi'))),
+        OutlinedButton(onPressed: _load, child: Text(tr('Try again', 'Cuba lagi', '重试', 'மீண்டும் முயல்க'))),
       ])))
-      else if (_d == null) Padding(padding: const EdgeInsets.only(top: 80), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading', 'Memuatkan'))))
+      else if (_d == null) Padding(padding: const EdgeInsets.only(top: 80), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading', 'Memuatkan', '正在加载', 'ஏற்றுகிறது'))))
       else if (rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 60, left: 12, right: 12), child: Text(widget.empty, textAlign: TextAlign.center, style: t.textTheme.bodyLarge)),
       ...rows,
     ]));
@@ -176,14 +177,14 @@ Future<bool> act(BuildContext context, Future<void> Function() f, {String? done}
   } on ApiError catch (e) {
     m.showSnackBar(SnackBar(content: Text(say(e))));
   } on PlatformException {
-    m.showSnackBar(SnackBar(content: Text(tr('This phone could not do that.', 'Telefon ini tidak dapat melakukannya.'))));
+    m.showSnackBar(SnackBar(content: Text(tr('This phone could not do that.', 'Telefon ini tidak dapat melakukannya.', '这部手机无法执行此操作。', 'இந்தத் தொலைபேசியால் அதைச் செய்ய முடியவில்லை.'))));
   }
   return false;
 }
 
 /// Call, WhatsApp and e-mail, for what we have of the person.
 List<Widget> reach(String? phone, [String? email]) => [
-  if (waNumber(phone) != null) OutlinedButton.icon(onPressed: () => go('tel:${phone!.replaceAll(RegExp(r'[^\d+]'), '')}'), icon: const Icon(Icons.call_outlined), label: Text(tr('Call', 'Panggil'))),
+  if (waNumber(phone) != null) OutlinedButton.icon(onPressed: () => go('tel:${phone!.replaceAll(RegExp(r'[^\d+]'), '')}'), icon: const Icon(Icons.call_outlined), label: Text(tr('Call', 'Panggil', '致电', 'அழை'))),
   if (waNumber(phone) != null) OutlinedButton.icon(onPressed: () => go('https://wa.me/${waNumber(phone)}'), icon: const Icon(Icons.chat_outlined), label: const Text('WhatsApp')),
-  if ((email ?? '').contains('@')) OutlinedButton.icon(onPressed: () => go('mailto:${Uri.encodeComponent(email!)}'), icon: const Icon(Icons.mail_outlined), label: Text(tr('E-mail', 'E-mel'))),
+  if ((email ?? '').contains('@')) OutlinedButton.icon(onPressed: () => go('mailto:${Uri.encodeComponent(email!)}'), icon: const Icon(Icons.mail_outlined), label: Text(tr('E-mail', 'E-mel', '电邮', 'மின்னஞ்சல்'))),
 ];

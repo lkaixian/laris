@@ -75,6 +75,17 @@ def parse_status(payload: dict) -> list[tuple[str, str, datetime]]:
     ]
 
 
+def parse_gone(payload: dict) -> list[str]:
+    """WhatsApp Business accounts that our app at Meta no longer works for."""
+    out = []
+    for e in payload.get("entry", []):
+        for c in e.get("changes", []):
+            v = c.get("value") or {}
+            if c.get("field") == "account_update" and v.get("event") in ("PARTNER_REMOVED", "PARTNER_APP_UNINSTALLED", "ACCOUNT_OFFBOARDED", "ACCOUNT_DELETED"):
+                out.append(str((v.get("waba_info") or {}).get("waba_id") or e.get("id") or ""))
+    return [x for x in out if x]
+
+
 def _client(client):
     return client or httpx.Client(timeout=20)
 

@@ -96,6 +96,9 @@ def codes(e):
 
 def test_health_checks(env):
     e = env
+    e.sql("update users set email_verified_at = now() where role='owner'")
+    assert codes(e)["privacy_dpo_missing"] == "info"  # a new shop has a week before Home reminds it
+    e.sql("update users set email_verified_at = now() - interval '8 days' where role='owner'")
     assert codes(e)["privacy_dpo_missing"] == "warn" and "breach_overdue" not in codes(e)
     e.c.post("/api/settings/privacy", json={"dpo_name": "Aida", "dpo_email": "dpo@example.com"}, headers=e.O)
     old = (datetime.now(timezone.utc) - timedelta(hours=80)).isoformat()

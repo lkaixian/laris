@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{shop.name}}</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img class="logo" src="{{shop.logo}}" alt="">
+    <h1>{{shop.name}}</h1>
+    <p>{{shop.tagline}}</p>
+    <p><a class="button" href="{{shop.enquiry}}">Send an enquiry</a> <a class="button plain" href="{{shop.whatsapp}}" target="_blank" rel="noopener">WhatsApp</a></p>
+  </header>
+
+  <main>
+    <h2>Products</h2>
+    <label>Find a product <input id="find" type="search"></label>
+    <ul class="products">
+      <!-- products -->
+      <li>
+        <img src="{{product.image}}" alt="">
+        <h3>{{product.name}}</h3>
+        <p>{{product.sizes}}</p>
+        <a href="{{product.enquiry}}">Ask about this</a>
+      </li>
+      <!-- /products -->
+    </ul>
+  </main>
+
+  <footer>
+    <p>{{shop.address}}</p>
+    <p>{{shop.phone}} {{shop.email}}</p>
+    <p>{{shop.hours}}</p>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>

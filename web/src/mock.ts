@@ -3,6 +3,8 @@
 // (40 signboards at RM60 = RM2,400, sent). Upload a newer acrylic quote (RM140), approve it and add it to the cost
 // book: the quote goes stale, margin down RM400. Staff never get cost, margin or owner_only attrs.
 import { applyOnb } from './tours'
+import { render } from './numbers'
+import { dayThere } from './zone'
 import type { Onb } from './tours'
 import { ApiError, NEXT } from './api'
 import type { Role, DocDetail, DocSummary, Line, Field, Proposal, AuditEvent, Alert, Provenance } from './api'
@@ -165,7 +167,7 @@ const alerts = (): Alert[] => Object.values(docs).filter(d => d.doc.direction ==
       margin_delta: money((Number(p.cost_snapshot) - Number(p.current_unit_cost)) * Number(p.qty_consumed) * Number(line.qty)), status: d.doc.status }
   }))
 
-const down = (t: string) => { if (/ilmu down/i.test(t)) throw new ApiError(502, 'ilmu_unavailable', 'AI extraction failed (SAMPLE: simulated outage); key the lines in manually') }
+const down = (t: string) => { if (/ilmu down/i.test(t)) throw new ApiError(503, 'ilmu_unavailable', 'SAMPLE: simulated outage') }
 
 // Mock contact book: one entry per party that appears in the sample documents.
 const contacts = () => {
@@ -223,9 +225,15 @@ const CATALOG = [
   { key: 'set_report_targets', label: 'Set report targets and cash', description: 'Change the targets and cash on hand the business report uses.', group: 'Reports', default: false },
   { key: 'view_audit', label: 'See the activity log', description: 'The activity feed.', group: 'Activity', default: true },
   { key: 'record_payments', label: 'Record payments', description: 'Record payments and see what customers owe.', group: 'Orders', default: false },
+  { key: 'approve_quotes', label: 'Approve, accept, reject and send quotes', description: "Decide on a customer's quote and send it. Add See costs and margins, so they see the margin before they approve.", group: 'Owner powers', default: false },
+  { key: 'issue_proforma', label: 'Issue a proforma invoice and set its deposit', description: "Also needs Record payments, to open the order's money.", group: 'Owner powers', default: false },
+  { key: 'issue_invoice', label: 'Issue the invoice for an order', description: "Also needs Record payments, to open the order's money.", group: 'Owner powers', default: false },
+  { key: 'void_documents', label: 'Void an order document or reverse a payment', description: 'Every void and reversal needs a reason and stays in the activity log.', group: 'Owner powers', default: false },
+  { key: 'promote_to_cost_book', label: 'Accept supplier prices into the cost book', description: 'Your selling prices are worked out from these. Also needs See costs and margins.', group: 'Owner powers', default: false },
+  { key: 'erase_party', label: "Erase a customer's personal data", description: 'For a customer who asks for it. It cannot be undone.', group: 'Owner powers', default: false },
+  { key: 'decide_field_proposals', label: 'Approve or ignore proposed extra fields', description: 'New columns that LARIS found in supplier documents.', group: 'Owner powers', default: false },
 ]
-const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' },
-  { key: 'decide_quotes', label: 'Approve, accept, reject or send quotes' }, { key: 'promote_costs', label: 'Add supplier prices to the cost book' }]
+const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' }]
 const roles = [
   { id: 'r-owner', key: 'owner', name: 'Owner', class: 'owner', is_system: true, permissions: CATALOG.map(p => p.key) },
   { id: 'r-staff', key: 'staff', name: 'Staff', class: 'staff', is_system: true, permissions: CATALOG.filter(p => p.default).map(p => p.key) },
@@ -236,10 +244,19 @@ const Q = new URLSearchParams(location.search)
 const permsOf = (r: { key: string; permissions: string[] }) => (Q.get('perms') === 'none' && r.key !== 'owner' ? [] : r.permissions)
 const channels = { wa: Q.get('wa') === '1' ? '60123456789' : null as string | null }
 let waOn: boolean | null = null
+const cal = { on: false, made_at: null as string | null, read_at: null as string | null }
+const rev = { enabled: false, url: null as string | null, sent: 3, missed: 1, last_at: '2026-12-20T03:00:00Z' }
+const papers = [['quote', 'QT', 58], ['proforma', 'PF', 12], ['delivery_order', 'DO', 31], ['invoice', 'INV', 40], ['receipt', 'RC', 39], ['credit_note', 'CN', 2], ['cpo', 'CPO', 1], ['so', 'SO', 1], ['spo', 'SPO', 9], ['grn', 'GRN', 8]]
+  .map(([kind, std, next]) => ({ kind: String(kind), std, format: `${std}-{YYYY}-{0000}`, restart: 'year', next_number: Number(next), own: false }))
+const sampleBot = (n: number) => ({ bot_id: 100 + n, username: `acme_shop_laris${n}_bot`, name: `Acme Shop ${['', '', 'Klang', 'Johor Bahru'][n] ?? n}`, webhook_ok: n === 3 ? false : true, last_error: n === 3 ? 'Telegram refused the token. Connect the bot again.' : null, welcome: n === 2 ? 'Welcome to Acme Shop Klang.' : null, help: null as string | null, language: null as string | null })
+const extraBots = Array.from({ length: Math.max(0, Number(Q.get('bots') ?? 1) - 1) }, (_, i) => sampleBot(i + 2))
+const moreBots = () => ({ most: Q.get('bots') || Q.get('here') ? 10 : 1, more: extraBots.map(x => ({ ...x })) })
+let hereAsked = 0
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
-  after_hours: { enabled: true, message: BOT_DEFAULTS.after_hours_message, open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5] } }
+  after_hours: { enabled: true, message: BOT_DEFAULTS.after_hours_message, holidays: [{ from: '2027-02-05', to: '2027-02-10', message: '' }],
+    week: [1, 2, 3, 4, 5, 6, 7].map(d => d === 7 ? [] : d === 5 ? [['09:00', '12:30'], ['14:30', '18:00']] : [['09:00', d === 6 ? '13:00' : '18:00']]) } }
 const members = [
   { id: 'sample-owner', name: 'SAMPLE Owner', username: 'owner', role: 'owner', role_id: 'r-owner', role_key: 'owner', role_name: 'Owner', active: true, has_password: true, sessions: 1 },
   { id: 'sample-staff', name: 'SAMPLE Staff', username: 'staff', role: 'staff', role_id: 'r-staff', role_key: 'staff', role_name: 'Staff', active: true, has_password: true, sessions: 0 },
@@ -274,10 +291,12 @@ function checkQuoteSettings(b: any) {
 // ---- onboarding and licence (step 97). Verify accepts 123456. Licence is off (enforced:false) unless the URL has ?licence=missing|expired|expiring.
 const flag = new URLSearchParams(location.search).get('licence') ?? ''
 const lic = { status: flag === 'expiring' ? 'expiring' : flag === 'expired' ? 'expired' : flag === 'missing' ? 'missing' : 'active', plan: null as string | null, seats: null as number | null, expires_at: null as string | null, days_left: null as number | null }
-if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
-if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
+if (flag === 'pro') Object.assign(lic, { plan: 'pro', seats: null, expires_at: ago(-22), days_left: 22 })
+if (flag === 'free') Object.assign(lic, { status: 'free', plan: 'free', seats: 1 })
+if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 15, expires_at: ago(-9), days_left: 9 })
+if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 15, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
-const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 59 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 189 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 499 / month' }]
+const PLANS = [{ key: 'starter', name: 'Lite', seats: 3, price: 'RM 39 / month' }, { key: 'standard', name: 'Standard', seats: 15, price: 'RM 89 / month' }, { key: 'pro', name: 'Pro', seats: null, price: 'RM 169 / month' }]
 const NEUTRAL = 'If this email can be used, we sent a 6-digit code'
 const devCode = () => (flag === 'nodev' ? {} : { dev_code: '123456' })
 function mockPublic(method: string, p: string, body: any): unknown {
@@ -298,16 +317,19 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
-  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, subscription: null, bills: [] }  // demo: no payments
-  if (method === 'GET' && p === '/license/plans') return { plans: PLANS }
+  if (method === 'GET' && p === '/license/billing' && flag === 'pro') return { available: true, sandbox: true, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: { unit: 500, max: 20, sen: 1500, bought: 0 }, subscription: { plan: 'pro', period: 'month', addons: {}, renew: true, next: null, paid_until: ago(-22), bills_from: ago(-15), next_sen: 16900 }, bills: [{ no: 'SAMPLE-0002', status: 'paid', kind: 'renew', plan: 'pro', period: 'month', addons: {}, amount_sen: 16900, url: '#', due_at: ago(8), covers_from: ago(8), covers_to: ago(-22), paid_at: ago(8) }] }
+  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
+  if (method === 'GET' && p === '/license/plans') return { plans: [{ key: 'free', name: 'Free', seats: 1, price: 'RM 0', slots: { left: 9, of: 16 } }, ...PLANS.map((x, i) => ({ ...x, slots: { left: [5, 1, 0][i], of: [16, 4, 4][i] } })), { key: 'enterprise', name: 'Enterprise', seats: null, price: 'Contact us' }] }
   if (method === 'GET' && p === '/license') {
+    const step = new URLSearchParams(location.search).get('standing') as 'warning' | 'limited' | 'suspended' | null  // ?standing=warning, limited or suspended
+    if (step) return { ...lic, seats_used: 2, enforced: true, status: step === 'suspended' ? 'suspended' : 'active', read_only: step === 'suspended', clock: null, standing: { level: step, reason: owner ? 'People who never asked for it got messages from your bot. Please write only to your own customers.' : null, since: ago(3) } }
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }
   }
   if (method === 'POST' && p === '/license') {
     if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
     const key = String(body.key ?? '').trim()
     if (!key.startsWith('LARIS1.') || key.length < 14) throw new ApiError(422, 'invalid_license', 'That licence key is not valid. (not for this email)')
-    Object.assign(lic, { status: 'active', plan: 'standard', seats: 10, expires_at: ago(-365), days_left: 365 })
+    Object.assign(lic, { status: 'active', plan: 'standard', seats: 15, expires_at: ago(-365), days_left: 365 })
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: false, clock: { source: 'system', trusted_at: null, rollback: false } }
   }
   if (p.startsWith('/license/installer/')) {  // ?licence=noemail and ?nokey=1 show the other states
@@ -391,6 +413,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   const perm = (k: string) => { if (Q.get('deny') === '1' || !permsOf(roleOf(role)!).includes(k)) throw new ApiError(403, 'permission_required', `missing permission: ${k}`) }
   if (p.startsWith('/invites')) { const r = mockInvites(method, p, owner, body); if (r !== undefined) return r }
   if (/^\/(signup|password\/(forgot|reset))/.test(p)) { const r = mockPublic(method, p, body); if (r !== undefined) return r }
+  if (p === '/ai/usage') return { plan: lic.plan, limited: !!flag, resets_at: ago(-22), ai: { used: 1240, limit: 8000 }, tools: { used: 310, limit: 80000 }, photos: { used: 60, limit: 3000 }, voice: { used: 210, limit: 3000, seconds: 12635, notes: 482 } }
   if (p.startsWith('/license')) { const r = mockLicense(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/storage' && method === 'GET') { const parts = { files: 61_400_000, records: 9_800_000, chats: 2_100_000, history: 5_300_000 }; return { rows: 18_240, parts, used: 78_600_000, limit: 3 * 1024 ** 3, plan: 'standard', measured_at: Date.now() / 1000, answer_ms: 1.2, backup: { level: 'warn', message: 'Backups stay on this machine only.' } } as never }
   if (method !== 'GET' && licBlocked() && !p.startsWith('/me')) throw new ApiError(402, 'license_required', 'Your licence is missing or expired, so changes are not allowed.')
@@ -420,7 +443,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockAi(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/me') {
     const r = roleOf(role)!
-    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn,
+    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn, desk: owner && new URLSearchParams(location.search).get('issuer') !== '0',
       org: { name: branding.display_name || 'SAMPLE Signage Works (synthetic)', brand_color: branding.brand_color, logo_url: branding.logo_data_url } }
   }
   if (p === '/me/photo' && method === 'PUT') { myPhoto = body.photo; return { photo: myPhoto } }
@@ -660,18 +683,29 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockCustomers(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockRevenue(method, p, q, { owner, perm }, body); if (r !== undefined) return r }
   { const r = mockTrack(method, p, q, { owner, me: owner ? 'sample-owner' : 'sample-staff', perm, people: members.filter(x => x.active).map(x => x.id), doc: id => docs[id]?.doc }, body); if (r !== undefined) return r }
-  // Telegram. Switches: ?tg=1 connected, ?tg=none (or no switch) shows one-tap create and flips to connected after about 3 polls, ?tg=link_first, ?tg=unavailable, ?tg=attention, ?tg=env, ?tg=checking, ?helper=off. Token "bad", "inuse", "down", "nourl", "nokey" give each error.
+  // Telegram. Switches: ?tg=1 connected, ?tg=none (or no switch) shows one-tap create and flips to connected after about 3 polls, ?tg=link_first, ?tg=unavailable, ?tg=attention, ?tg=env, ?tg=checking, ?helper=off, ?bots=3 (an Enterprise account with 3 bots), ?here=1 (an own server). Token "bad", "inuse", "down", "nourl", "nokey" give each error.
   if (p === '/settings/telegram') {
     need()
     const src = Q.get('tg') === 'env' ? 'environment' : 'dashboard'
     if (tg.on === null) tg.on = ['1', 'attention', 'env', 'checking'].includes(Q.get('tg') ?? '')
-    const bot = tg.on ? { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: Q.get('tg') === 'attention' ? false : Q.get('tg') === 'checking' ? null : true, last_error: Q.get('tg') === 'attention' ? 'Wrong response from the webhook: 502' : null, source: src }
-      : { connected: false, username: null, name: null, webhook_ok: null, last_error: null, source: null }
+    const bot = tg.on ? { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: Q.get('tg') === 'attention' ? false : Q.get('tg') === 'checking' ? null : true, last_error: Q.get('tg') === 'attention' ? 'Wrong response from the webhook: 502' : null, source: src, new_token: src === 'dashboard' }
+      : { connected: false, username: null, name: null, webhook_ok: null, last_error: null, source: null, server_bot: Q.get('tg') === 'env' }
     const t = Q.get('tg')
     Object.assign(bot, { create_link: t === 'unavailable' || t === 'link_first' ? null : 'https://t.me/newbot/laris_helper_bot/acme_shop_bot?name=Acme+Shop', create_blocked: t === 'link_first' || t === 'unavailable' ? t : null })
+    if (Q.get('here')) Object.assign(bot, { create_link: null, create_blocked: null, create_here: true, new_token: false })
     if (!tg.on && t === 'none' && ++tg.gets >= 5) tg.on = true  // load + 3 polls, then the owner "tapped Create"
-    return { helper: Q.get('helper') === 'off' ? { configured: false, username: null, link: null } : { configured: true, username: 'laris_helper_bot', link: 'https://t.me/laris_helper_bot' }, bot,
+    return { helper: Q.get('helper') === 'off' ? { configured: false, username: null, link: null } : { configured: true, username: 'laris_helper_bot', link: 'https://t.me/laris_helper_bot' }, bot, bots: moreBots(),
       staff: members.map(x => ({ user_id: x.id, name: x.name, role: x.role_name, linked: tg.linked.has(x.id) })) }
+  }
+  if (p === '/settings/telegram/create') { need(); hereAsked = 0; return { link: 'https://t.me/laris_helper_bot?start=own_SAMPLE2345', code: 'SAMPLE2345' } }
+  if (p === '/settings/telegram/created') { need(); if (++hereAsked < 3) return { done: false }; if (tg.on) extraBots.push(sampleBot(extraBots.length + 2)); tg.on = true; return { done: true } }
+  if ((m = p.match(/^\/settings\/telegram\/bots(?:\/(\d+)(\/new-token)?)?$/))) {
+    need()
+    const i = extraBots.findIndex(x => String(x.bot_id) === m![1])
+    if (!m[1]) { if (body?.token === 'bad') throw new ApiError(422, 'bad_token', 'Telegram does not accept that token. Check it in BotFather and try again.'); extraBots.push(sampleBot(extraBots.length + 2)) }
+    else if (method === 'DELETE') extraBots.splice(i, 1)
+    else if (!m[2]) Object.assign(extraBots[i], { welcome: body?.welcome || null, help: body?.help || null, language: body?.language ?? null })
+    return moreBots()
   }
   if (p === '/settings/telegram/bot-settings') {
     need()
@@ -684,11 +718,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { ...botSettings, defaults: BOT_DEFAULTS }
   }
+  if (p === '/settings/telegram/new-token') { need(); return { connected: true, username: 'acme_shop_bot', name: 'Acme Shop', webhook_ok: true, last_error: null, source: 'dashboard', new_token: true } }
+  if (p === '/settings/telegram/server-bot') { need(); tg.on = true; return { connected: true } }
   if (p === '/settings/telegram/connect' || p === '/settings/telegram/disconnect') {
     need()
     if (p.endsWith('connect') && !p.endsWith('disconnect')) {
       const t = String(body?.token ?? '')
-      const bad: Record<string, [number, string]> = { bad: [422, 'bad_token'], inuse: [409, 'bot_in_use'], down: [502, 'telegram_unreachable'], nourl: [422, 'public_url_unset'], nokey: [422, 'secret_key_unset'] }
+      const bad: Record<string, [number, string]> = { bad: [422, 'bad_token'], inuse: [409, 'bot_in_use'], down: [503, 'telegram_unreachable'], nourl: [422, 'public_url_unset'], nokey: [422, 'secret_key_unset'] }
       if (bad[t]) throw new ApiError(bad[t][0], bad[t][1], bad[t][1])
       tg.on = true
     } else tg.on = false
@@ -698,17 +734,23 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     const uid = m[1] ?? (owner ? 'sample-owner' : 'sample-staff')
     if (m[1]) need()
     if (method === 'DELETE') { tg.linked.delete(uid); return { ok: true } }
+    if (method === 'GET') return { linked: tg.linked.has(uid), until: tg.linked.has(uid) && Q.get('until') ? new Date(Date.now() + 864e5).toISOString() : null, bot: 'laris_helper_bot' }
     if (Q.get('helper') === 'off') throw new ApiError(409, 'helper_not_configured', 'helper bot not configured')
     return { url: 'https://t.me/laris_helper_bot?start=7Hk2mQ9xPz', code: '7Hk2mQ9xPz', expires_at: new Date(Date.now() + 15 * 60_000).toISOString() }
   }
+  if (p === '/settings/calendar-feed') { need(); if (method !== 'GET') Object.assign(cal, { on: method === 'POST', made_at: method === 'POST' ? new Date().toISOString() : null, read_at: null }); return method === 'POST' ? { path: '/api/public/calendar/SAMPLE.ics' } : { ...cal } }
+  if (p === '/settings/review-request') { need(); if (method === 'PUT') Object.assign(rev, body); return { ...rev, message: 'Thank you for your order from SAMPLE Signage Works. If you have a minute, please leave us a review: {u}' } }
+  if (p === '/settings/numbers') { need(); return papers.map(x => ({ ...x, example: render(x.format, x.next_number, dayThere()) })) }
+  if (p.startsWith('/settings/numbers/')) { need(); const x = papers.find(y => p.endsWith('/' + y.kind))!; Object.assign(x, body, body.format === '' ? { format: `${x.std}-{YYYY}-{0000}`, own: false } : { own: true }); return papers }
   if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
   if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
-  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address
+  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address, ?wab=ours connected through LARIS, ?wab=easy with the button for it
     need()
     if (p.endsWith('/disconnect')) waOn = false
     else if (p.endsWith('/connect')) waOn = true
-    const on = waOn ?? !!Q.get('wab'), local = Q.get('wab') === 'local'
-    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, can_receive: !local }
+    const how = Q.get('wab'), signup = how === 'ours' || how === 'easy', on = waOn ?? !!(how && how !== 'easy'), local = how === 'local'
+    if (on && signup) return { connected: true, ours: true, signup, can_receive: true, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: null }
+    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, signup, can_receive: !local }
   }
   if (p === '/settings/channels') {
     need()
@@ -720,11 +762,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { wa_phone_number_id: channels.wa, whatsapp_mapped: channels.wa !== null, telegram_mapped: false, tenants_total_hint: Q.get('tenants') !== 'one' }
   }
+  if (p === '/ticket-desk') return { here: true, url: '', email: true, whatsapp: '60123456789', telegram: 'LarisNiagaBot', hours: { open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5] }, reply_days: 1, priority_hours: 4 }
+  if (/^\/inbox\/[^/]+\/reply$/.test(p)) { need(); return { id: p.split('/')[2] } }
   if (p === '/inbox') {  // the enquiry inbox: one waiting for a first answer, one already answered
     const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
     return { me: 'mock-owner', people: [{ id: 'mock-owner', name: 'SAMPLE Owner' }], late_after_minutes: 240, average_response_minutes_30d: 42,
       enquiries: [
-        { id: 'enq-1', channel: 'telegram', status: 'new', created_at: ago(300), customer: 'Ah Seng Trading', phone: '012-3456789', email: null, text: '2 banners please, how much?', doc_id: null, doc_no: null, assigned_to: null, responded_at: null, waiting_minutes: 300, late: true },
+        { id: 'enq-1', channel: 'telegram', status: 'new', created_at: ago(300), customer: 'Ah Seng Trading', phone: '012-3456789', email: null, text: '2 banners please, how much?', doc_id: null, doc_no: null, assigned_to: null, responded_at: null, waiting_minutes: 300, late: true, with_person: true, can_reply: true, thread: [{ direction: 'out', text: 'Hi, Ali here. What size?', created_at: ago(310) }, { direction: 'in', text: '4 x 2 ft, for Friday', created_at: ago(300) }] },
         { id: 'enq-2', channel: 'web', status: 'quoted', created_at: ago(1500), customer: 'Siti Aminah', phone: null, email: 'siti@example.test', text: '10 acrylic signboards 30 x 20 cm', doc_id: 'mock-doc-1', doc_no: 'SAMPLE-QT-0001', assigned_to: 'mock-owner', assignee: 'SAMPLE Owner', responded_at: ago(1440), waiting_minutes: 60, late: false }] }
   }
   if (p === '/followups' && Q.get('perms') === 'none' && role !== 'owner') throw new ApiError(403, 'permission_required', 'missing permission: manage_followups')

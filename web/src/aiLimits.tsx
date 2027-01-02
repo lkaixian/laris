@@ -15,6 +15,8 @@ export const TOOLS: [string, Text][] = [
   ['document_templates', x('Suggest a new look for my invoices and other papers', 'Cadangkan rupa baharu untuk invois dan dokumen lain saya', '为我的发票和其他单据建议新样式', 'என் இன்வாய்ஸ் மற்றும் பிற ஆவணங்களுக்குப் புதிய தோற்றத்தைப் பரிந்துரை')],
   ['forms', x('Read my forms and write drafts of forms', 'Baca borang saya dan tulis draf borang', '查看我的表单并撰写表单草稿', 'என் படிவங்களைப் படித்து, படிவ வரைவுகளை எழுது')],
   ['form_answers', x('Read what customers answered in my forms, without their names and contacts', 'Baca jawapan pelanggan dalam borang saya, tanpa nama dan butiran hubungan', '查看顾客在我的表单中的回复，不含姓名和联系方式', 'என் படிவங்களில் வாடிக்கையாளர்களின் பதில்களைப் படி, பெயர் மற்றும் தொடர்பு விவரம் இல்லாமல்')],
+  ['website', x('Read my website and write drafts of it', 'Baca laman web saya dan tulis drafnya', '查看我的网站并撰写草稿', 'என் இணையதளத்தைப் படித்து, அதன் வரைவுகளை எழுது')],
+  ['website_publish', x('Publish my website, and share it or stop sharing it', 'Terbitkan laman web saya, dan kongsi atau berhenti berkongsi', '发布我的网站，并分享或停止分享', 'என் இணையதளத்தை வெளியிடு, பகிர் அல்லது பகிர்வதை நிறுத்து')],
 ]
 // What a key for the business's own programs may read besides prices (src/api/read_api.py).
 export const READS: [string, Text][] = [

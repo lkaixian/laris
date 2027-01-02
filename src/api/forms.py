@@ -32,7 +32,8 @@ from ..errors import ApiError
 from ..pipeline import MAX_QTY
 from ..safe import safe
 from . import inbox, same_person, storage
-from .customer import SHOP_ITEMS, SHOWN, Colour
+from ..site_doc import Colour
+from .customer import SHOP_ITEMS, SHOWN
 from .deps import Ctx, Depends, audit, hit, read_ctx, reply, require_owner, require_perm, write_ctx
 
 r = APIRouter()

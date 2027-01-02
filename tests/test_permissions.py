@@ -25,6 +25,7 @@ OPEN = {
     ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/tickets/{no}/tags"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
+    ("PUT", "/api/public/website-upload/{token}"), ("POST", "/api/public/website-upload/{token}"),  # one file by a secret address that works once, tests/test_ai_connect.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
     ("POST", "/api/partner/login"), ("POST", "/api/partner/logout"), ("POST", "/api/partner/invite/preview"), ("POST", "/api/partner/invite/accept"),  # a partner's own token, no business role: tests/test_cohorts.py
     ("POST", "/api/login"), ("POST", "/api/logout"),
@@ -312,6 +313,12 @@ REQ = {
     ("POST", "/api/shop/site/live"): {"json": {"live": True}},
     ("DELETE", "/api/shop/site"): {},
     ("PUT", "/api/settings/shop-page"): {"json": {"slug": None, "show_logo": False, "colors": None, "blocks": []}},
+    ("PUT", "/api/website"): {"json": {"draft": {"blocks": []}}},
+    ("POST", "/api/website/publish"): {},
+    ("POST", "/api/website/preview"): {"json": {"on": True}},
+    ("PUT", "/api/website/address"): {"json": {"slug": None}},
+    ("POST", "/api/website/versions"): {"json": {"name": "x"}},
+    ("DELETE", "/api/website/versions/{number}"): {},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},

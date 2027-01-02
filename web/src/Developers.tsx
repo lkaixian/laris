@@ -298,12 +298,14 @@ const MORE: Page[] = [
     <Part id="tools" h={S.toolsH} side={<><Code name="search">{SEARCH}</Code><Code name={t(S.answer)}>{FOUND}</Code></>}>
       <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)],
         [<C>get_document_template</C>, <C>kind, start_from</C>, t(S.tGet)], [<C>save_document_template</C>, <C>kind, edits | xml</C>, t(S.tSave)],
-        [<><C>list_forms</C> <C>get_form</C></>, <C>form_id</C>, t(S.tForms)], [<C>save_form</C>, <C>form, form_id</C>, t(S.tSaveForm)], [<C>list_form_answers</C>, <C>form_id, limit</C>, t(S.tAnswers)]]} />
+        [<><C>list_forms</C> <C>get_form</C></>, <C>form_id</C>, t(S.tForms)], [<C>save_form</C>, <C>form, form_id</C>, t(S.tSaveForm)], [<C>list_form_answers</C>, <C>form_id, limit</C>, t(S.tAnswers)],
+        [<><C>get_website</C> <C>save_website</C></>, <C>website</C>, t(S.tSite)], [<><C>get_website_files</C> <C>upload_website_files</C></>, <C>path | files, remove, start_empty</C>, t(S.tFiles)], [<C>website_upload_link</C>, <C>what</C>, t(S.tUpload)],
+        [<C>publish_website</C>, <C>which</C>, t(S.tPublish)], [<C>share_website</C>, <C>what, on</C>, t(S.tShare)]]} />
       <p>{t(S.tTick)}</p>
     </Part>
     <Part id="hints" h={S.hintH}>
       <p>{t(S.hint1)}</p>
-      <DocTable head={[t(S.tool), t(S.hintR), t(S.hintD), t(S.hintI), t(S.hintO)]} rows={[[<C>save_document_template</C>, t(S.hintS), t(S.no), t(S.yes), t(S.no)], [<C>save_form</C>, t(S.hintF), t(S.no), t(S.no), t(S.no)], [t(S.hintA), t(S.yes), t(S.no), t(S.yes), t(S.no)]]} />
+      <DocTable head={[t(S.tool), t(S.hintR), t(S.hintD), t(S.hintI), t(S.hintO)]} rows={[[<C>save_document_template</C>, t(S.hintS), t(S.no), t(S.yes), t(S.no)], [<C>save_form</C>, t(S.hintF), t(S.no), t(S.no), t(S.no)], [<><C>save_website</C> <C>upload_website_files</C></>, t(S.hintW), t(S.no), t(S.yes), t(S.no)], [<><C>publish_website</C> <C>share_website</C></>, t(S.hintP), t(S.yes), t(S.yes), t(S.yes)], [t(S.hintA), t(S.yes), t(S.no), t(S.yes), t(S.no)]]} />
     </Part>
     <Part id="owner" h={S.decide}><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.o1, S.o1p], [S.o2, S.o2p], [S.o3, S.o3p], [S.o4, S.o4p]].map(r => r.map(x => t(x)))} /></Part>
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>

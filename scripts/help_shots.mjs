@@ -81,7 +81,12 @@ async function work() {
   await go(b, 'jobs'); await shot(b, 'jobs-board-1-0', [S, 'Agenda']); await shot(b, 'jobs-board-1-2', [S, 'Overdue'])
   await go(b, 'alerts'); await shot(b, 'stale-costs-1-0', ['main h1', 'Cost changes'])
   await go(b, 'catalog'); await shot(b, 'ask-suppliers-and-catalog-3-0', [S, 'Upload photo'])
-  await go(b, 'online-shop', 1800); await shot(b, 'online-shop-0-1', ['main button,main label', 'Harbour']); await shot(b, 'online-shop-0-2', [S, 'Sections']); await shot(b, 'online-shop-0-3', ['main button,main label', 'Phone']); await shot(b, 'online-shop-0-4', ['main [role=tab],main button', 'Address'])
+  if (want('online-shop')) await guard('online-shop', async () => {
+    await go(b, 'online-shop', 1200); await shot(b, 'online-shop-0-1', [S, 'Make your website'])
+    await b.goto(BASE + 'builder#/website'); await b.waitFor(`[...document.querySelectorAll('button')].some(x => x.innerText.trim() === 'Shop, three pages')`, 15000); await shot(b, 'online-shop-0-2', [S, 'Shop, three pages'])
+    await b.click('Shop, three pages'); await wait(b, 900); await shot(b, 'online-shop-0-3', [S, 'Publish'])
+    await b.click('Share'); await wait(b, 700); await shot(b, 'online-shop-0-4', ['dialog label', 'Customers can open the website']); await b.goto(BASE + '#/home'); await wait(b, 1500)
+  })
   await go(b, 'tracker'); await shot(b, 'first-things-to-set-up-0-2', [S, 'Upload quote']); await shot(b, 'how-a-quote-is-priced-2-1', [S, 'Upload quote'])
   await b.close()
 }

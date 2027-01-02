@@ -60,7 +60,7 @@ def test_customers_see_it_only_when_the_owner_says_so(env):
     assert e.c.put("/api/settings/shop", json={"enabled": True}, headers=e.O).status_code == 200
     name = e.sql("select shop_token from tenants where shop_token is not null")[0]["shop_token"]
     go = lambda p: e.c.get(p, follow_redirects=False)  # noqa: E731
-    assert go(f"/shop/{name}/").headers["location"] == f"/#/shop/{name}", "the LARIS page while the website is not shown"
+    assert "sandbox" not in go(f"/shop/{name}/").headers["content-security-policy"] and "<h1>" in go(f"/shop/{name}/").text, "the LARIS page while the website is not shown"
     assert e.c.post("/api/shop/site/live", json={"live": True}, headers=e.S).status_code == 403
     assert e.c.post("/api/shop/site/live", json={"live": True}, headers=e.O).json()["site"]["address"] == f"/shop/{name}/"
     assert "<h1>" in go(f"/shop/{name}/").text and e.c.get(f"/api/public/shop/{name}").json() == {"site": f"/shop/{name}/"}

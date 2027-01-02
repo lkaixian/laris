@@ -156,7 +156,8 @@ def page(key: str, path: str, request: Request):
         t = c.execute("""select t.id, coalesce(t.display_name, t.name) as business, t.web_form_token, s.preview = %(k)s as preview from shop_sites s join tenants t on t.id = s.tenant_id
                          where s.preview = %(k)s or (s.live and t.shop_token is not null and (t.shop_token = %(k)s or t.shop_slug = %(k)s))""", {"k": key}).fetchone()
         if not t:
-            return RedirectResponse(f"/#/shop/{key}")  # the LARIS shop page, or its words for a shop that is not there
+            from . import websites
+            return websites.shell(key, path, request)  # the pages made in LARIS, or the words for a shop that is not there
         db.enter(c, t["id"])
         if lic.shut(c, t["id"]):
             return RedirectResponse(f"/#/shop/{key}")
@@ -229,7 +230,12 @@ def starter(ctx: Ctx = Depends(read_ctx)):
 def upload_site(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
     """Owner only. The whole website, in place of the one before. The first one waits until the owner shows it to customers."""
     require_owner(ctx)
-    files, left = unpack(read_capped(file, MAX_ZIP, "the zip is over 10 MB"))
+    store(ctx, *unpack(read_capped(file, MAX_ZIP, "the zip is over 10 MB")))
+    return reply(ctx, _state(ctx), 201)
+
+
+def store(ctx: Ctx, files: dict[str, bytes], left: list[str]) -> None:
+    """What unpack() let through becomes the website. The plan's pages and storage are checked here."""
     pages, most = sum(n.lower().endswith((".html", ".htm")) for n in files), _most_pages(ctx)
     if most is not None and pages > most:
         raise ApiError(422, "plan_pages", f"The Free plan takes a website of one page, and this one has {pages}. Put everything on index.html, or choose a bigger plan.")
@@ -247,7 +253,6 @@ def upload_site(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
         cur.executemany("insert into shop_site_files(tenant_id, path, content) values (%s,%s,%s)", [(ctx.tenant_id, n, b) for n, b in files.items()])
     storage.forget(ctx.tenant_id)
     audit(ctx, "tenants", ctx.tenant_id, f"shop website uploaded: {len(files)} files, {size:,} bytes")
-    return reply(ctx, _state(ctx), 201)
 
 
 class Live(BaseModel, extra="forbid"):
@@ -258,10 +263,14 @@ class Live(BaseModel, extra="forbid"):
 def set_live(body: Live, ctx: Ctx = Depends(write_ctx)):
     """Owner only. Customers see this website (true) or the LARIS shop page (false)."""
     require_owner(ctx)
-    if not ctx.conn.execute("update shop_sites set live=%s where tenant_id=%s returning live", (body.live, ctx.tenant_id)).fetchone():
-        raise ApiError(404, "not_found", "upload your website first")
-    audit(ctx, "tenants", ctx.tenant_id, f"own shop website {'shown to customers' if body.live else 'hidden, the LARIS shop page is back'}")
+    show(ctx, body.live)
     return reply(ctx, _state(ctx))
+
+
+def show(ctx: Ctx, live: bool) -> None:
+    if not ctx.conn.execute("update shop_sites set live=%s where tenant_id=%s returning live", (live, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "upload your website first")
+    audit(ctx, "tenants", ctx.tenant_id, f"own shop website {'shown to customers' if live else 'hidden, the LARIS shop page is back'}")
 
 
 @r.delete("/api/shop/site")

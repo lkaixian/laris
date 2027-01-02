@@ -26,6 +26,28 @@ _WORK = {"en": "Our work", "ms": "Hasil kerja kami", "zh": "我们的作品", "t
 _ASKED = {"en": "Questions customers ask", "ms": "Soalan pelanggan", "zh": "常见问题", "ta": "வாடிக்கையாளர் கேள்விகள்"}
 
 
+_HOME = {"en": "Our work", "ms": "Kerja kami", "zh": "作品", "ta": "எங்கள் வேலை"}
+_CONTACT = {"en": "Contact", "ms": "Hubungi", "zh": "联系我们", "ta": "தொடர்பு"}
+_HOURS = {"en": "Opening hours", "ms": "Waktu operasi", "zh": "营业时间", "ta": "திறக்கும் நேரம்"}
+_WHY = {"en": "Why customers choose us", "ms": "Kenapa pelanggan memilih kami", "zh": "顾客为什么选择我们", "ta": "வாடிக்கையாளர்கள் எங்களை ஏன் தேர்வு செய்கிறார்கள்"}
+_ASK = {"en": "Ask for a price", "ms": "Minta harga", "zh": "询价", "ta": "விலை கேளுங்கள்"}
+
+
+def websites(contact: dict) -> list[dict]:
+    """Whole websites of several pages, in the same way as templates()."""
+    products = {"type": "products", "title": _OURS, "category": None, "items": []}
+    page = lambda id, name, address, *blocks: {"id": id, "name": name, "address": address, "place": "menu", "description": "", "blocks": list(blocks)}  # noqa: E731
+    ask = {"type": "button", "text": _ASK, "action": "page", "page": "contact1"}
+    about = page("about123", _ABOUT, "about", {"type": "text", "text": ""}, {"type": "faq", "title": _ASKED, "items": [{"q": "", "a": ""}]})
+    end = page("contact1", _CONTACT, "contact", {"type": "contact", **contact}, {"type": "hours", "title": _HOURS, "items": [{"days": "", "time": ""}], "note": ""})
+    why = {"type": "columns", "title": _WHY, "items": [{"picture": "", "title": "", "text": ""} for _ in range(3)]}
+    work = page("ourwork1", _HOME, "work", {"type": "gallery", "title": "", "pictures": []})
+    return [
+        {"id": "shop", "name": {"en": "Shop, three pages", "ms": "Kedai, tiga halaman", "zh": "店铺（三页）", "ta": "கடை, மூன்று பக்கங்கள்"}, "blocks": [products, ask], "pages": [about, end]},
+        {"id": "service", "name": {"en": "Services, four pages", "ms": "Servis, empat halaman", "zh": "服务（四页）", "ta": "சேவைகள், நான்கு பக்கங்கள்"}, "blocks": [why, products, ask], "pages": [work, about, end]},
+    ]
+
+
 def templates(contact: dict) -> list[dict]:
     """Starter pages. A text given in four languages is chosen by the editor; `contact` is the business's own, from its settings."""
     products = {"type": "products", "title": _OURS, "category": None, "items": []}

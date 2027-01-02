@@ -7,8 +7,17 @@ export type ShopBlock =
   | { type: 'image'; picture: string; title: string; text: string; side: 'left' | 'right' | 'full' }
   | { type: 'gallery'; title: string; pictures: string[] }
   | { type: 'faq'; title: string; items: { q: string; a: string }[] }
-  | { type: 'button'; text: string; action: 'enquire' | 'whatsapp' | 'products' }
+  | { type: 'button'; text: string; action: 'enquire' | 'whatsapp' | 'products' | 'page'; page?: string | null }
   | { type: 'contact'; phone: string; email: string; address: string; hours: string }
+  | { type: 'columns'; title: string; items: { picture: string; title: string; text: string }[] }
+  | { type: 'hours'; title: string; items: { days: string; time: string }[]; note: string }
+  | { type: 'reviews'; title: string; items: { text: string; name: string }[] }
+  | { type: 'form'; title: string; form: string }  // a form's id in the draft, its address on the public page
+  | { type: 'links'; title: string; links: string[] }
+/** A page beside the front page (src/site_doc.py). */
+export interface SitePage { id: string; name: string; address: string; place: 'menu' | 'foot' | 'none'; description: string; blocks: ShopBlock[] }
+export interface SiteDraft { show_logo: boolean; colors: ShopColors | null; look: ShopLook; tagline: string; notice: string; search: boolean; cover: string | null; description: string; footer: string; blocks: ShopBlock[]; pages: SitePage[] }
+export const MOST_SECTIONS = 20, MOST_PAGES = 20
 export interface ShopItem { id: string; description: string; sizes: string[]; category: string | null; picture: boolean }
 
 export const DEFAULT_COLORS: ShopColors = { background: '#ffffff', text: '#14211b', accent: '#0b6b4a' }
@@ -42,8 +51,9 @@ export function readable(color: string, background: string): string {
 }
 
 /** What still has to be done before a section can be shown, or null. */
-export type Missing = 'text' | 'picture' | 'pictures' | 'answers' | 'phone' | 'form' | null
-export function missing(b: ShopBlock, all: ShopBlock[], has: { banner: boolean; form: boolean }): Missing {
+export type Missing = 'text' | 'picture' | 'pictures' | 'answers' | 'phone' | 'form' | 'page' | 'ownForm' | 'rows' | 'links' | null
+export interface Has { banner: boolean; form: boolean; forms?: string[]; pages?: string[] }  // forms: the ids customers can open; pages: the ids there are
+export function missing(b: ShopBlock, all: ShopBlock[], has: Has): Missing {
   switch (b.type) {
     case 'heading': case 'text': return b.text.trim() ? null : 'text'
     case 'banner': return has.banner ? null : 'picture'
@@ -53,13 +63,52 @@ export function missing(b: ShopBlock, all: ShopBlock[], has: { banner: boolean; 
     case 'button':
       if (!b.text.trim()) return 'text'
       if (b.action === 'whatsapp' && !all.some(x => x.type === 'contact' && x.phone.trim())) return 'phone'
+      if (b.action === 'page' && !(b.page && has.pages?.includes(b.page))) return 'page'
       return b.action === 'enquire' && !has.form ? 'form' : null
+    case 'columns': return b.items.length && b.items.every(x => x.picture || x.title.trim() || x.text.trim()) ? null : 'rows'
+    case 'hours': return b.items.length && b.items.every(x => x.days.trim() && x.time.trim()) ? null : 'rows'
+    case 'reviews': return b.items.length && b.items.every(x => x.text.trim()) ? null : 'rows'
+    case 'form': return has.forms?.includes(b.form) ? null : 'ownForm'
+    case 'links': return b.links.length && b.links.every(linkName) ? null : 'links'
     default: return null
   }
 }
 /** Whether that stops the page from being saved (a button without its form is only left out of the page). */
 /** Whether a customer finds any way to ask: the form, or a contact section with something in it. */
 export const canReach = (form: boolean, blocks: ShopBlock[]) => form || blocks.some(b => b.type === 'contact' && !!(b.phone || b.email || b.address))
+
+// The sites a page may link to, as LINK_SITES in src/site_doc.py, which decides.
+const SITES: [string, string][] = [['facebook.com', 'Facebook'], ['instagram.com', 'Instagram'], ['tiktok.com', 'TikTok'], ['youtube.com', 'YouTube'], ['youtu.be', 'YouTube'], ['x.com', 'X'], ['threads.net', 'Threads'], ['threads.com', 'Threads'],
+  ['linkedin.com', 'LinkedIn'], ['t.me', 'Telegram'], ['xiaohongshu.com', 'Xiaohongshu'], ['shopee.com.my', 'Shopee'], ['shopee.sg', 'Shopee'], ['lazada.com.my', 'Lazada'], ['lazada.sg', 'Lazada'], ['carousell.com.my', 'Carousell'],
+  ['carousell.sg', 'Carousell'], ['mudah.my', 'Mudah'], ['maps.app.goo.gl', 'Google Maps'], ['g.page', 'Google'], ['waze.com', 'Waze']]
+export const LINK_NAMES = [...new Set(SITES.map(x => x[1]))]
+export function linkName(url: string): string | null {
+  if (url.length > 300 || !/^https:\/\/[!-~]+$/.test(url)) return null
+  try { const u = new URL(url); return u.username || u.port ? null : SITES.find(([s]) => u.hostname === s || u.hostname.endsWith('.' + s))?.[1] ?? null } catch { return null }
+}
+/** An address for a page from its name; letters that no address takes are left out. */
+export const pageAddress = (name: string, taken: string[]) => {
+  const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36).replace(/-+$/, '') || 'page'
+  let out = ['laris', 'index', 'home', 'picture', 'image'].includes(base) ? base + '-1' : base
+  for (let n = 2; taken.includes(out); n++) out = `${base}-${n}`
+  return out
+}
+export const addressOk = (v: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(v) && !['laris', 'index', 'home', 'picture', 'image'].includes(v)
+/** What stops publishing, the first of each page and section: the same rules as problems() in src/site_doc.py. */
+export function unfinishedSite(d: SiteDraft, has: Has): { page: string; section: number; why: NonNullable<Missing> | 'contrast' | 'name' | 'address' | 'twice' } | null {
+  if (d.colors && Math.min(contrast(d.colors.text, d.colors.background), contrast(d.colors.accent, d.colors.background)) < LEAST) return { page: 'home', section: -1, why: 'contrast' }
+  const all = [d.blocks, ...d.pages.map(p => p.blocks)].flat(), pages = ['home', ...d.pages.map(p => p.id)]
+  for (const p of d.pages) {
+    if (!p.name.trim()) return { page: p.id, section: -1, why: 'name' }
+    if (!addressOk(p.address)) return { page: p.id, section: -1, why: 'address' }
+  }
+  for (const p of [{ id: 'home', blocks: d.blocks }, ...d.pages]) for (const [i, b] of p.blocks.entries()) {
+    const m = missing(b, all, { ...has, pages })
+    if (stopsSave(m)) return { page: p.id, section: i, why: m! }
+    if (b.type === 'banner' && p.blocks.findIndex(x => x.type === 'banner') !== i) return { page: p.id, section: i, why: 'twice' }
+  }
+  return null
+}
 
 export const stopsSave = (m: Missing) => m !== null && m !== 'form'
 

@@ -14,19 +14,14 @@ import { Canvas } from './Canvas'
 import type { Live } from './Canvas'
 import { Gone, Top, Who, isGone } from './Top'
 import { Versions } from './Versions'
+import { drop, kept } from './unsaved'
 import type { IconName } from '../icons'
 import { S } from './words'
 
-// The draft, its undo steps and what is not sent yet live here, not in the screen: going to the list and back loses nothing.
+// The draft, its undo steps and what is not sent yet (unsaved.ts)
 interface Entry { meta: Form; h: History<Draft>; save: Autosave<Draft> }
-const kept = new Map<string, Entry>()
-addEventListener('beforeunload', e => { if ([...kept.values()].some(k => k.save.dirty())) e.preventDefault() })
-export const drop = (id: string) => { kept.get(id)?.save.stop(); kept.delete(id) }
-export const forgetUnsaved = () => [...kept.keys()].forEach(drop)
-export const sendUnsaved = () => kept.forEach(k => { if (k.save.dirty()) void k.save.flush() })
-addEventListener('laris:online', sendUnsaved)
 function entryFor(f: Form): Entry {
-  const old = kept.get(f.id)
+  const old = kept.get(f.id) as Entry | undefined
   if (old?.save.dirty()) return old
   const entry: Entry = { meta: f, h: start(f.draft), save: autosave<Draft>(async draft => { entry.meta = await api<Form>('PUT', `/forms/${f.id}`, { draft }) }) }
   kept.set(f.id, entry)
@@ -44,7 +39,7 @@ export function Editor({ id, settings }: { id: string; settings: boolean }) {
   useLang()
   const s = useFetch<Form>(`/forms/${id}`)
   if (s.data) return <Work first={s.data} settings={settings} />
-  return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page">{isGone(s.err) ? <Gone /> : <Async s={s}>{null}</Async>}</main></>
+  return <><Top start={<a className="btn" href="#/forms">{t(S.forms)}</a>} /><main id="main" className="b-page">{isGone(s.err) ? <Gone /> : <Async s={s}>{null}</Async>}</main></>
 }
 
 type Panel = 'part' | 'form' | 'versions'
@@ -111,13 +106,13 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
       if (at) pick(at)
     } finally { setBusy(false) }
   }
-  if (gone) return <><Top start={<a className="btn" href="#/">{t(S.forms)}</a>} /><main id="main" className="b-page"><Gone /></main></>
+  if (gone) return <><Top start={<a className="btn" href="#/forms">{t(S.forms)}</a>} /><main id="main" className="b-page"><Gone /></main></>
   const status = state === 'failed' ? t(S.failed).replace('{0}', msg(entry.save.error))
     : [...(meta.published && (meta.changed || state !== 'saved') ? [t(S.changed)] : meta.published ? [t(S.published)] : [t(S.notPublished)]), state === 'saved' ? t(S.savedIn).replace('{0}', org) : t(S[state])].join(' · ')
 
   return (
     <div className="b-editor">
-      <Top start={<><a className="btn gap-1" href="#/" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
+      <Top start={<><a className="btn gap-1" href="#/forms" aria-label={t(S.forms)}><Icon name="back" className="size-4" /><span className="b-wide">{t(S.forms)}</span></a>
         <div className="b-name">
           <h1 tabIndex={-1} className="truncate text-md font-semibold">{d.title || t(S.untitled)}</h1>
           <p role="status" className={`truncate text-sm ${state === 'failed' ? 'b-bad' : 'text-muted'}`} title={status}>{status}</p>
@@ -163,7 +158,7 @@ function Work({ first, settings }: { first: Form; settings: boolean }) {
         <Canvas draft={d} sel={sel} onPick={pick} onEdit={editPart} onMove={shift} onLive={setLive} shown={tab === 'view'} />
         <section className="card b-pane b-set" data-shown={tab === 'set'} aria-label={t(S.settings)}>
           <div className="seg b-panels" role="group" aria-label={t(S.settings)}>{PANELS.map(([p, name]) => <button key={p} type="button" className={`seg-btn ${panel === p ? 'on' : ''}`} aria-pressed={panel === p} onClick={() => setPanel(p)}>{t(name)}</button>)}</div>
-          {panel === 'versions' ? <Versions id={first.id} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
+          {panel === 'versions' ? <Versions<Draft> path={`/forms/${first.id}`} stamp={meta.updated_at} flush={() => entry.save.flush()} take={draft => put(change(entry.h, draft))} />
             : panel === 'form' ? <><FormSettings d={d} edit={edit} designs={meta.designs} /><AsFile f={meta} /><Rules key={`${meta.keep_days}.${meta.day_max}`} f={meta} saved={f => { entry.meta = f; redraw() }} /></>
             : q ? <QuestionSettings key={q.id} q={q} edit={editQ} code={<Code d={d} edit={edit} />} remove={remove} duplicate={d.questions.length < MOST ? () => insert({ ...q, id: newId(d.questions), ...(q.options ? { options: [...q.options] } : {}) }, d.questions.indexOf(q) + 1) : undefined} />
             : sel === 'contact' && d.to_enquiry ? <ContactSettings d={d} edit={edit} /> : <TopSettings d={d} edit={edit} />}

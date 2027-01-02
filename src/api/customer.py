@@ -9,7 +9,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 from types import SimpleNamespace
-from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
@@ -18,9 +17,10 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, license as lic, mailer, numbering, ocr, pipeline, quote_doc, quote_pdf, shop_design
+from .. import auth, db, duitnow, license as lic, mailer, numbering, ocr, pipeline, quote_doc, quote_pdf, shop_design, site_doc
 from ..email_layout import contrast
 from ..errors import ApiError
+from ..site_doc import SHOP_PHONE, Blocks, Colours, Look
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
 from .invites import page_qr
@@ -360,14 +360,11 @@ def remove_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
 
 @contextmanager
 def _by_slug(request: Request, col: str, token: str, write: bool = False):
-    """A business's own public address (booking, storefront): nothing behind it belongs to any one customer."""
+    """A business's own public address (booking): nothing behind it belongs to any one customer."""
     ip = auth.caller(request)
     throttle(f"slug{'w' if write else ''}:{ip}", 10 if write else 60, 3600 if write else 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
-        find = "select id, coalesce(display_name, name) as business, web_form_token from tenants where "
-        t = c.execute(find + f"{col}=%s", (token,)).fetchone() if len(token) <= 64 else None
-        if not t and col == "shop_token" and len(token) <= 64:  # the chosen address works only while the storefront is on
-            t = c.execute(find + "shop_slug=%s and shop_token is not null", (token,)).fetchone()
+        t = c.execute(f"select id, coalesce(display_name, name) as business, web_form_token from tenants where {col}=%s", (token,)).fetchone() if len(token) <= 64 else None
         if not t:
             raise ApiError(404, "not_found", "This page is not available.")
         db.enter(c, t["id"])
@@ -698,101 +695,28 @@ def shop(ctx: Ctx = Depends(read_ctx)):
 @r.put("/settings/shop")
 def set_shop(body: Switch, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    ctx.conn.execute("update tenants set shop_token = case when %s then coalesce(shop_token, %s) end where id=%s",
-                     (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
-    audit(ctx, "tenants", ctx.tenant_id, f"public storefront switched {'on' if body.enabled else 'off'}")
+    open_shop(ctx, body.enabled)
     return reply(ctx, _shop(ctx))
+
+
+def open_shop(ctx: Ctx, on: bool) -> None:
+    """Customers can open the website, or nobody can."""
+    ctx.conn.execute("update tenants set shop_token = case when %s then coalesce(shop_token, %s) end where id=%s",
+                     (on, secrets.token_urlsafe(16), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"public storefront switched {'on' if on else 'off'}")
 
 
 # ---- the page builder: data only. Text is shown as text, block types and colour format are fixed, the picture is sniffed and capped ----
 NO_PAGE = {"show_logo": False, "colors": None, "blocks": [], "tagline": "", "notice": "", "search": True, "look": shop_design.LOOK}
 MAX_BANNER = 500_000
-MAX_PICTURE, PICTURE_SIDE, MAX_PICTURES = 6_000_000, 1600, 60
-SHOP_PHONE = r"^(\+?[0-9 ()-]{6,30})?$"
-Colour = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
-
-
-class Colours(BaseModel, extra="forbid"):
-    background: Colour
-    text: Colour
-    accent: Colour  # buttons: this colour behind background-coloured words
-
-
-class Heading(BaseModel, extra="forbid"):
-    type: Literal["heading"]
-    text: str = Field(min_length=1, max_length=120)
-
-
-class Para(BaseModel, extra="forbid"):
-    type: Literal["text"]
-    text: str = Field(min_length=1, max_length=2000)
-
-
-class BannerBlock(BaseModel, extra="forbid"):
-    type: Literal["banner"]
-
-
-class Products(BaseModel, extra="forbid"):
-    type: Literal["products"]
-    title: str = Field("", max_length=120)
-    category: str | None = Field(None, max_length=200)  # null = every product shown on the storefront
-    items: list[UUID] = Field(default_factory=list, max_length=24)  # hand-picked, in this order; empty = by category
-
-
-class Picture(BaseModel, extra="forbid"):
-    """One picture, alone or beside a text."""
-    type: Literal["image"]
-    picture: UUID
-    title: str = Field("", max_length=120)
-    text: str = Field("", max_length=1000)
-    side: Literal["left", "right", "full"] = "left"
-
-
-class Gallery(BaseModel, extra="forbid"):
-    type: Literal["gallery"]
-    title: str = Field("", max_length=120)
-    pictures: list[UUID] = Field(min_length=1, max_length=12)
-
-
-class Question(BaseModel, extra="forbid"):
-    q: str = Field(min_length=1, max_length=200)
-    a: str = Field(min_length=1, max_length=1000)
-
-
-class Faq(BaseModel, extra="forbid"):
-    type: Literal["faq"]
-    title: str = Field("", max_length=120)
-    items: list[Question] = Field(min_length=1, max_length=12)
-
-
-class Button(BaseModel, extra="forbid"):
-    """Where it goes is picked from a list; the page makes the link itself. An owner cannot type an address here."""
-    type: Literal["button"]
-    text: str = Field(min_length=1, max_length=60)
-    action: Literal["enquire", "whatsapp", "products"]
-
-
-class Contact(BaseModel, extra="forbid"):
-    """How to reach the business. Only these fields; the page builds tel:, WhatsApp and mail links from them itself."""
-    type: Literal["contact"]
-    phone: str = Field("", max_length=30, pattern=SHOP_PHONE)
-    email: str = Field("", max_length=120, pattern=r"^([^@\s?&]+@[^@\s?&]+\.[^@\s?&]+)?$")
-    address: str = Field("", max_length=300)
-    hours: str = Field("", max_length=120)
-
-
-class Look(BaseModel, extra="forbid"):
-    font: Literal["modern", "classic"] = "modern"
-    corners: Literal["square", "soft", "round"] = "soft"
-    products: Literal["grid", "list", "large"] = "grid"
-    header: Literal["left", "centre", "cover"] = "left"
+MAX_PICTURE, PICTURE_SIDE, MAX_PICTURES = 6_000_000, 1600, 200
 
 
 class ShopPageIn(BaseModel, extra="forbid"):
     slug: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
     show_logo: bool
     colors: Colours | None
-    blocks: list[Annotated[Heading | Para | BannerBlock | Products | Contact | Picture | Gallery | Faq | Button, Field(discriminator="type")]] = Field(max_length=20)
+    blocks: Blocks
     banner: str | None = None  # left out = keep the picture; null = remove it
     # left out = keep what is saved, so that an older app does not wipe what it does not know
     look: Look = Look()
@@ -801,45 +725,61 @@ class ShopPageIn(BaseModel, extra="forbid"):
     search: bool = True
 
 
-def _pictures(blocks: list) -> set[str]:
-    """The ids of the uploaded pictures a page uses (blocks as saved)."""
-    return {str(x) for b in blocks for x in (b.get("pictures") or [b.get("picture")]) if x}
+def sweep_pictures(ctx: Ctx) -> None:
+    """Uploaded pictures that neither the website, nor its draft, nor a save point uses. A day of grace: another device may hold one for a page it has not saved yet."""
+    used = set()
+    for x in ctx.conn.execute("""select shop_page as d from tenants where id=%(t)s union all select draft from websites where tenant_id=%(t)s
+                                 union all select draft from website_versions where tenant_id=%(t)s""", {"t": ctx.tenant_id}):
+        used |= site_doc.pictures(x["d"])
+    ctx.conn.execute("delete from shop_pictures where tenant_id=%s and created_at < now() - interval '1 day' and not id=any(%s::uuid[])", (ctx.tenant_id, list(used)))
 
 
 @r.put("/settings/shop-page")
 def set_shop_page(body: ShopPageIn, ctx: Ctx = Depends(write_ctx)):
+    """The older editor, in LARIS Desktop: the front page only, and customers see it at once. What it does not know (other pages, the footer) stays."""
+    from . import websites
     require_owner(ctx)
     if body.colors and min(contrast(body.colors.text, body.colors.background), contrast(body.colors.accent, body.colors.background)) < 4.5:
         raise ApiError(422, "low_contrast", "the text and button colours must each stand out from the background (contrast at least 4.5 to 1)")
     old = ctx.conn.execute("select shop_banner, shop_page from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
+    page = {**(old["shop_page"] or {}), **body.model_dump(mode="json", exclude={"slug", "banner"} | ({"look", "tagline", "notice", "search"} - body.model_fields_set))}
     banner = old["shop_banner"]
     if "banner" in body.model_fields_set:
-        banner = logo_ok(body.banner, MAX_BANNER, "banner") if body.banner else None
-    n = sum(b.type == "banner" for b in body.blocks)
-    if n > 1 or (n and not banner):
+        banner, page["cover"] = logo_ok(body.banner, MAX_BANNER, "banner") if body.banner else None, None
+    site = site_doc.of(page)
+    wrong = {code for where, _, code in site_doc.problems(site, bool(banner or site.cover), set()) if where == "home"} - {"form"}  # a form that was closed since is only left out of the page
+    if "cover" in wrong:
         raise ApiError(422, "bad_banner", "add a banner picture first, and place it only once")
-    if any(b.type == "button" and b.action == "whatsapp" for b in body.blocks) and not any(b.type == "contact" and b.phone for b in body.blocks):
+    if "phone" in wrong:
         raise ApiError(422, "no_phone", "a WhatsApp button needs a phone number: add contact details with a phone first")
-    page = {**(old["shop_page"] or {}), **body.model_dump(mode="json", exclude={"slug", "banner"} | ({"look", "tagline", "notice", "search"} - body.model_fields_set))}
-    used = _pictures(page["blocks"])
+    if wrong:
+        raise ApiError(422, "unfinished", "One section of the page is not finished.")
+    used = site_doc.pictures(page)
     if used and ctx.conn.execute("select count(*) as n from shop_pictures where tenant_id=%s and id=any(%s::uuid[])", (ctx.tenant_id, list(used))).fetchone()["n"] != len(used):
         raise ApiError(422, "bad_picture", "a picture on the page is no longer there: add it again")
+    if ctx.conn.execute("select 1 from websites where tenant_id=%s and draft is not null", (ctx.tenant_id,)).fetchone():
+        websites.keep(ctx)  # what was being worked on in LARIS Websites stays as a save point there
+        ctx.conn.execute("update websites set draft=null, updated_at=now() where tenant_id=%s", (ctx.tenant_id,))
     try:
         ctx.conn.execute("update tenants set shop_slug=%s, shop_banner=%s, shop_page=%s where id=%s", (body.slug, banner, Jsonb(page), ctx.tenant_id))
     except psycopg.errors.UniqueViolation:
         raise ApiError(409, "slug_taken", "That address is already taken. Choose another.")
-    # a day of grace: another device may be holding pictures for a page it has not saved yet
-    ctx.conn.execute("delete from shop_pictures where tenant_id=%s and created_at < now() - interval '1 day' and not id=any(%s::uuid[])", (ctx.tenant_id, list(used)))
+    sweep_pictures(ctx)
     audit(ctx, "tenants", ctx.tenant_id, "storefront page changed")
     return reply(ctx, _shop(ctx))
 
 
 @r.post("/shop/pictures")
 def add_shop_picture(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    return reply(ctx, {"id": keep_picture(ctx, read_capped(file, MAX_PICTURE, "picture over 6 MB"))})
+
+
+def keep_picture(ctx: Ctx, data: bytes) -> UUID:
     """A picture for the page, made smaller and written again by the server: whatever else was in the file (a phone's location) is gone."""
     from PIL import Image, ImageOps
-    require_owner(ctx)
-    data = read_capped(file, MAX_PICTURE, "picture over 6 MB")
+    if len(data) > MAX_PICTURE:
+        raise ApiError(413, "too_large", "picture over 6 MB")
     if ctx.conn.execute("select count(*) as n from shop_pictures where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_PICTURES:
         raise ApiError(422, "too_many", f"at most {MAX_PICTURES} pictures: save the page to clear the ones you no longer use, or try again tomorrow")
     try:
@@ -854,7 +794,7 @@ def add_shop_picture(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)
         raise ApiError(413, "too_large", "this picture has too much detail to keep: try a smaller one")
     row = ctx.conn.execute("insert into shop_pictures(tenant_id, data) values (%s, %s) returning id", (ctx.tenant_id, out.getvalue())).fetchone()
     audit(ctx, "shop_pictures", row["id"], "storefront picture added")
-    return reply(ctx, {"id": row["id"]})
+    return row["id"]
 
 
 @r.get("/shop/pictures/{pic_id}")
@@ -886,41 +826,3 @@ def set_in_shop(item_id: UUID, body: InShop, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "no confirmed product with that id")
     audit(ctx, "listing_items", item_id, f"product {'shown on' if body.shown else 'removed from'} the storefront")
     return reply(ctx, {"in_shop": body.shown})
-
-
-@r.get("/public/shop/{token}")
-def public_shop(token: str, request: Request):
-    with _by_slug(request, "shop_token", token) as (c, t):
-        if c.execute("select 1 from shop_sites where tenant_id=%s and live", (t["id"],)).fetchone():
-            return JR({"site": f"/shop/{token}/"})  # its own website is shown instead; printed QR codes keep the old address
-        items = [{k: x[k] for k in ("id", "description", "sizes", "category", "picture")} for x in c.execute(SHOP_ITEMS, (t["id"],))]
-        s = c.execute("select shop_page, shop_banner, logo_data_url from tenants where id=%s", (t["id"],)).fetchone()
-    page = {**NO_PAGE, **(s["shop_page"] or {})}
-    return JR({"business": t["business"], "items": items, "colors": page["colors"], "blocks": page["blocks"],
-               **{k: page[k] for k in ("look", "tagline", "notice", "search")},
-               "logo_url": s["logo_data_url"] if page["show_logo"] else None,
-               "banner": s["shop_banner"] if page["look"]["header"] == "cover" or any(b["type"] == "banner" for b in page["blocks"]) else None,
-               "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
-
-
-@r.get("/public/shop/{token}/picture/{pic_id}")
-def public_shop_picture(token: str, pic_id: UUID, request: Request):
-    """Only a picture the saved page shows, and only while the shop is open."""
-    throttle(f"shopimg:{auth.caller(request)}", 600, 600, "Too many requests. Try again later.")
-    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
-        x = c.execute("""select p.data, t.shop_page from shop_pictures p join tenants t on t.id=p.tenant_id
-                         where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and p.id=%s""", (token, token, pic_id)).fetchone() if len(token) <= 64 else None
-    if not x or str(pic_id) not in _pictures((x["shop_page"] or {}).get("blocks", [])):
-        raise ApiError(404, "not_found", "no picture")
-    return Response(bytes(x["data"]), media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
-
-
-@r.get("/public/shop/{token}/image/{item_id}")
-def public_shop_image(token: str, item_id: UUID, request: Request):
-    throttle(f"shopimg:{auth.caller(request)}", 600, 600, "Too many requests. Try again later.")
-    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
-        x = c.execute(f"""select i.cutout, i.crop, i.crop_mime from listing_items i join tenants t on t.id=i.tenant_id
-                          where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and i.id=%s and {SHOWN}""", (token, token, item_id)).fetchone() if len(token) <= 64 else None
-    if not x or not (x["cutout"] or x["crop"]):
-        raise ApiError(404, "not_found", "no picture")
-    return Response(bytes(x["cutout"] or x["crop"]), media_type="image/png" if x["cutout"] else x["crop_mime"])

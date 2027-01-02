@@ -560,11 +560,30 @@ No API change.
 `PUT /api/settings/shop-page {slug|null, show_logo, colors|null: {background, text, accent}, blocks: [{type: heading|text, text} | {type: banner} | {type: products, title, category|null}], banner?}` (owner; `banner` a PNG/JPEG/WebP data URL up to 500 KB, left out = keep, null = remove). Unknown fields or block types, colours not `#rrggbb`, text or button colour under 4.5:1 on the background, or a banner block without a picture are refused. `GET /api/shop` adds `slug`, `banner`, `page`, `categories`. `GET /api/public/shop/{token or slug}` adds `colors`, `blocks`, `logo_url`, `banner`; the slug works only while the storefront is on. Same rate limits as before; no price or cost.
 
 Shop page, second edition (2026-12-23). `shop-page` also takes `look {font: modern|classic, corners: square|soft|round, products: grid|list|large, header: left|centre|cover}`, `tagline` (160), `notice` (200) and `search`; each one left out keeps what is saved, so an older app does not wipe it. New blocks: `{type: image, picture, title, text, side: left|right|full}`, `{type: gallery, title, pictures[1..12]}`, `{type: faq, title, items[{q, a}]}`, `{type: button, text, action: enquire|whatsapp|products}` (WhatsApp needs a contact block with a phone), and `products` takes hand-picked `items[]`. `POST /api/shop/pictures` (owner, multipart `file`, PNG/JPEG/WebP up to 6 MB) -> `{id}`: made smaller and written again as WebP, so no location data stays; `GET /api/shop/pictures/{id}` for the editor (`?plain=1`: a smaller PNG or JPEG, for the desktop app); `GET /api/public/shop/{slug}/picture/{id}` only for a picture on the saved page while the shop is open. Pictures no page uses go a day later, at the next save. `GET /api/shop` adds `designs`, `templates`, `contact`, `products`, `business`, `logo_url` and `qr` (SVG).
+## LARIS Websites
+
+`src/api/websites.py`, migration 0099, docs/WEBSITES.md. Owner only. `Site` is `{show_logo, colors|null, look, tagline, notice, search, cover|null, description, footer, blocks, pages: [{id, name, address, place: menu|foot|none, description, blocks}]}`.
+
+| Route | |
+|---|---|
+| `GET /api/website` | `state` + what the editor chooses from: `business, products, categories, forms [{id, title, ready}], designs, templates, websites, contact` |
+| `PUT /api/website {draft: Site}` | `state`. Customers see nothing of it |
+| `POST /api/website/publish` | `state`; 422 `unfinished` with `problems: [{page, section, code}]` (section -1 = the page itself); 422 `plan_pages` on the Free plan with more than one page |
+| `POST /api/website/preview {on}` | `state`; off ends the address of the draft for ever |
+| `PUT /api/website/address {slug\|null}` | `state`; 409 `slug_taken`. Counts at once |
+| `GET/POST /api/website/versions`, `GET/DELETE /api/website/versions/{number}` | save points, answered like those of a form; the name "" is the front page |
+
+`state` = `{draft, changed, published, updated_at, open, address|null, preview|null, qr|null, most_pages|null, own_site}`.
+
+Public: `GET /shop/{name}/{page}?item=` is the page (404 with the page for a wrong address, the way to `/#/shop/{name}` for a shop that is not there); `GET /api/public/shop/{name}?page=` its data; `/api/public/shop/{name}/picture/{id}` and `/image/{id}` the pictures it uses. `{name}` may be the address of the draft.
+
+AI tools (`/api/mcp`, ticks `website` and `website_publish`): docs/WEBSITES.md. `PUT or POST /api/public/website-upload/{token}` with the file as the body: 201 `{saved, files, look_at_it, please_check}` or `{picture_id}`; 404 when used up, too old, or the connection was ended.
+
 ## Own shop website
 
 `src/api/shop_site.py`, migration 0084. Owner only: `GET /api/shop/site` -> `{site: null | {live, shop_open, preview, address, files, bytes, uploaded_at, notes}, pages}` (`pages`: most web pages in one upload on this plan, 1 on Free, null = no limit); `PUT` (multipart `file`, a zip of at most 10 MB; 422 `bad_site`, 422 `plan_pages`, 413 `too_large`, 413 `storage_full`) replaces all files; `POST /api/shop/site/live {live}`; `DELETE`; `GET /api/shop/site/starter` (zip). `notes`: `left_out[]`, `unknown[]`, `outside[]`, `rooted[]`, `not_utf8[]`, `no_enquiry`.
 
-Public: `GET /shop/{name}/{path}` while the website is live and the shop is open, else a redirect to the LARIS page `/#/shop/{name}`; `/shop/{preview}/` always. `laris/shop.json` -> `{shop, products[]}`, no prices. `GET /api/public/shop/{name}` answers `{site}` while it is live, and the page goes there. Every answer carries a sandbox without `allow-same-origin`, `default-src 'none'` and `form-action 'none'`: other businesses' pages share this address.
+Public: `GET /shop/{name}/{path}` while the website is live and the shop is open, else the website made in LARIS (above); `/shop/{preview}/` always. `laris/shop.json` -> `{shop, products[]}`, no prices. `GET /api/public/shop/{name}` answers `{site}` while it is live, and the page goes there. Every answer carries a sandbox without `allow-same-origin`, `default-src 'none'` and `form-action 'none'`: other businesses' pages share this address.
 
 ## Loyalty rules
 

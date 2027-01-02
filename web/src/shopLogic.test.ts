@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockItems, canReach, stopsSave, cleanSlug, contrast, inLanguage, LEAST, matching, missing, moved, readable, slugOk, waNumber } from './shopLogic.ts'
-import type { ShopBlock } from './shopLogic.ts'
+import { addressOk, blockItems, canReach, stopsSave, cleanSlug, contrast, inLanguage, LEAST, matching, linkName, missing, moved, pageAddress, readable, slugOk, unfinishedSite, waNumber } from './shopLogic.ts'
+import type { ShopBlock, SiteDraft } from './shopLogic.ts'
 
 const item = (id: string, description: string, category: string | null, sizes: string[] = []) => ({ id, description, category, sizes })
 const items = [item('1', 'Red mug', 'Mugs'), item('2', 'Banner', 'Signs', ['3x6 ft']), item('3', 'Blue mug', 'Mugs')]
@@ -49,4 +49,31 @@ test('moving, addresses, phone numbers and starter texts', () => {
   for (const n of ['+60 12-345 6789', '+60 (0)12-345 6789', '0060 12-345 6789', '60123456789']) assert.equal(waNumber(n), '60123456789')
   assert.equal(waNumber('+65 8123 4567'), '6581234567')
   assert.deepEqual(inLanguage([{ type: 'heading', text: { en: 'About us', ms: 'Tentang kami' } }, { items: [{ q: '' }] }], x => x.ms), [{ type: 'heading', text: 'Tentang kami' }, { items: [{ q: '' }] }])
+})
+
+test('only the sites a shop uses can be linked to', () => {
+  for (const ok of ['https://www.instagram.com/kedai', 'https://shopee.com.my/kedai', 'https://t.me/kedai']) assert.ok(linkName(ok), ok)
+  for (const bad of ['http://instagram.com/x', 'https://instagram.com.evil.example/x', 'https://evilinstagram.com', 'https://a@instagram.com/x', 'https://instagram.com:8443/x', 'javascript:alert(1)', '']) assert.equal(linkName(bad), null, bad)
+})
+
+test('a page gets an address from its name that no other page has', () => {
+  assert.equal(pageAddress('About us!', []), 'about-us')
+  assert.equal(pageAddress('About us', ['about-us', 'about-us-2']), 'about-us-3')
+  assert.equal(pageAddress('关于我们', []), 'page')
+  assert.equal(pageAddress('Home', []), 'home-1')
+  assert.ok(addressOk('about-us') && !addressOk('-about') && !addressOk('home') && !addressOk(''))
+})
+
+test('what stops publishing is found on whichever page it is', () => {
+  const text: ShopBlock = { type: 'text', text: 'Hello' }, empty: ShopBlock = { type: 'text', text: '' }
+  const d: SiteDraft = { show_logo: false, colors: null, look: { font: 'modern', corners: 'soft', products: 'grid', header: 'left' }, tagline: '', notice: '', search: true, cover: null, description: '', footer: '', blocks: [text],
+    pages: [{ id: 'abcd', name: 'About', address: 'about', place: 'menu', description: '', blocks: [text] }] }
+  const has = { banner: false, form: true, forms: ['f1'] }, two = (b: ShopBlock[], part = {}) => ({ ...d, pages: [{ ...d.pages[0], blocks: b, ...part }] })
+  assert.equal(unfinishedSite(d, has), null)
+  assert.deepEqual(unfinishedSite(two([text, empty]), has), { page: 'abcd', section: 1, why: 'text' })
+  assert.deepEqual(unfinishedSite(two([text], { name: ' ' }), has), { page: 'abcd', section: -1, why: 'name' })
+  assert.equal(unfinishedSite(two([{ type: 'form', title: '', form: 'f2' }]), has)?.why, 'ownForm')
+  assert.equal(unfinishedSite({ ...d, blocks: [{ type: 'button', text: 'Go', action: 'page', page: 'abcd' }] }, has), null)
+  assert.equal(unfinishedSite({ ...d, blocks: [{ type: 'button', text: 'Go', action: 'page', page: 'gone' }] }, has)?.why, 'page')
+  assert.equal(unfinishedSite({ ...d, colors: { background: '#ffffff', text: '#eeeeee', accent: '#000000' } }, has)?.why, 'contrast')
 })

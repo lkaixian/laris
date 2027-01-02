@@ -9,7 +9,7 @@ import type { Lang, Text } from '../i18n'
 import { tz } from '../zone'
 import { question } from './logic'
 import type { Draft, Form, QType, Question, Summary } from './logic'
-import { drop } from './Editor'
+import { drop } from './unsaved'
 import { Top, Who } from './Top'
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
@@ -73,7 +73,7 @@ export function Forms({ owner }: { owner: boolean }) {
       <select className="input b-lang" aria-label={t(S.language)} value={getLang()} onChange={e => { const l = e.target.value as Lang; setLang(l); void api('PUT', '/me/language', { language: l }).catch(() => undefined) }}>
         {LANGS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
       </select>
-      <a className="btn b-wide" href="/#/home">{t(S.backLaris)}</a>
+      <a className="btn b-wide" href="#/start">LARIS Builder</a>
     </Top>
     <main id="main" className="b-page">
       <div><h1 tabIndex={-1} className="text-2xl font-semibold">{t(S.forms)}</h1><p className="text-muted">{t(owner ? S.formsP : S.ownerOnly)}{owner && <><br />{t(S.savedWhere).replace('{0}', me?.org.name ?? 'LARIS')}</>}</p></div>

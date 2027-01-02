@@ -31,7 +31,7 @@ from .invites import _base
 from .signup import _digest
 
 r = APIRouter()
-TOOLS = ("search", "list_products", "price_items", "list_orders", "document_templates", "forms", "form_answers")  # what the owner ticks
+TOOLS = ("search", "list_products", "price_items", "list_orders", "document_templates", "forms", "form_answers", "website", "website_publish")  # what the owner ticks
 Tool, Source = Literal[TOOLS], Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]
 assert set(Source.__args__) == set(SOURCES)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")

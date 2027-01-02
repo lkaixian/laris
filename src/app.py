@@ -42,6 +42,8 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import shop_site
+from .api import ai_site as ai_site_routes
+from .api import websites as website_routes
 from .api import forms as form_routes
 from .api import same_person
 from .api import tickets as ticket_routes
@@ -679,6 +681,8 @@ def security_txt():
 
 
 app.include_router(homepage.r)
+app.include_router(website_routes.r)
+app.include_router(ai_site_routes.r)
 app.include_router(shop_site.r)
 app.include_router(form_routes.r)
 app.include_router(same_person.r)

@@ -10,7 +10,7 @@ import { LinkCard } from './PortalCards'
 import { LoyaltyRulesCard } from './LoyaltyRules'
 import type { Reward } from './LoyaltyRules'
 export { LoyaltyRulesCard }
-import type { ShopData } from './ShopStudio'
+import type { ShopInfo } from './OnlineShop'
 import { tz, zoned, type Zoned } from './zone'
 
 // The customer's pages behind a secret link, outside the shell with no sign-in (src/api/customer.py), and the business's cards for them.
@@ -229,7 +229,7 @@ export function Loyalty({ pid }: { pid: string }) {
 
 export function ShopCard() {
   useLang()
-  const s = useFetch<ShopData>('/shop')
+  const s = useFetch<ShopInfo>('/shop')
   return (
     <section className="card mt-4 grid gap-3" aria-label={t(S.store)}>
       <h2 className="text-lg font-semibold">{t(S.store)}</h2><p className="text-muted text-sm">{t(S.storeHint)}</p>

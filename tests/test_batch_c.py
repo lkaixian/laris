@@ -77,7 +77,7 @@ def test_booking_takes_a_slot_once_and_shows_no_one_elses_details(env):
     assert e.c.post(url, json={"name": "Aina", "phone": "012-3456789"}).status_code == 201
     assert e.c.post(url, json={"name": "Other", "phone": "012-0000000"}).status_code == 409
     r = e.c.get(base)
-    assert len(r.json()["slots"]) == 1 and "Aina" not in r.text and "012" not in r.text
+    assert len(r.json()["slots"]) == 1 and "Aina" not in r.text and "012-" not in r.text
     assert e.c.delete(f"/api/booking/slots/{free[1]['id']}", headers=other_tenant(e)).status_code == 404
     mine = e.c.get("/api/booking", headers=e.S).json()["slots"][0]
     assert mine["name"] == "Aina" and mine["phone"] == "012-3456789"

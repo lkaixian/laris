@@ -1,6 +1,6 @@
 # LARIS Forms
 
-A workspace of its own at `/builder`, in the same LARIS (same sign-in, database and update). Version 1 makes forms. The website and document builders come later.
+A workspace of its own at `/builder`, in the same LARIS (same sign-in, database and update). It makes forms (this file) and the website (docs/WEBSITES.md).
 
 Three rules, so that Builder can also be opened to people who use nothing else of LARIS:
 

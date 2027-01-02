@@ -346,8 +346,8 @@ def shell(key: str, path: str, request: Request):
             if re.fullmatch(r"[0-9a-f-]{36}", asked):
                 item = c.execute(f"select i.id, i.description, i.category, (i.cutout is not null or length(i.crop) > 0) as picture from listing_items i where i.tenant_id=%s and i.id::text=%s and {SHOWN}", (t["id"], asked)).fetchone()
             names = [x["description"] for x in c.execute(SHOP_ITEMS, (t["id"],))] if not p and not item else []
-    except ApiError as e:
-        if e.status == 404:
+    except ApiError as gone:  # not e: that name is html.escape below, and the Enterprise compiler cannot delete a name a generator uses
+        if gone.status == 404:
             return RedirectResponse(f"/#/shop/{key}")  # its words for a shop that is not there, in the visitor's language
         raise
     e, base = html.escape, f"{WEB()}/shop/{key}/"

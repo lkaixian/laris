@@ -14,6 +14,8 @@ on:
       - "scripts/release.py"
       - "src/license.py"
       - "scripts/first_owner.py"
+      - "scripts/db.Dockerfile"
+      - "scripts/db_tls.sh"
       - "scripts/licence.py"
       - "scripts/whose.sql"
       - "scripts/overview.py"

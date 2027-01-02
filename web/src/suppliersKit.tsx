@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from './icons'
+import { Tabs } from './kit'
 import { t, locale } from './i18n'
 import type { Text } from './i18n'
 import { rm } from './ui'
@@ -143,17 +144,7 @@ export function Spark({ values, label, w = 96, h = 28 }: { values: (string | num
 // Segmented control: In contract | Not in contract | All
 export type Mode = 'all' | 'in' | 'not'
 export function ModeSwitch({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
-  const opts: [Mode, Text][] = [['in', S.in], ['not', S.not], ['all', S.all]]
-  return (
-    <div role="group" aria-label={t(S.contract)} className="inline-flex overflow-hidden rounded-ui border border-line">
-      {opts.map(([k, l]) => (
-        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={`min-h-(--control-h) px-3 text-sm ${value === k ? 'bg-tint font-bold' : 'bg-surface'} ${k !== 'in' ? 'border-l border-line' : ''}`}>
-          {value === k && <Icon name="check" className="mr-1 inline size-3" />}{t(l)}
-        </button>
-      ))}
-    </div>
-  )
+  return <Tabs label={t(S.contract)} value={value} options={([['all', S.all], ['in', S.in], ['not', S.not]] as [Mode, Text][]).map(([k, l]) => ({ value: k, label: t(l) }))} onChange={m => onChange(m as Mode)} />
 }
 
 export const inMode = (s: string) => s === 'in_contract' || s === 'expiring'

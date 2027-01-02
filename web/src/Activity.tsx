@@ -99,9 +99,12 @@ export function ActivityView() {
   }, [load])
 
   // #/activity?day=YYYY-MM-DD (from the Home timeline) opens that day once the days have loaded.
+  const first = useRef(true)
   const asked = useRef(new URLSearchParams(location.hash.split('?')[1] ?? '').get('day') ?? '')
   useEffect(() => {
     if (asked.current && days.some(x => x.day === asked.current)) { const d = asked.current; asked.current = ''; void openDay(d) }
+    else if (first.current && days[0] && !asked.current && matchMedia('(min-width: 768px)').matches) void openDay(days[0].day)  // the newest day is open at once; on a phone the list of days comes first
+    if (days.length) first.current = false
   }, [days])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDay = async (d: string) => {
@@ -185,7 +188,7 @@ export function ActivityView() {
                 {days.map(d => (
                   <li key={d.day}>
                     <button type="button" aria-pressed={open === d.day} onClick={() => void openDay(d.day)}
-                      className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-ui border px-3 py-2 text-left text-sm transition-colors ${open === d.day ? 'border-accent bg-tint font-semibold' : 'border-hairline bg-surface hover:border-accent'}`}>
+                      className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2 text-left text-sm transition-colors ${open === d.day ? 'border-accent bg-tint font-semibold' : 'border-hairline bg-surface hover:border-accent'}`}>
                       <span className="min-w-0 break-words">{dayLabel(d.day)}</span>
                       <span className="shrink-0 rounded-full bg-hairline px-2 py-0.5 text-xs tabular-nums text-ink">{tx('act.dayCount', d.entries)}</span>
                     </button>
@@ -212,10 +215,10 @@ export function ActivityView() {
                   </label>
                   <ol className="grid gap-1.5">
                     {rows.map(e => (
-                      <li key={e.id} className={`flex items-center gap-2 rounded-ui border border-hairline pl-3 ${picked.has(e.id) ? 'bg-tint' : 'bg-surface'}`}>
+                      <li key={e.id} className={`flex items-center gap-2 overflow-hidden rounded-2xl border border-hairline pl-3 ${picked.has(e.id) ? 'bg-tint' : 'bg-surface'}`}>
                         <input type="checkbox" className="size-5 shrink-0" checked={picked.has(e.id)} onChange={() => toggle(e.id)} aria-label={tx('act.chooseOne', e.id, e.event)} />
                         <button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-ui px-2 py-2 text-left text-sm hover:bg-tint" onClick={() => setDetail(e.id)}>
-                          <time dateTime={e.at} className="w-14 shrink-0 tabular-nums text-muted">{timeOf(e.at)}</time>
+                          <time dateTime={e.at} className="w-20 shrink-0 whitespace-nowrap tabular-nums text-muted">{timeOf(e.at)}</time>
                           <span className="min-w-0 flex-1 break-words font-semibold">{e.event}</span>
                           <span className="hidden shrink-0 text-muted sm:inline">{e.actor}</span>
                           <span aria-hidden="true" className="shrink-0 text-muted">&rsaquo;</span>

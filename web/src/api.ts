@@ -28,7 +28,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean; time_zone?: string } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; desk?: boolean; version?: string; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean; time_zone?: string } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -356,6 +356,7 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   try {
     const res = MOCK && !path.startsWith('/ticket') ? await mockFetch(method, path, o.role ?? role, o.body, signal)
       : await fetch('/api' + path, { method, headers, signal, body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body) })
+    updated(res.headers.get('X-Laris-Build'))
     // A 401 to a call made before GET /me answered (demo mode: no token, no user id yet) says nothing about the session, so it must not sign out.
     if (o.auth && (sent || known || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice
     if (res.ok) return (o.as === 'blob' ? await res.blob() : await res.json().catch(() => null)) as T
@@ -372,6 +373,13 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
 const own = (e: ApiError) => e.code !== 'error' && e.code !== 'http_error'
 const QUIET = /^(ai_unavailable|.*_not_configured)$/  // not switched on here: the page that asked says so, no alarm
 let reachable = true
+// The server was updated while this page was open: its answers carry another build than the first one did. The shell offers to load the new page (OfflineBanner).
+let build = ''
+function updated(now: string | null) {
+  if (!now || now === build) return
+  if (build) window.dispatchEvent(new Event('laris:updated'))
+  build = now
+}
 function tell(up: boolean) {
   if (up === reachable) return
   reachable = up

@@ -163,7 +163,7 @@ export function ReportPage({ dark, setDark }: { dark: boolean; setDark: (d: bool
       {!desk ? <div className="mt-10"><Skeleton rows={6} shape="text" /></div> : !desk.here ? (
         <section className="mt-10 max-w-2xl border-t border-hairline pt-6">
           <h2 className="text-xl font-bold">{t(S.own, lang)}</h2><p className="mt-2 text-base">{t(S.ownP, lang)}</p>
-          <p className="mt-5"><a className="btn btn-primary min-h-11" target="_blank" rel="noreferrer" href={`${desk.url}?app=enterprise`}>{t(S.ownGo, lang)}</a></p>
+          <p className="mt-5"><a className="btn btn-primary min-h-11" target="_blank" rel="noreferrer" href={`${desk.url}?${location.hash.split('?')[1] ?? 'app=enterprise'}`}>{t(S.ownGo, lang)}</a></p>
         </section>
       ) : (
         <div className="mt-10 grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]">

@@ -20,7 +20,7 @@ export function FirstRun({ name, resume, onYes, onNo, onLater, onHide }: {
     return () => removeEventListener('keydown', k)
   }, [resume, onHide, onLater])
   return (
-    <section role="region" aria-labelledby="fr-h" className="card fixed inset-x-2 bottom-2 z-[60] border-l-4 border-l-accent shadow-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-96">
+    <section role="region" aria-labelledby="fr-h" className="card fixed inset-x-2 bottom-2 z-[60] shadow-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-96">
       {resume ? <>
         <h2 id="fr-h" className="text-lg font-semibold">{t({ en: 'Continue the tour?', ms: 'Sambung lawatan?', zh: '继续导览？', ta: 'சுற்றுப்பயணத்தைத் தொடரவா?' })}</h2>
         <p className="mt-1 text-sm">{t({ en: `Continue the tour, step ${resume.step + 1} of ${resume.total}.`, ms: `Sambung lawatan, langkah ${resume.step + 1} daripada ${resume.total}.`, zh: `继续导览，第 ${resume.step + 1}/${resume.total} 步。`, ta: `${resume.total} இல் ${resume.step + 1} ஆம் படியிலிருந்து சுற்றுப்பயணத்தைத் தொடரவும்.` })}</p>

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from .. import db, doc_mail, features, flags, fx, license as lic
 from .. import numbering, pipeline, quote_doc, quote_pdf, quote_send, tgbots
-from .. import track_rules as tr
+from .. import track_rules as tr, version
 from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
@@ -113,7 +113,7 @@ def me(ctx: Ctx = Depends(read_ctx)):
     if ctx.set_up_first:
         off["two_step_needed"] = True  # nothing else opens until it is set up
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
-                       "permissions": sorted(ctx.perms), "name": ctx.name, "photo": ro["photo"], "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
+                       "permissions": sorted(ctx.perms), "name": ctx.name, "photo": ro["photo"], "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"), "version": version.name(),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
                                **db.abroad(),
                                **{k: t[k] for k in ("app_backdrop", "app_glass") if t[k]},

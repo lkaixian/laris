@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, page_words, pipeline, scheduler, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
+from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, page_words, pipeline, scheduler, version, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -368,6 +368,7 @@ async def _request_id(request, call_next):
         statuspage.count(request.url.path, 500)
         raise
     statuspage.count(request.url.path, resp.status_code)
+    resp.headers["X-Laris-Build"] = version.tag()  # an open page sees that LARIS was updated (web/src/api.ts)
     resp.headers["X-Request-Id"] = rid
     return resp
 

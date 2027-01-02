@@ -207,7 +207,7 @@ function SupplierCard({ c }: { c: Card }) {
   return (
     <article className="card h-full">
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-semibold">{name.slice(0, 2).toUpperCase()}</span>
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-semibold">{(w => (w.length > 1 && /^(supplier|kedai|syarikat|pembekal)$/i.test(w[0]) ? w.slice(1) : w).slice(0, 2).map(x => x[0]).join('').toUpperCase())(name.split(/\s+/))}</span>
         <div className="min-w-0 flex-1">
           <h3 className="break-words font-semibold"><a href={`#/supplier/${c.id}`}>{name}</a></h3>
           <p className="text-sm text-muted">{[c.state, c.categories.join(', ')].filter(Boolean).join(' · ')}</p>

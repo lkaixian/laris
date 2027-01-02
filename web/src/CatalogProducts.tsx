@@ -90,7 +90,7 @@ export function CatalogProducts({ canEdit }: { canEdit: boolean }) {
   const chip = (key: string, p: Pick, label: string, n: number | undefined, target: string | null | undefined) => (
     <button key={key} type="button" aria-pressed={isPick(p)} onClick={() => { setPick(p); setRenaming(false); setDelAsk(false) }}
       onDragOver={target === undefined || !canEdit ? undefined : e => { e.preventDefault(); setOver(key) }} onDragLeave={() => setOver(undefined)} onDrop={target === undefined || !canEdit ? undefined : e => drop(e, target)}
-      className={`btn min-h-9 gap-2 aria-pressed:border-accent aria-pressed:bg-tint ${over === key ? 'border-accent bg-tint' : ''}`}>
+      className={`btn min-h-9 gap-2 ${over === key ? 'border-accent bg-tint' : ''}`}>
       {label}{n !== undefined && <span className="badge">{n}</span>}
     </button>)
 

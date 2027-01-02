@@ -13,6 +13,7 @@ const D = {
   // ---- shell
   'nav.group.Work': { en: 'Work', ms: 'Kerja', zh: '工作', ta: 'பணி' },
   'nav.group.Sales': { en: 'Sales', ms: 'Jualan', zh: '销售', ta: 'விற்பனை' },
+  'nav.group.Shop': { en: 'Shop and marketing', ms: 'Kedai dan pemasaran', zh: '网店与营销', ta: 'கடையும் விளம்பரமும்' },
   'nav.group.Money': { en: 'Business', ms: 'Perniagaan', zh: '经营', ta: 'வணிகம்' },
   'nav.group.Advanced': { en: 'Advanced', ms: 'Lanjutan', zh: '高级', ta: 'மேம்பட்டவை' },
   'nav.group.Suppliers': { en: 'Suppliers', ms: 'Pembekal', zh: '供应商', ta: 'சப்ளையர்கள்' },
@@ -332,7 +333,7 @@ const D = {
   'act.dayCount': { en: (n: number) => plural(n, 'entry', 'entries'), ms: (n: number) => `${n} entri`, zh: (n: number) => `${n} 条`, ta: (n: number) => `${n} பதிவுகள்` },
   'act.today': { en: 'Today', ms: 'Hari ini', zh: '今天', ta: 'இன்று' },
   'act.yesterday': { en: 'Yesterday', ms: 'Semalam', zh: '昨天', ta: 'நேற்று' },
-  'act.pickDay': { en: 'Select a day on the left to see its entries.', ms: 'Pilih hari di sebelah kiri untuk melihat entrinya.', zh: '请在左侧选择一天查看记录。', ta: 'பதிவுகளைப் பார்க்க இடப்புறம் ஒரு நாளைத் தேர்ந்தெடுக்கவும்.' },
+  'act.pickDay': { en: 'Choose a day to see its entries.', ms: 'Pilih satu hari untuk melihat entrinya.', zh: '选择一天即可查看记录。', ta: 'பதிவுகளைப் பார்க்க ஒரு நாளைத் தேர்ந்தெடுக்கவும்.' },
   'act.dayTitle': { en: (d: string, n: number) => `${d}: ${plural(n, 'entry', 'entries')}`, ms: (d: string, n: number) => `${d}: ${n} entri`, zh: (d: string, n: number) => `${d}：${n} 条`, ta: (d: string, n: number) => `${d}: ${n} பதிவுகள்` },
   'act.details': { en: 'Entry details', ms: 'Butiran entri', zh: '记录详情', ta: 'பதிவு விவரங்கள்' },
   'act.when': { en: 'When', ms: 'Bila', zh: '时间', ta: 'எப்போது' },

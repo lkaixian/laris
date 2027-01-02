@@ -228,6 +228,8 @@ const S = {
   alertsHint: { en: 'You will see a quote here if a supplier raises a price after you quoted.', ms: 'Anda akan nampak sebut harga di sini jika pembekal menaikkan harga selepas anda memberi sebut harga.', zh: '如果供应商在您报价后涨价，该报价会显示在这里。', ta: 'நீங்கள் மேற்கோள் தந்த பிறகு சப்ளையர் விலையை உயர்த்தினால், அந்த மேற்கோள் இங்கே தெரியும்.' },
   notFound: { en: 'Page not found', ms: 'Halaman tidak ditemui', zh: '找不到页面', ta: 'பக்கம் கிடைக்கவில்லை' },
   notExist: { en: 'That page does not exist.', ms: 'Halaman itu tidak wujud.', zh: '该页面不存在。', ta: 'அந்தப் பக்கம் இல்லை.' },
+  notExistHint: { en: 'The address may be old or mistyped. Use the menu, or the search at the top, to find the page you want.', ms: 'Alamat itu mungkin lama atau tersalah taip. Gunakan menu, atau carian di atas, untuk mencari halaman yang anda mahu.', zh: '网址可能已过时或输入有误。请用菜单或顶部的搜索查找您要的页面。', ta: 'முகவரி பழையதாகவோ தவறாகத் தட்டச்சு செய்யப்பட்டதாகவோ இருக்கலாம். மெனு அல்லது மேலே உள்ள தேடலைப் பயன்படுத்தி பக்கத்தைக் கண்டறியவும்.' },
+  goHome: { en: 'Go to Home', ms: 'Pergi ke Laman utama', zh: '返回首页', ta: 'முகப்புக்குச் செல்' },
   openTracker: { en: 'Open quotes and documents', ms: 'Buka sebut harga dan dokumen', zh: '打开报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும் திற' },
   page: { en: 'Page', ms: 'Halaman', zh: '页面', ta: 'பக்கம்' },
   denied: { en: 'You do not have access to this page. Ask the owner to change your role if you need it.', ms: 'Anda tiada akses ke halaman ini. Minta pemilik menukar peranan anda jika anda memerlukannya.', zh: '您没有权限访问此页面。如有需要，请让老板更改您的角色。', ta: 'இந்தப் பக்கத்திற்கு உங்களுக்கு அணுகல் இல்லை. தேவைப்பட்டால் உங்கள் பங்கை மாற்றுமாறு உரிமையாளரிடம் கேளுங்கள்.' },
@@ -555,7 +557,9 @@ function AlertsView() {
 interface PageCtx { me: Me; owner: boolean; arg?: string; dark: boolean; setDark: (d: boolean) => void }
 // Mock-only test switch: /?crash=1#/contacts throws while rendering, to see the page fallback. MOCK is a build constant, so real builds drop it.
 function MockCrash(): never { throw new Error('Mock crash (?crash=1)') }
-const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /><EmptyState title={t(S.notExist)} action={{ label: t(S.openTracker), href: '#/tracker' }} /></> }
+const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /><EmptyState title={t(S.notExist)} hint={t(S.notExistHint)} action={{ label: t(S.goHome), href: '#/home' }} more={{ label: t(S.openTracker), href: '#/tracker' }} /></> }
+// Names people type or guess, and the page they mean.
+const ALIAS: Record<string, string> = { enquiries: 'inbox', quotes: 'tracker', documents: 'tracker', license: 'licence', shop: 'online-shop', insights: 'performance', health: 'status', ai: 'ai-settings', api: 'api-access', orders: 'jobs', bookings: 'capacity', dashboard: 'home', helpdesk: 'tickets' }
 const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
@@ -820,6 +824,7 @@ function AppShell() {
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   if (me && ['login', 'register', 'forgot'].includes(route)) { location.replace('#/home'); return null }  // a saved sign-in link, opened while signed in
+  if (me && ALIAS[route]) { location.replace(`#/${ALIAS[route]}`); return null }
   const entry = PAGES[route]
   if (down && !me) return <ServerDown onRetry={() => setTries(t => t + 1)} />  // nothing to show yet and no answer: the whole page says so
   return (

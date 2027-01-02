@@ -59,30 +59,32 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'capacity', label: 'Bookings', icon: 'team' },
   ] },
   { label: 'Sales', items: [
-    { key: 'readiness', label: 'JS-SEZ readiness', icon: 'check' },
-    { key: 'government', label: 'Government', icon: 'check' },
     { key: 'customers', label: 'Customers', icon: 'contacts' },
     { key: 'tracker', label: 'Quotes and documents', icon: 'tracker' },
     { key: 'followups', label: 'Follow-ups', icon: 'clock' },
     { key: 'contacts', label: 'Address book', icon: 'contacts' },
+  ] },
+  { label: 'Shop', items: [
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
-    { key: 'online-shop', label: 'Online shop', icon: 'camera' },
+    { key: 'online-shop', label: 'Online shop', icon: 'store' },
     { key: 'forms', label: 'Forms', icon: 'tracker', href: '/builder' },  // LARIS Forms, a page of its own
     { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
   ] },
   { label: 'Money', items: [
     { key: 'receivables', label: 'Money owed', icon: 'revenue' },
-    { key: 'bills', label: 'Bills to pay', icon: 'clock' },
+    { key: 'bills', label: 'Bills to pay', icon: 'quote' },
     { key: 'revenue', label: 'Revenue', icon: 'revenue' },
-    { key: 'reports', label: 'Business report', icon: 'tracker' },
-    { key: 'performance', label: 'Performance', icon: 'tracker' },
+    { key: 'reports', label: 'Business report', icon: 'activity' },
+    { key: 'performance', label: 'Performance', icon: 'gauge' },
+    { key: 'government', label: 'Government', icon: 'globe' },
+    { key: 'readiness', label: 'JS-SEZ readiness', icon: 'roles' },
   ] },
   { label: 'Suppliers', items: [
-    { key: 'suppliers', label: 'Supplier directory', icon: 'contacts' },
+    { key: 'suppliers', label: 'Supplier directory', icon: 'book' },
     { key: 'ask', label: 'Request quotes', icon: 'ask' },
     { key: 'products', label: 'Compare prices', icon: 'pipeline' },
-    { key: 'buying', label: 'Supplier orders', icon: 'tracker' },
-    { key: 'stock', label: 'Stock', icon: 'tracker' },
+    { key: 'buying', label: 'Supplier orders', icon: 'truck' },
+    { key: 'stock', label: 'Stock', icon: 'box' },
     { key: 'alerts', label: 'Cost changes', icon: 'alerts', badge: 'stale' },
     { key: 'contracts', label: 'Contracts', icon: 'tracker' },
   ] },
@@ -98,8 +100,8 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Advanced', items: [
     { key: 'activity', label: 'Activity log', icon: 'activity' },
     { key: 'storage', label: 'Database and storage', icon: 'inbox' },
-    { key: 'status', label: 'System status', icon: 'warn' },
-    { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
+    { key: 'status', label: 'System status', icon: 'gauge' },
+    { key: 'ai-settings', label: 'AI settings', icon: 'assistant' },
     { key: 'api-access', label: 'Connect to external platforms', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
     { key: 'tickets', label: 'Help desk', icon: 'inbox', when: () => issuerOn() },
@@ -247,10 +249,11 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
           {!OWN && <><a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格', ta: 'திட்டங்களும் விலையும்' })}</a>
           <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网', ta: 'இணையதளம்' })}</a></>}
           <a className="sidelink" href="#/support"><Icon name="ask" />{tx('user.help')}</a>
-          <a className="sidelink" href="#/report"><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
+          <a className="sidelink" href={`#/report${OWN && me.version ? `?app=enterprise&v=${encodeURIComponent(me.version)}` : ''}`}><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
           <button type="button" className="sidelink w-full text-left" onClick={() => { setOpen(false); startTour() }}><Icon name="check" />{tx('user.tour')}</button>
           <LangSwitch />
           {signedIn && <button type="button" className="sidelink w-full text-left" onClick={async () => { setOpen(false); await logout(); toast(tx('user.signedout')) }}><Icon name="logout" />{tx('user.signout')}</button>}
+          {me.version && <p className="mt-1 select-all border-t border-hairline px-2 pb-1 pt-2 text-sm text-muted">LARIS {me.version}</p>}
         </div>
       )}
     </div>

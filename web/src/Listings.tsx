@@ -139,7 +139,7 @@ function UploadCard({ owner, suppliers, onDone }: { owner: boolean; suppliers: S
         <fieldset className="grid gap-1">
           <legend className="text-sm font-semibold">{t({ en: 'Categories', ms: 'Kategori', zh: '类别', ta: 'வகைகள்' })}</legend>
           <div role="group" aria-label={t({ en: 'How products are categorised', ms: 'Cara produk dikategorikan', zh: '产品如何分类', ta: 'பொருட்கள் எவ்வாறு வகைப்படுத்தப்படுகின்றன' })} className="flex flex-wrap gap-2">
-            {CAT_MODES.map(([k, name]) => <button key={k} type="button" className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={mode === k}
+            {CAT_MODES.map(([k, name]) => <button key={k} type="button" className="btn" aria-pressed={mode === k}
               onClick={() => { setMode(k); try { localStorage.setItem(MODE_KEY, k) } catch { /* storage blocked: lasts for this visit */ } }}>{t(name)}</button>)}
           </div>
           <p className="text-sm text-muted">{t(CAT_MODES.find(([k]) => k === mode)![2])}</p>

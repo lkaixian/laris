@@ -1,3 +1,5 @@
 # shell scripts run on Linux servers: keep LF even when checked out on Windows
 *.sh text eol=lf
 *.cmd text eol=crlf
+# which commit an installed copy was made from: git archive writes it in (src/version.py)
+src/build.txt export-subst

@@ -175,3 +175,22 @@ def test_an_own_server_does_not_share_our_card(monkeypatch, tmp_path):
     monkeypatch.setattr("src.own.own", lambda: True)
     t = c.get("/").text
     assert "data-own" in t and "viewport" in t and "og:" not in t and "description" not in t
+
+
+def test_every_answer_says_which_build_and_only_people_inside_see_its_name(monkeypatch, tmp_path):
+    from src import version
+    c = TestClient(app)
+    tag = c.get("/health").headers["X-Laris-Build"]
+    assert tag == c.get("/nowhere").headers["X-Laris-Build"] == version.tag() and version.name() == "development"  # git archive has not filled build.txt in here
+    (tmp_path / "src").mkdir()
+    (tmp_path / "VERSION").write_text("2026.0.12.BETA\n")
+    (tmp_path / "src" / "build.txt").write_text("2027-01-02 8623b3e4\n")
+    monkeypatch.setattr(version, "HERE", tmp_path / "src")
+    clear = lambda: (version._read.cache_clear(), version.tag.cache_clear())  # noqa: E731
+    clear()
+    try:
+        assert version.name() == "2027-01-02 8623b3e4" and version.tag() != tag and "8623" not in version.tag()
+        monkeypatch.setattr(version.own, "own", lambda: True)
+        assert version.name() == "2026.0.12.BETA"
+    finally:
+        clear()
